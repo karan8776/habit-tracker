@@ -1,0 +1,282 @@
+# 03 · Data Model
+
+All types live in `src/domain/types.ts`. Matching Zod schemas live in `src/domain/schemas.ts`.
+
+## 1. Entity overview
+
+```
+Identity 1 ──< Habit 1 ──< HabitEntry        (one entry per habit per day)
+                   │  └──< ObstaclePlan      (if-then plans)
+                   │  └──< SlipUp            (log of slips, may reference a plan)
+                   └─ (snapshot) ── WeeklyReview.habitStats[]
+Settings (single record)
+
+Later: ScorecardItem, HabitContract
+```
+
+## 2. Shared types
+
+```ts
+type ID = string;          // crypto.randomUUID()
+type ISODateTime = string; // "2026-11-28T07:15:00.000Z" (timestamps only)
+type LocalDate = string;   // "2026-11-28" in the user's LOCAL calendar (all day-level data)
+
+type Law = 'obvious' | 'attractive' | 'easy' | 'satisfying';
+
+type SlipCategory =
+  | 'time' | 'energy' | 'environment' | 'social'
+  | 'emotional' | 'travel' | 'health' | 'forgot' | 'other';
+
+interface Timestamps { createdAt: ISODateTime; updatedAt: ISODateTime; }
+```
+
+> **Why `LocalDate` strings?** A check-in belongs to a *calendar day*, not a moment in time. Storing `"2026-11-28"` keeps it on the right day after time-zone changes and DST shifts. Convert only at the edges with `toLocalDate(new Date())`.
+
+## 3. Entities
+
+### 3.1 Identity
+```ts
+interface Identity extends Timestamps {
+  id: ID;
+  statement: string;          // "I am a healthy person who moves every day"
+  why?: string;               // the deeper reason / outcome it serves
+  goal?: string;              // optional outcome goal for context ("Run a 10K in March")
+  status: 'active' | 'archived';
+}
+```
+
+### 3.2 Habit
+```ts
+type HabitKind = 'build' | 'break';
+
+type Schedule =
+  | { type: 'daily' }
+  | { type: 'specificDays'; days: number[] }      // 0 = Sun … 6 = Sat
+  | { type: 'timesPerWeek'; times: number };     // 1–7, any days
+
+type Measure =
+  | { type: 'check' }                             // yes / no
+  | { type: 'count'; target: number; unit: string }     // 20 push-ups
+  | { type: 'duration'; targetMinutes: number };        // 30 min reading
+
+/** For 'build' habits the four laws read as written.
+ *  For 'break' habits the same slots hold the INVERSION:
+ *  obvious→invisible, attractive→unattractive, easy→difficult, satisfying→unsatisfying. */
+interface FourLawsDesign {
+  obvious: {
+    implementationIntention: { behavior: string; time: string; location: string }; // required for build
+    habitStack?: { afterHabitId?: ID; anchor: string };   // "After I pour my morning coffee"
+    environmentCue?: string;                               // "Put the book on my pillow"
+  };
+  attractive: {
+    temptationBundle?: string;   // "Only listen to my podcast while walking"
+    reframe?: string;            // "I GET to build my strength"
+    motivationRitual?: string;   // "3 deep breaths + favourite song before starting"
+    culture?: string;            // group / people for whom this is normal
+  };
+  easy: {
+    twoMinuteVersion: string;    // REQUIRED: "Put on running shoes"
+    frictionReducers: string[];  // "Lay out clothes the night before"
+    commitmentDevice?: string;   // "Book the class in advance"
+  };
+  satisfying: {
+    immediateReward?: string;    // "Coffee on the balcony afterwards"
+    accountabilityPartner?: string;
+  };
+}
+
+interface HabitLevelChange { date: LocalDate; level: number; measure: Measure; note?: string; }
+
+interface Habit extends Timestamps {
+  id: ID;
+  identityId?: ID;
+  kind: HabitKind;
+  name: string;                 // short label: "Morning run"
+  fullVersion?: string;         // what "done" looks like at the current level
+  design: FourLawsDesign;
+  schedule: Schedule;           // current schedule; break habits default to { type: 'daily' }
+  scheduleHistory: { from: LocalDate; schedule: Schedule }[]; // so edits never rewrite past due days
+  measure: Measure;
+  level: number;                // starts at 1; Goldilocks level-ups increment it
+  levelHistory: HabitLevelChange[];
+  startDate: LocalDate;         // no due days before this
+  status: 'active' | 'paused' | 'archived';
+  pausePeriods: { from: LocalDate; to?: LocalDate }[]; // paused days are not due (no misses accrue)
+  color: string;                // token name, e.g. "teal"
+  icon?: string;                // emoji or icon name
+  sortOrder: number;
+}
+```
+
+### 3.3 HabitEntry (one per habit per day)
+```ts
+type EntryStatus =
+  | 'done'      // build: full version done   | break: stayed clean today
+  | 'minimum'   // build: 2-minute version     | break: n/a
+  | 'skipped'   // planned rest / excused (sick, travel): NEUTRAL
+  | 'missed';   // build: explicitly missed    | break: slipped
+
+interface HabitEntry extends Timestamps {
+  id: ID;
+  habitId: ID;
+  date: LocalDate;
+  status: EntryStatus;
+  value?: number;      // count or minutes, for count/duration measures
+  note?: string;
+  skipReason?: string;
+}
+```
+**Constraint:** unique `[habitId+date]`. Logging again on the same day updates the existing entry.
+
+### 3.4 ObstaclePlan (if-then plan)
+```ts
+interface ObstaclePlan extends Timestamps {
+  id: ID;
+  habitId: ID;
+  category: SlipCategory;
+  ifTrigger: string;    // "If I get home after 9pm…"
+  thenResponse: string; // "…then I do the 2-minute version: 1 page before bed"
+  timesUsed: number;    // incremented when a SlipUp says this plan was used
+  active: boolean;
+}
+```
+
+### 3.5 SlipUp
+```ts
+interface SlipUp extends Timestamps {
+  id: ID;
+  habitId: ID;
+  date: LocalDate;
+  category: SlipCategory;
+  whatHappened: string;        // short, factual, no blame
+  obstaclePlanId?: ID;         // which plan applied (if any)
+  planOutcome?: 'used-worked' | 'used-failed' | 'not-used' | 'no-plan';
+  lawToStrengthen?: Law;       // diagnosis: which law was weakest?
+  recoveryAction: string;      // "Tomorrow 7am: shoes on + 5-minute walk"
+  newPlanCreated?: ID;         // ObstaclePlan created from this slip
+}
+```
+
+### 3.6 WeeklyReview
+```ts
+type HabitDecision = 'keep' | 'level-up' | 'scale-down' | 'redesign' | 'pause' | 'archive';
+
+interface HabitWeekStats {          // frozen snapshot at review time
+  habitId: ID; habitName: string;
+  due: number; done: number; minimum: number; skipped: number; missed: number;
+  consistency: number;              // 0–1
+  recoveries: number;               // misses followed by a completion on the next due day
+  slipUps: number;
+}
+
+interface WeeklyReview extends Timestamps {
+  id: ID;
+  weekStart: LocalDate;             // unique; aligned to settings.weekStartsOn
+  status: 'draft' | 'completed';
+  habitStats: HabitWeekStats[];
+  identityVotes: { identityId: ID; votes: number }[];
+  reflection: {
+    wins: string;
+    challenges: string;
+    lessons: string;
+    identity: string;               // "Did my actions this week vote for who I want to be?"
+  };
+  decisions: { habitId: ID; decision: HabitDecision; lawToFix?: Law; note?: string }[];
+  focusNextWeek: string;            // one sentence
+  weekRating?: 1 | 2 | 3 | 4 | 5;
+  completedAt?: ISODateTime;
+}
+```
+
+### 3.7 Settings (single record, id = "settings")
+```ts
+interface Settings {
+  id: 'settings';
+  weekStartsOn: 0 | 1;              // 0 = Sunday, 1 = Monday (default)
+  reviewDay: number;                // 0–6, default Sunday
+  theme: 'system' | 'light' | 'dark';
+  onboardingDone: boolean;
+  schemaVersion: number;
+}
+```
+
+### 3.8 Later-phase entities
+```ts
+interface ScorecardItem extends Timestamps {   // Habits Scorecard (awareness)
+  id: ID; order: number; timeOfDay?: string;
+  behavior: string; rating: 'positive' | 'negative' | 'neutral';
+}
+
+interface HabitContract extends Timestamps {
+  id: ID; habitId: ID;
+  commitment: string; consequence: string;
+  partnerName?: string; signedAt?: ISODateTime;
+}
+```
+
+## 4. Dexie schema & indexes
+
+```ts
+db.version(1).stores({
+  identities:    'id, status',
+  habits:        'id, identityId, status, sortOrder',
+  entries:       'id, &[habitId+date], habitId, date',
+  obstaclePlans: 'id, habitId, category',
+  slipUps:       'id, habitId, date, category',
+  reviews:       'id, &weekStart, status',
+  settings:      'id',
+});
+```
+
+## 5. Derived metrics (pure functions in `src/domain/`)
+
+These rules are the heart of the app. Each one needs thorough unit tests.
+
+### 5.1 Is a habit due on a date? `isDue(habit, date)`
+- `false` if `date < startDate`, the habit is archived, or `date` falls inside a `pausePeriods` entry.
+- Use the schedule that applied on `date` (the latest `scheduleHistory` entry with `from ≤ date`).
+- `daily` → `true`. `specificDays` → weekday ∈ `days`.
+- `timesPerWeek` → every day is *eligible*. Success is measured **per week** (see 5.3).
+
+### 5.2 Effective status of a past due day
+| Habit kind | Entry exists | No entry and day is over | Today, no entry yet |
+|------------|--------------|--------------------------|---------------------|
+| build | entry.status | **missed** | pending (never a miss) |
+| break | entry.status | **unlogged** (neutral, prompt to back-fill) | pending |
+
+*Completion* = `done` or `minimum`. `skipped` and `unlogged` are **neutral**: they neither break nor extend a streak.
+
+### 5.3 Streaks: `currentStreak`, `bestStreak`
+- **daily / specificDays:** count consecutive **due** days with a completion, walking back from the latest finished day. Neutral days are passed over. Today counts only once it is completed.
+- **timesPerWeek:** count consecutive **weeks** where completions ≥ `times`. The current week only counts once it reaches the target.
+- Streaks are shown, but they are **not** the headline metric (Goodhart's Law).
+
+### 5.4 Never-miss-twice state: `neverMissTwiceState(habit, entries, today)`
+Look at the most recent finished due periods (days, or weeks for `timesPerWeek`), ignoring neutral ones:
+
+| State | Rule | UI message |
+|-------|------|-----------|
+| `on-track` | Last period was a completion (or there is no history) | — |
+| `missed-once` | Last period missed, the one before it was not | "Missed yesterday. **Never miss twice**: do the 2-minute version today." |
+| `missed-twice` | The last 2 or more periods were missed in a row | "Missing twice is the start of a new habit. Restart small today: *{twoMinuteVersion}*." |
+
+Completing today resets the state to `on-track` straight away.
+
+### 5.5 Consistency %
+`consistency = completions / (dueDays − neutralDays)` over a window (7d / 30d / all-time). Show the split between **full** and **minimum** completions.
+
+### 5.6 Recovery rate
+Of all misses in the window, the share where the **next due period** was a completion. This is the "never miss twice" score.
+
+### 5.7 Identity votes
+The number of completions across all habits linked to an identity. For break habits, each clean day (`done`) is a vote.
+
+### 5.8 Goldilocks suggestion (used by the Weekly Review)
+| Condition (review week) | Suggestion |
+|-------------------------|------------|
+| Full-completion rate ≥ 90% **and** the previous week ≥ 90% | **Level up**: raise the target a small step (about 5–10%) |
+| Consistency 60–89%, or mostly `minimum` completions | **Keep**: same level, strengthen one law |
+| Consistency < 60% | **Scale down**: smaller target or fewer days, plus a Four-Laws diagnostic |
+| 3 or more slip-ups with the same category | **Add or improve an if-then plan** for that category |
+
+Thresholds are constants in `domain/review.ts` so they're easy to tune.

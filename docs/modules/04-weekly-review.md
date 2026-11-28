@@ -1,0 +1,72 @@
+# Module 4 · Weekly Review
+
+> "Reflection and review is a process that allows you to remain conscious of your performance over time." (Ch. 20)
+> "The greatest threat to success is not failure but boredom." Stay in the Goldilocks zone. (Ch. 19)
+
+## 1. Purpose
+A guided **10-minute weekly ritual**. Look at the facts (pre-filled), reflect briefly, and leave with **one concrete decision for each habit** and **one focus for next week**. This is the step that makes the system get better over time.
+
+*(The book recommends an annual review and integrity report. A weekly cadence is this app's adaptation for habits that are still forming. Monthly and annual reviews are planned for later.)*
+
+## 2. User stories
+| ID | As a user I want to… | So that… |
+|----|----------------------|----------|
+| WR-1 | get a reminder banner on my review day | I don't forget the ritual |
+| WR-2 | see an auto-generated scoreboard for the week | I spend time reflecting, not counting |
+| WR-3 | write wins, challenges and lessons in short prompts | reflection is quick |
+| WR-4 | see slip-up patterns for the week | I notice triggers |
+| WR-5 | get a Goldilocks suggestion for each habit (level up / keep / scale down) | difficulty stays "just right" |
+| WR-6 | choose and **apply** a decision for each habit | the review actually changes my system |
+| WR-7 | reflect on identity votes | I stay connected to who I'm becoming |
+| WR-8 | set one focus for next week | I have a clear priority |
+| WR-9 | save a draft and resume later | I can review in two sittings |
+| WR-10 | browse past reviews | I can see my long-term journey |
+
+## 3. Wizard steps
+
+| # | Step | Content | Input |
+|---|------|---------|-------|
+| 1 | **Scoreboard** | For each habit: due / done / minimum / skipped / missed, consistency %, recoveries, slip-ups. Total identity votes. Compared with last week (↑ ↓) | — |
+| 2 | **Wins** | "What went well? Which habit felt easiest?" | `reflection.wins` |
+| 3 | **Slips & patterns** | `slipPatterns` card: top categories, weekdays, weakest law, plan effectiveness. "What got in the way?" | `reflection.challenges` |
+| 4 | **Habit by habit** | One card per habit: stats + **suggested decision** (Goldilocks rules, [Data Model §5.8](../03-data-model.md#58-goldilocks-suggestion-used-by-the-weekly-review)). Choose: keep · level up · scale down · redesign (pick the law to fix) · pause · archive. Optional note | `decisions[]` |
+| 5 | **Identity check** | Votes per identity. "Did my actions vote for who I want to become? What would that person do next week?" | `reflection.identity` |
+| 6 | **Lessons & focus** | "One lesson from this week" · "My one focus for next week" · week rating 1–5 | `reflection.lessons`, `focusNextWeek`, `weekRating` |
+| 7 | **Summary & apply** | Read-only summary. **"Complete review"** applies the decisions | — |
+
+## 4. Applying decisions (on "Complete review")
+| Decision | Effect on the habit |
+|----------|---------------------|
+| keep | none |
+| level up | `level + 1`. Opens a small dialog to set the new target (suggested +5–10%) and the full version text. Adds a `levelHistory` entry |
+| scale down | opens a dialog for a smaller target or fewer days. Adds a `levelHistory` entry |
+| redesign | marks the habit "needs redesign". Today shows a link to the Designer at the chosen law step |
+| pause / archive | sets the status |
+
+After completing: save `status: 'completed'`, `completedAt`, and a **frozen snapshot** (`habitStats`, `identityVotes`), so past reviews never change when habits are edited later.
+
+## 5. Business rules
+1. One review per week (`weekStart` is unique and aligned to `settings.weekStartsOn`).
+2. The review covers the **last finished week**. On the review day, if the week hasn't ended yet, the current week is included up to today and marked "in progress".
+3. Drafts auto-save at each step.
+4. A missed review week can still be done later. The banner offers the oldest unreviewed week (up to 4 weeks back).
+5. Text prompts are optional except **focus for next week** and a decision for every active habit.
+6. Target: completable in about 10 minutes. Prompts must stay short.
+
+## 6. Domain functions (with unit tests)
+`weekRange(date, weekStartsOn)`, `buildWeekSnapshot(habits, entries, slipUps, week)`, `compareWithPreviousWeek`, `goldilocksSuggestion(habitStats, prevStats, slipPatterns)`, `applyDecision(habit, decision, params, today)`.
+
+## 7. Components
+`ReviewHome` (this week CTA + history), `ReviewWizard`, `Scoreboard`, `PromptStep`, `SlipPatternsCard` (shared with Module 3), `HabitDecisionCard`, `LevelChangeDialog`, `ReviewSummary`.
+
+## 8. Acceptance criteria
+- [ ] On the review day, Today shows "Weekly review ready".
+- [ ] The scoreboard numbers match the Tracker stats for the same week.
+- [ ] Each habit shows a Goldilocks suggestion that follows the documented thresholds.
+- [ ] Completing the review applies the decisions (level, target, status) correctly.
+- [ ] A completed review's snapshot doesn't change after the habit is edited.
+- [ ] A draft survives reload, and I can complete a review for a past week.
+- [ ] The full review can be finished in ≤ 10 minutes in a test run.
+
+## 9. Later extensions
+Monthly review (trends across 4 weeks), annual review and integrity report (identity and values check), and printing or exporting a review as PDF or Markdown.
