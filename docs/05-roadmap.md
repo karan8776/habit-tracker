@@ -42,7 +42,7 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 
 ---
 
-## Phase 0 · Foundation  `size: M`  ✅ done (deployment waits for hosting accounts)
+## Phase 0 · Foundation  `size: M`  ✅ done
 **Goal:** an empty but production-ready monorepo with a web app, an API, a database and automated CI/CD.
 **Spec:** [Architecture](02-architecture.md) · [Deployment](07-deployment.md)
 
@@ -76,7 +76,7 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 - [x] GitHub Actions: format → typecheck → lint → unit → API integration (Postgres service) → build → e2e, plus an API Docker image build
 - [x] API Dockerfile (runs migrations on start, non-root, health check) and a [deployment guide](07-deployment.md)
 - [x] Host configuration committed: `render.yaml` (API, Singapore), `apps/web/vercel.json` (build + `/api` rewrite)
-- [ ] **First deploy** to Neon + Render + Vercel: follow [07 · Deployment](07-deployment.md), then tick this box
+- [x] **First deploy** to Neon + Render + Vercel (Singapore). `/api/v1/ready` reports the database up
 - [x] Playwright set up with a smoke test (desktop + mobile)
 
 **Done when:** CI is green, `pnpm dev` runs web + API + database locally, and the deployed web app shows "API: healthy".
