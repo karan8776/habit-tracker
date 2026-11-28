@@ -3,6 +3,7 @@
 ## 1. Decision summary (ADR-002: Client–server with multi-device sync)
 
 **Status:** Proposed. Confirm before Phase 0. *(Replaces ADR-001 "local-only PWA", which couldn't sync between devices.)*
+**Revision 1:** the backend framework is **NestJS** (it was Fastify), chosen for its module structure, dependency injection and official ecosystem as the API grows.
 
 **Requirements behind this decision**
 - The same data on **mobile and laptop**, kept in sync.
@@ -10,7 +11,7 @@
 - Still fast and usable with a weak connection (gym, commute).
 
 **Decision**
-- **Backend:** a stateless REST API, **Node.js + TypeScript + Fastify**, with **PostgreSQL** (through **Prisma**) as the single source of truth.
+- **Backend:** a stateless REST API, **Node.js + TypeScript + NestJS**, with **PostgreSQL** (through **Prisma**) as the single source of truth.
 - **Frontend:** a **React + TypeScript PWA** (Vite) that installs on the phone and runs in the laptop browser. It talks to the API only.
 - **Sync:** every device uses the same user account against the same API. The client caches data for instant loads and offline viewing, and **queues check-ins made offline** until it reconnects. Full detail is in [06 · API & Sync](06-api-and-sync.md).
 - **Monorepo:** `apps/web`, `apps/api` and `packages/shared`. The shared package holds the TypeScript types, Zod schemas and domain logic used by both sides, so the frontend and backend never disagree on rules like streaks.
@@ -18,9 +19,9 @@
 **Alternatives considered**
 | Option | Pros | Cons | Verdict |
 |--------|------|------|---------|
-| **Fastify API + Postgres + React PWA** *(chosen)* | Full control, one language end-to-end, shared validation and domain code, any future client (native app) can use the same API | We build and run auth and the backend ourselves | ✅ Best fit: separate, scalable, portable |
+| **NestJS API + Postgres + React PWA** *(chosen)* | Full control, one language end-to-end, shared validation and domain code, any future client (native app) can use the same API. NestJS adds a clear module structure, dependency injection, guards, and official packages for config, JWT, Swagger, rate limiting, health checks and scheduling | More boilerplate than a minimal framework. Decorators need SWC for fast builds and tests. We build and run auth ourselves | ✅ Best fit: separate, scalable, structured as it grows |
 | Supabase / Firebase (Backend-as-a-Service) | Fastest start, built-in auth and real-time | Business logic ends up spread across database policies and functions, vendor lock-in, less of a "separate backend" | Good for prototypes, not chosen |
-| NestJS instead of Fastify | Strong structure, dependency injection | More boilerplate and a slower start | Fastify with a strict module layout gives enough structure |
+| Fastify (plain, no NestJS) | Lighter and very fast, less boilerplate | We would have to design our own structure and conventions | Not chosen: NestJS's structure wins as the API grows |
 | Python (FastAPI) or Go backend | Great performance and ecosystems | Loses the shared TypeScript types and domain logic with the frontend | Not chosen |
 | Local-only PWA (ADR-001) | Simplest, no server | **No sync between devices** | ❌ Rejected |
 
@@ -38,14 +39,14 @@
                 └─────────┬───────────┘
                           ▼
         ┌─────────────────────────────────────┐
-        │  API instances (stateless, N ≥ 1)   │  Fastify + TypeScript
+        │  API instances (stateless, N ≥ 1)   │  NestJS + TypeScript
         │  auth · validation · business rules │  uses packages/shared
         └───────┬─────────────────┬───────────┘
                 ▼                 ▼
         ┌──────────────┐   ┌───────────────────┐
-        │ PostgreSQL   │   │ Job worker (later)│  pg-boss queue in Postgres:
-        │ source of    │◄──┤ reminders, weekly │  web push, review prompts
-        │ truth        │   │ review prompts    │
+        │ PostgreSQL   │   │ Job worker (later)│  same NestJS codebase, separate
+        │ source of    │◄──┤ reminders, weekly │  entrypoint (worker.ts); pg-boss
+        │ truth        │   │ review prompts    │  queue in Postgres
         └──────────────┘   └───────────────────┘
 ```
 
@@ -71,22 +72,31 @@ habit-tracker/
 │  │     │  └─ settings/           # account, devices, preferences, export
 │  │     ├─ components/            # shared UI: Button, Card, Sheet, Heatmap…
 │  │     └─ main.tsx
-│  └─ api/                         # Fastify REST API (backend)
+│  └─ api/                         # NestJS REST API (backend)
 │     ├─ prisma/                   # schema.prisma + migrations
+│     ├─ test/                     # e2e-style API tests (supertest) + test helpers
 │     └─ src/
-│        ├─ app.ts                 # builds the Fastify app (used by tests too)
-│        ├─ server.ts              # starts the HTTP server
-│        ├─ config/                # env parsing with Zod (fails fast if invalid)
-│        ├─ plugins/               # auth, prisma, errors, cors, rate-limit, openapi
+│        ├─ main.ts                # bootstraps the HTTP app (helmet, CORS, cookies, Swagger)
+│        ├─ worker.ts              # (later) bootstraps the job worker, no HTTP
+│        ├─ app.module.ts          # root module: imports every feature module
+│        ├─ config/                # ConfigModule + Zod env validation (fails fast)
+│        ├─ prisma/                # PrismaModule + PrismaService (global)
+│        ├─ common/
+│        │  ├─ guards/             # JwtAuthGuard (global), ThrottlerGuard
+│        │  ├─ decorators/         # @Public(), @CurrentUser()
+│        │  ├─ filters/            # AllExceptionsFilter → standard error format
+│        │  ├─ pipes/              # ZodValidationPipe (via nestjs-zod)
+│        │  └─ interceptors/       # ETag, request-ID / logging
 │        ├─ modules/
-│        │  ├─ auth/               # routes.ts · service.ts · repo.ts · *.test.ts
+│        │  ├─ auth/               # auth.module · auth.controller · auth.service · sessions.repository · dto/ · *.spec.ts
 │        │  ├─ users/              # me, settings, account deletion
 │        │  ├─ identities/
 │        │  ├─ habits/
 │        │  ├─ entries/
 │        │  ├─ slipups/            # obstacle plans + slip-ups
 │        │  ├─ reviews/
-│        │  └─ export/
+│        │  ├─ export/
+│        │  └─ health/             # @nestjs/terminus: /health, /ready
 │        └─ jobs/                  # (later) reminders, weekly prompts
 ├─ packages/
 │  └─ shared/                      # used by BOTH web and api
@@ -110,28 +120,49 @@ habit-tracker/
 | Concern | Choice |
 |---------|--------|
 | Runtime & language | Node.js LTS + TypeScript (strict) |
-| HTTP framework | Fastify (fast, schema-first, good plugin system) |
-| Validation | Zod schemas from `packages/shared` (`fastify-type-provider-zod`) |
+| HTTP framework | **NestJS** on the default Express platform (largest ecosystem). The `@nestjs/platform-fastify` adapter is a later option if raw speed is ever needed |
+| Build & dev | Nest CLI with the **SWC** builder (`nest start --watch -b swc`) for fast reloads |
+| Validation | **Zod schemas from `packages/shared`** turned into DTOs with **`nestjs-zod`** (`createZodDto` + `ZodValidationPipe`), so web and API share exactly the same rules. We don't use class-validator, so the rules aren't written twice |
 | Database | PostgreSQL 16 |
-| ORM & migrations | Prisma (`prisma migrate`) |
-| Auth | Email + password (argon2id). Short-lived JWT access token + rotating refresh token (see 4.3) |
-| API docs | OpenAPI generated from the Zod schemas, Swagger UI at `/docs` (non-production) |
-| Logging | pino (structured JSON) with a request ID on every log line |
-| Errors | Sentry (or similar) |
-| Background jobs *(later)* | pg-boss (a queue stored in Postgres, so there is no extra infrastructure) |
-| Security plugins | `@fastify/helmet`, `@fastify/cors` (app origin only), `@fastify/rate-limit` |
+| ORM & migrations | Prisma (`prisma migrate`) through a global `PrismaService` |
+| Config | `@nestjs/config` with the environment validated by a Zod schema |
+| Auth | `@nestjs/jwt` + a global `JwtAuthGuard`. Email + password (argon2id). Short-lived access token + rotating refresh token (see 4.3) |
+| API docs | `@nestjs/swagger` + `nestjs-zod` OpenAPI integration. Swagger UI at `/docs` (non-production) |
+| Rate limiting | `@nestjs/throttler` (in-memory, with a Redis store when running several instances) |
+| Health checks | `@nestjs/terminus` (`/health`, `/ready` with a Prisma check) |
+| Logging | `nestjs-pino` (structured JSON) with a request ID on every log line |
+| Errors | Global exception filter + Sentry (or similar) |
+| Background jobs *(later)* | pg-boss (a queue stored in Postgres, no extra infrastructure) + `@nestjs/schedule` for periodic ticks, run in a separate **worker** process |
+| Security | `helmet`, CORS (app origin only), `cookie-parser` for the refresh cookie |
 
 ### 4.2 Module pattern (each `modules/<name>/`)
 ```
-routes.ts   → HTTP only: parse/validate (Zod), call service, shape response
-service.ts  → business rules, transactions, uses packages/shared domain logic
-repo.ts     → Prisma queries, ALWAYS scoped by userId
-*.test.ts   → integration tests via fastify.inject() against a real test database
+<name>.module.ts      → wires controller, service, repository (dependency injection)
+<name>.controller.ts  → HTTP only: routes, DTOs (Zod), @CurrentUser(), shape response
+<name>.service.ts     → business rules, transactions, uses packages/shared domain logic
+<name>.repository.ts  → Prisma queries, ALWAYS scoped by userId
+dto/                  → createZodDto(SharedSchema) classes for request/response
+<name>.service.spec.ts      → unit tests (repository mocked)
+test/<name>.e2e-spec.ts     → API tests: supertest against a real test database
 ```
-**Rule:** every query includes `userId` from the authenticated token. No endpoint can read or write another user's data. Tests check this for every resource.
+
+**Request pipeline**
+```
+Request → Middleware (helmet, cookies, request ID)
+        → Guards (ThrottlerGuard → JwtAuthGuard: verifies token, sets user; @Public() skips it)
+        → Pipes (ZodValidationPipe: body / params / query)
+        → Controller → Service → Repository → Prisma → PostgreSQL
+        → Interceptors (ETag, logging)  ·  Exception filter (any error → standard error format)
+```
+
+**Rules**
+- Every query includes `userId` from `@CurrentUser()`. No endpoint can read or write another user's data. Tests check this for every resource.
+- Controllers stay thin. Business rules live in services, and domain calculations live in `packages/shared`.
+- The exception filter maps Prisma errors: unique violation (`P2002`) → **409**, record not found (`P2025`) → **404**.
 
 ### 4.3 Authentication & sessions (each device has its own session)
-- **Register / login:** email + password (argon2id hash). Google sign-in is a later option.
+- **NestJS wiring:** `JwtAuthGuard` is registered globally (`APP_GUARD`), so every route is protected by default. Routes like `/auth/login` opt out with `@Public()`. Controllers get the user with `@CurrentUser()`.
+- **Register / login:** email + password (argon2id hash). Google sign-in is a later option (Passport strategy).
 - **Access token:** a JWT valid for 15 minutes, kept **in memory** on the client and sent as `Authorization: Bearer …`.
 - **Refresh token:** random, **rotated on every use**, stored as an `httpOnly; Secure; SameSite=Lax` cookie scoped to `/api/v1/auth`. The database stores only its **hash** in `sessions`, one row per device.
 - **Reuse detection:** if an old refresh token is presented, that session is revoked (it was probably stolen).
@@ -175,6 +206,7 @@ repo.ts     → Prisma queries, ALWAYS scoped by userId
   - The **web app** uses them for instant stats on screen, offline too.
   - The **API** uses them for authoritative results (weekly review snapshot, future reminders).
 - Most of the unit tests live here, with ≥ 90% coverage required.
+- Built with **tsup** to both ESM (for Vite) and CommonJS (for NestJS), so both apps can import it without module-format problems.
 
 ## 7. Reminders (now possible thanks to the backend)
 | Approach | Notes | Phase |
@@ -187,7 +219,7 @@ repo.ts     → Prisma queries, ALWAYS scoped by userId
 
 | Environment | Web | API | Database |
 |-------------|-----|-----|----------|
-| Local | `pnpm dev` (Vite) | `pnpm dev` (tsx watch) | Postgres in `docker-compose` |
+| Local | `pnpm dev` (Vite) | `pnpm dev` (`nest start --watch -b swc`) | Postgres in `docker-compose` |
 | Preview (per PR) | Vercel / Netlify preview | optional | separate preview database (for example a Neon branch) |
 | Production | Vercel, Netlify or Cloudflare Pages | Render, Railway or Fly.io (Docker image) | Managed Postgres (Neon, Supabase Postgres, or the host's Postgres) |
 
@@ -200,7 +232,8 @@ repo.ts     → Prisma queries, ALWAYS scoped by userId
 | Layer | Tool | What to test |
 |-------|------|--------------|
 | Shared domain | Vitest | `isDue`, streaks, never-miss-twice, stats, Goldilocks, week ranges, DST and month edges, time zones |
-| API | Vitest + `fastify.inject` + real Postgres (CI service container) | each endpoint: happy path, validation errors, **user isolation**, idempotency, conflicts (409) |
+| API: unit | Vitest (+ `unplugin-swc` for decorator support) + `Test.createTestingModule` with mocked repositories | service business rules, guards, exception filter mapping |
+| API: endpoints | Vitest + **supertest** against the full Nest app + real Postgres (CI service container) | each endpoint: happy path, validation errors, **user isolation**, idempotency, conflicts (409) |
 | Web components | Vitest + React Testing Library + MSW (mocked API) | wizard validation, check-in interactions, offline queue behaviour |
 | End-to-end | Playwright against the full stack (docker-compose) | journeys, plus a **two-device test**: two browser contexts logged in as the same user, where a check-in on one appears on the other |
 

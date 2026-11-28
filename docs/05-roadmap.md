@@ -30,7 +30,8 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 | Decision | Proposed default | Change if… |
 |----------|------------------|-----------|
 | Architecture | **Separate** frontend (React PWA) and backend (REST API), in one monorepo | you want separate repositories (possible, but shared types get harder) |
-| Backend | Node.js + TypeScript + Fastify | you prefer NestJS (more structure) or another language |
+| Backend | Node.js + TypeScript + **NestJS** (Express platform, SWC builds) | — (confirmed) |
+| Validation | Shared Zod schemas → Nest DTOs via `nestjs-zod` | you prefer class-validator DTOs (the rules would then live in two places) |
 | Database | PostgreSQL + Prisma | — |
 | Auth | Own email + password auth, per-device sessions | you'd rather use a managed provider (Clerk, Auth0, Supabase Auth) |
 | Sync model | Server is the source of truth. Offline cache + queued check-ins | you need long offline periods → plan the Phase 8 full sync earlier |
@@ -52,14 +53,18 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 - [ ] `CLAUDE.md` with project conventions and pointers to these docs
 
 **Backend**
-- [ ] Fastify app (`app.ts` / `server.ts`), env config validated with Zod
-- [ ] Plugins: error handler (standard error format), CORS, helmet, request IDs + pino logging
-- [ ] Prisma set up with an initial migration. `GET /health` and `GET /ready`
-- [ ] OpenAPI / Swagger UI at `/docs` (non-production)
-- [ ] Vitest integration test setup (`fastify.inject` + test database)
+- [ ] NestJS app in `apps/api` (Nest CLI, SWC builder). `main.ts` + `app.module.ts`
+- [ ] `ConfigModule` with Zod env validation (the app refuses to start on bad config)
+- [ ] `PrismaModule` / `PrismaService` (global) with an initial migration
+- [ ] Global `AllExceptionsFilter` (standard error format + Prisma error mapping), `ZodValidationPipe` (nestjs-zod)
+- [ ] helmet, CORS (app origin), cookie-parser, `nestjs-pino` with request IDs
+- [ ] `HealthModule` (`@nestjs/terminus`): `GET /health`, `GET /ready`
+- [ ] `@nestjs/swagger` at `/docs` (non-production)
+- [ ] Test setup: Vitest + `unplugin-swc`, `Test.createTestingModule`, supertest + test database helper
 
 **Shared**
 - [ ] `packages/shared`: `dates.ts` (`toLocalDate`, `addDays`, `weekRange`, time-zone helpers) **with tests**
+- [ ] Built with tsup (ESM + CommonJS). Verify it imports cleanly into both Vite and NestJS
 
 **Frontend**
 - [ ] Vite + React + TypeScript, Tailwind, React Router
@@ -83,9 +88,10 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 **Backend**
 - [ ] Prisma: `users`, `sessions`, `settings`
 - [ ] `POST /auth/register|login|refresh|logout`. Argon2id. Rotating refresh cookie with reuse detection
-- [ ] Auth plugin (verifies JWT, sets `request.userId`) + a test helper that asserts **user isolation**
+- [ ] `AuthModule` + `UsersModule`. Global `JwtAuthGuard` (`@nestjs/jwt`), `@Public()` and `@CurrentUser()` decorators
+- [ ] A test helper that asserts **user isolation** (user B gets 404 on user A's records)
 - [ ] `GET/DELETE /auth/sessions`, `GET/PATCH/DELETE /me`, `GET/PATCH /me/settings`
-- [ ] Rate limiting on auth endpoints
+- [ ] Rate limiting on auth endpoints (`@nestjs/throttler`)
 - [ ] Integration tests: register/login, refresh rotation, reuse detection, revoked session, delete account
 
 **Frontend**
@@ -203,7 +209,7 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 ## Phase 6 · Polish, onboarding & reminders  `size: L`
 - [ ] First-launch onboarding (3 idea cards → sign up → first identity → first habit)
 - [ ] Educational empty states (Plateau of Latent Potential, 1% better)
-- [ ] **Push reminders:** job worker (pg-boss) + Web Push (VAPID), `POST/DELETE /push/subscriptions`, reminder at the intention time in the user's time zone, review-day reminder ([Architecture §7](02-architecture.md#7-reminders-now-possible-thanks-to-the-backend))
+- [ ] **Push reminders:** job worker (`worker.ts`, a Nest application context with no HTTP; pg-boss + `@nestjs/schedule`) + Web Push (VAPID), `POST/DELETE /push/subscriptions`, reminder at the intention time in the user's time zone, review-day reminder ([Architecture §7](02-architecture.md#7-reminders-now-possible-thanks-to-the-backend))
 - [ ] Password reset by email (`/auth/password/forgot|reset`) using an email provider
 - [ ] "Soft limit" warning for more than 3 new habits
 - [ ] Accessibility pass (keyboard, screen reader labels, contrast)

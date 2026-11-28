@@ -16,13 +16,13 @@ We implement it **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
  📱 Phone (installed PWA)   💻 Laptop (browser)
             └──────────┬──────────┘
                        ▼  HTTPS · REST /api/v1
-              API (Node.js + Fastify)   ← separate backend, stateless, scales horizontally
+              API (Node.js + NestJS)    ← separate backend, stateless, scales horizontally
                        ▼
                   PostgreSQL            ← single source of truth, synced to every device
 ```
 
 - **Frontend:** `apps/web` (React + TypeScript PWA)
-- **Backend:** `apps/api` (Fastify + Prisma + PostgreSQL)
+- **Backend:** `apps/api` (NestJS + Prisma + PostgreSQL)
 - **Shared:** `packages/shared` (types, validation and habit logic used by both)
 
 ## The four core modules
