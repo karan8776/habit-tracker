@@ -1,6 +1,9 @@
+import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router';
+import { useSettings } from '../api/account';
 import { BrandMark } from '../components/icons';
 import { NAV_ITEMS } from './navigation';
+import { applyTheme } from './theme';
 
 /**
  * App shell. Mobile: top bar and a bottom tab bar within thumb reach.
@@ -9,6 +12,7 @@ import { NAV_ITEMS } from './navigation';
 export function AppLayout() {
   return (
     <div className="min-h-dvh md:flex">
+      <ThemeSync />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2"
@@ -83,6 +87,15 @@ export function AppLayout() {
       </nav>
     </div>
   );
+}
+
+/** Applies the synced theme preference (it can change on another device). */
+function ThemeSync() {
+  const theme = useSettings().data?.theme;
+  useEffect(() => {
+    if (theme) applyTheme(theme);
+  }, [theme]);
+  return null;
 }
 
 function Brand() {
