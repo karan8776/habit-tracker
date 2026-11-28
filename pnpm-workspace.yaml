@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+
+# pnpm 10 blocks dependency install scripts by default. Allow only the ones we need.
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - '@swc/core'
+  - prisma
+# Telemetry from swagger-ui-dist: never run it.
+ignoredBuiltDependencies:
+  - '@scarf/scarf'

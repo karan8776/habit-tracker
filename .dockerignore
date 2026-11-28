@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/dev-dist
+**/.turbo
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+apps/api/src/generated
+apps/web
+e2e
+docs
+.git
+.github

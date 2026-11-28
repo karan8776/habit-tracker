@@ -1,0 +1,16 @@
+{
+  "name": "@habit/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "description": "End-to-end tests: real browser, real web app, real API and database.",
+  "type": "module",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "^24.19.4",
+    "typescript": "6.0.3"
+  }
+}

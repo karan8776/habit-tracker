@@ -1,0 +1,59 @@
+# CLAUDE.md
+
+Guidance for working in this repository (humans welcome too).
+
+## What this is
+
+A habit tracker built on *Atomic Habits*: design habits, track them, plan for slip-ups and review them weekly.
+It has a separate frontend and backend and syncs across devices. **Read `docs/` before changing behaviour.**
+The plan is built phase by phase from `docs/05-roadmap.md`. Tick its checkboxes as work lands.
+
+| Doc | Use it for |
+|-----|------------|
+| `docs/01-product-vision.md` | Why features exist (book idea → feature) |
+| `docs/02-architecture.md` | Stack, layering, module pattern, auth, scaling |
+| `docs/03-data-model.md` | Entities, tables, and the derived-metric rules (streaks, never miss twice) |
+| `docs/06-api-and-sync.md` | Endpoints, error format, sync and offline rules |
+| `docs/04-ux-and-navigation.md` + `docs/modules/*` | Screens and per-module specs with acceptance criteria |
+| `docs/07-deployment.md` | Hosting and environment variables |
+
+## Layout
+
+```
+apps/api         NestJS 12 REST API (ESM, SWC builds), Prisma 7 + PostgreSQL
+apps/web         React 19 PWA (Vite 8, Tailwind 4, React Router 8)
+packages/shared  Types, Zod schemas and pure domain logic used by BOTH apps (built with tsc → dist)
+e2e              Playwright tests against the built web app + API + database
+```
+
+## Commands (run from the repo root)
+
+```sh
+pnpm install                 # also runs `prisma generate` for the API
+pnpm db:up                   # local Postgres via docker compose (dev + test databases)
+pnpm db:migrate              # create/apply a migration after editing apps/api/prisma/schema.prisma
+pnpm dev                     # API on :3000, web on :5173 (web proxies /api → API)
+
+pnpm lint                    # ESLint (type-aware) for the whole repo
+pnpm typecheck               # tsc in every package
+pnpm test                    # unit tests (shared, api, web)
+pnpm test:integration        # API tests against the test database (TEST_DATABASE_URL)
+pnpm test:e2e                # builds everything, then Playwright (desktop + mobile)
+pnpm format                  # Prettier
+```
+
+CI (`.github/workflows/ci.yml`) runs: format check → typecheck → lint → unit → integration → build → e2e, plus a Docker image build.
+
+## Conventions
+
+- **Order of work in a phase:** shared types/domain + unit tests → Prisma migration → API module + integration tests → UI → e2e.
+- **Shared first.** Request/response schemas and domain rules live in `packages/shared` as Zod schemas and pure functions. The API validates with them (`ZodValidationPipe`), and the web uses the same ones. Never duplicate a rule.
+- **API module pattern:** `<name>.module.ts`, `.controller.ts` (HTTP only), `.service.ts` (rules), `.repository.ts` (Prisma, **always scoped by userId**), plus `*.spec.ts` unit tests and `test/*.e2e-spec.ts` API tests. Every endpoint gets a **user-isolation test**.
+- **Errors:** throw Nest HTTP exceptions, passing `{ code, message }` when a specific code exists. `AllExceptionsFilter` produces the standard error body. Never return raw errors.
+- **Dates:** day-level data is a `LocalDate` string (`YYYY-MM-DD`). Use helpers from `@habit/shared` (`toLocalDate`, `addDays`, `weekRange`). Never use `new Date('YYYY-MM-DD')` for calendar maths.
+- **Imports:** the API and shared packages are Node ESM, so relative imports need a `.js` extension (`./foo.js`). The web app is bundled, so its imports have no extension.
+- **NestJS DI:** import injected classes as values (not `import type`). Decorator metadata needs them at runtime.
+- **Migrations** are never edited after merge. Fix forward with a new one.
+- **Generated code** (`apps/api/src/generated/`) is gitignored and recreated by `prisma generate`.
+- **UI:** use the design tokens in `apps/web/src/styles/index.css` (`bg-surface`, `text-ink`, `border-line`, `bg-brand`…), never raw colours. Mobile first: bottom tab bar on phones, sidebar from `md`.
+- **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). One branch and one PR per roadmap phase.

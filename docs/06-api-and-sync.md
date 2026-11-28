@@ -1,6 +1,6 @@
 # 06 · API & Sync
 
-The contract between the frontend (`apps/web`) and the backend (`apps/api`). Request and response shapes are Zod schemas in `packages/shared`. The OpenAPI spec is generated from them and served at `/docs` outside production.
+The contract between the frontend (`apps/web`) and the backend (`apps/api`). Request and response shapes are Zod schemas in `packages/shared`. The OpenAPI spec is generated from them and served at `/api/docs` outside production (JSON: `/api/docs-json`).
 
 ## 1. Conventions
 

@@ -1,0 +1,70 @@
+@import 'tailwindcss';
+
+/*
+ * Design tokens. Components use only these names (bg-surface, text-ink, border-line…),
+ * so light and dark themes are a matter of swapping the values below.
+ */
+:root {
+  color-scheme: light;
+  --canvas: #f6f8f7;
+  --surface: #ffffff;
+  --surface-muted: #eef2f0;
+  --ink: #10201c;
+  --ink-muted: #56655f;
+  --line: #dce4e0;
+  --brand: #0f766e;
+  --brand-strong: #115e59;
+  --brand-soft: #d5f5ee;
+  --on-brand: #ffffff;
+  --ok: #15803d;
+  --warn: #b45309;
+  --danger: #b91c1c;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #0b1513;
+    --surface: #12201d;
+    --surface-muted: #182a26;
+    --ink: #e5efec;
+    --ink-muted: #9db0aa;
+    --line: #253a35;
+    --brand: #2dd4bf;
+    --brand-strong: #5eead4;
+    --brand-soft: #123c36;
+    --on-brand: #042f2a;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --danger: #f87171;
+  }
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-on-brand: var(--on-brand);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  /* System fonts: instant, offline, and native on every device. */
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
+  }
+}

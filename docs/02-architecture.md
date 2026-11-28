@@ -4,6 +4,7 @@
 
 **Status:** Proposed. Confirm before Phase 0. *(Replaces ADR-001 "local-only PWA", which couldn't sync between devices.)*
 **Revision 1:** the backend framework is **NestJS** (it was Fastify), chosen for its module structure, dependency injection and official ecosystem as the API grows.
+**Revision 2 (Phase 0):** pinned to the current majors: NestJS 12 (ESM-only), Prisma 7, React 19, React Router 8, Vite 8 and TypeScript 6. TypeScript 7 isn't supported yet by typescript-eslint or @nestjs/swagger. Because NestJS 12 is ESM, the **whole repo is ESM**. `nestjs-zod` doesn't support NestJS 12 yet, so we use a small built-in `ZodValidationPipe` plus `z.toJSONSchema()` for OpenAPI.
 
 **Requirements behind this decision**
 - The same data on **mobile and laptop**, kept in sync.
@@ -12,7 +13,7 @@
 
 **Decision**
 - **Backend:** a stateless REST API, **Node.js + TypeScript + NestJS**, with **PostgreSQL** (through **Prisma**) as the single source of truth.
-- **Frontend:** a **React + TypeScript PWA** (Vite) that installs on the phone and runs in the laptop browser. It talks to the API only.
+- **Frontend:** a **React 19 + TypeScript PWA** (Vite 8) that installs on the phone and runs in the laptop browser. It talks to the API only.
 - **Sync:** every device uses the same user account against the same API. The client caches data for instant loads and offline viewing, and **queues check-ins made offline** until it reconnects. Full detail is in [06 · API & Sync](06-api-and-sync.md).
 - **Monorepo:** `apps/web`, `apps/api` and `packages/shared`. The shared package holds the TypeScript types, Zod schemas and domain logic used by both sides, so the frontend and backend never disagree on rules like streaks.
 
@@ -85,7 +86,8 @@ habit-tracker/
 │        │  ├─ guards/             # JwtAuthGuard (global), ThrottlerGuard
 │        │  ├─ decorators/         # @Public(), @CurrentUser()
 │        │  ├─ filters/            # AllExceptionsFilter → standard error format
-│        │  ├─ pipes/              # ZodValidationPipe (via nestjs-zod)
+│        │  ├─ pipes/              # ZodValidationPipe (validates with shared Zod schemas)
+│        │  ├─ openapi/            # zodToOpenApi(): Swagger schemas from Zod
 │        │  └─ interceptors/       # ETag, request-ID / logging
 │        ├─ modules/
 │        │  ├─ auth/               # auth.module · auth.controller · auth.service · sessions.repository · dto/ · *.spec.ts
@@ -122,12 +124,12 @@ habit-tracker/
 | Runtime & language | Node.js LTS + TypeScript (strict) |
 | HTTP framework | **NestJS** on the default Express platform (largest ecosystem). The `@nestjs/platform-fastify` adapter is a later option if raw speed is ever needed |
 | Build & dev | Nest CLI with the **SWC** builder (`nest start --watch -b swc`) for fast reloads |
-| Validation | **Zod schemas from `packages/shared`** turned into DTOs with **`nestjs-zod`** (`createZodDto` + `ZodValidationPipe`), so web and API share exactly the same rules. We don't use class-validator, so the rules aren't written twice |
+| Validation | **Zod schemas from `packages/shared`** applied with our own small **`ZodValidationPipe`** (`@Body(new ZodValidationPipe(Schema))`), so web and API share exactly the same rules. We don't use class-validator, so the rules aren't written twice. (`nestjs-zod` can replace the pipe once it supports NestJS 12) |
 | Database | PostgreSQL 16 |
 | ORM & migrations | Prisma (`prisma migrate`) through a global `PrismaService` |
 | Config | `@nestjs/config` with the environment validated by a Zod schema |
 | Auth | `@nestjs/jwt` + a global `JwtAuthGuard`. Email + password (argon2id). Short-lived access token + rotating refresh token (see 4.3) |
-| API docs | `@nestjs/swagger` + `nestjs-zod` OpenAPI integration. Swagger UI at `/docs` (non-production) |
+| API docs | `@nestjs/swagger`, with schemas generated from the shared Zod schemas by `zodToOpenApi()` (`z.toJSONSchema`). Swagger UI at `/api/docs`, JSON at `/api/docs-json` (off in production unless `ENABLE_SWAGGER=true`) |
 | Rate limiting | `@nestjs/throttler` (in-memory, with a Redis store when running several instances) |
 | Health checks | `@nestjs/terminus` (`/health`, `/ready` with a Prisma check) |
 | Logging | `nestjs-pino` (structured JSON) with a request ID on every log line |
@@ -141,7 +143,7 @@ habit-tracker/
 <name>.controller.ts  → HTTP only: routes, DTOs (Zod), @CurrentUser(), shape response
 <name>.service.ts     → business rules, transactions, uses packages/shared domain logic
 <name>.repository.ts  → Prisma queries, ALWAYS scoped by userId
-dto/                  → createZodDto(SharedSchema) classes for request/response
+(schemas)             → request/response Zod schemas live in packages/shared, not in the module
 <name>.service.spec.ts      → unit tests (repository mocked)
 test/<name>.e2e-spec.ts     → API tests: supertest against a real test database
 ```
@@ -187,7 +189,7 @@ Request → Middleware (helmet, cookies, request ID)
 
 | Concern | Choice | Notes |
 |---------|--------|-------|
-| Framework | React 18 + TypeScript (strict) + Vite | |
+| Framework | React 19 + TypeScript (strict) + Vite 8 | |
 | Styling | Tailwind CSS | design tokens for light and dark |
 | Routing | React Router | auth-guarded routes |
 | Server state | **TanStack Query** | caching, refetch on focus and reconnect, optimistic updates |
@@ -206,7 +208,7 @@ Request → Middleware (helmet, cookies, request ID)
   - The **web app** uses them for instant stats on screen, offline too.
   - The **API** uses them for authoritative results (weekly review snapshot, future reminders).
 - Most of the unit tests live here, with ≥ 90% coverage required.
-- Built with **tsup** to both ESM (for Vite) and CommonJS (for NestJS), so both apps can import it without module-format problems.
+- Built with plain **`tsc`** to ESM in `dist/` (both apps are ESM). Turborepo builds it before anything that depends on it, and `pnpm dev` keeps it rebuilding in watch mode.
 
 ## 7. Reminders (now possible thanks to the backend)
 | Approach | Notes | Phase |
@@ -216,6 +218,8 @@ Request → Middleware (helmet, cookies, request ID)
 | Native app (Capacitor) using the same API | Most reliable notifications | Optional, later |
 
 ## 8. Environments & hosting
+
+Step-by-step instructions: [07 · Deployment](07-deployment.md).
 
 | Environment | Web | API | Database |
 |-------------|-----|-----|----------|
@@ -234,7 +238,7 @@ Request → Middleware (helmet, cookies, request ID)
 | Shared domain | Vitest | `isDue`, streaks, never-miss-twice, stats, Goldilocks, week ranges, DST and month edges, time zones |
 | API: unit | Vitest (+ `unplugin-swc` for decorator support) + `Test.createTestingModule` with mocked repositories | service business rules, guards, exception filter mapping |
 | API: endpoints | Vitest + **supertest** against the full Nest app + real Postgres (CI service container) | each endpoint: happy path, validation errors, **user isolation**, idempotency, conflicts (409) |
-| Web components | Vitest + React Testing Library + MSW (mocked API) | wizard validation, check-in interactions, offline queue behaviour |
+| Web components | Vitest + React Testing Library (`fetch` stubbed. Add MSW when the API surface grows in Phase 1) | wizard validation, check-in interactions, offline queue behaviour |
 | End-to-end | Playwright against the full stack (docker-compose) | journeys, plus a **two-device test**: two browser contexts logged in as the same user, where a check-in on one appears on the other |
 
 ## 10. CI / CD (GitHub Actions)

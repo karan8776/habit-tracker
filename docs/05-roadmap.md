@@ -31,7 +31,7 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 |----------|------------------|-----------|
 | Architecture | **Separate** frontend (React PWA) and backend (REST API), in one monorepo | you want separate repositories (possible, but shared types get harder) |
 | Backend | Node.js + TypeScript + **NestJS** (Express platform, SWC builds) | — (confirmed) |
-| Validation | Shared Zod schemas → Nest DTOs via `nestjs-zod` | you prefer class-validator DTOs (the rules would then live in two places) |
+| Validation | Shared Zod schemas, applied with our own `ZodValidationPipe` | you prefer class-validator DTOs (the rules would then live in two places) |
 | Database | PostgreSQL + Prisma | — |
 | Auth | Own email + password auth, per-device sessions | you'd rather use a managed provider (Clerk, Auth0, Supabase Auth) |
 | Sync model | Server is the source of truth. Offline cache + queued check-ins | you need long offline periods → plan the Phase 8 full sync earlier |
@@ -42,40 +42,41 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 
 ---
 
-## Phase 0 · Foundation  `size: M`
+## Phase 0 · Foundation  `size: M`  ✅ done (deployment waits for hosting accounts)
 **Goal:** an empty but production-ready monorepo with a web app, an API, a database and automated CI/CD.
-**Spec:** [Architecture](02-architecture.md)
+**Spec:** [Architecture](02-architecture.md) · [Deployment](07-deployment.md)
 
 **Repo & tooling**
-- [ ] pnpm workspaces + Turborepo: `apps/web`, `apps/api`, `packages/shared`
-- [ ] TypeScript strict everywhere, ESLint + Prettier, shared tsconfig
-- [ ] `docker-compose.yml` with Postgres for local development, plus a `.env.example`
-- [ ] `CLAUDE.md` with project conventions and pointers to these docs
+- [x] pnpm workspaces + Turborepo: `apps/web`, `apps/api`, `packages/shared` (+ `e2e`)
+- [x] TypeScript 6 strict everywhere, type-aware ESLint + Prettier, shared `tsconfig.base.json`
+- [x] `docker-compose.yml` with Postgres (dev + test databases), plus `.env.example` files
+- [x] `CLAUDE.md` with project conventions and pointers to these docs
 
 **Backend**
-- [ ] NestJS app in `apps/api` (Nest CLI, SWC builder). `main.ts` + `app.module.ts`
-- [ ] `ConfigModule` with Zod env validation (the app refuses to start on bad config)
-- [ ] `PrismaModule` / `PrismaService` (global) with an initial migration
-- [ ] Global `AllExceptionsFilter` (standard error format + Prisma error mapping), `ZodValidationPipe` (nestjs-zod)
-- [ ] helmet, CORS (app origin), cookie-parser, `nestjs-pino` with request IDs
-- [ ] `HealthModule` (`@nestjs/terminus`): `GET /health`, `GET /ready`
-- [ ] `@nestjs/swagger` at `/docs` (non-production)
-- [ ] Test setup: Vitest + `unplugin-swc`, `Test.createTestingModule`, supertest + test database helper
+- [x] NestJS 12 app in `apps/api` (Nest CLI, SWC builder, ESM). `main.ts` + `app.module.ts` + shared `configureApp()`
+- [x] `ConfigModule` with Zod env validation (the app refuses to start on bad config)
+- [x] `PrismaModule` / `PrismaService` (global, Prisma 7 + `@prisma/adapter-pg`) with an initial migration (`citext`)
+- [x] Global `AllExceptionsFilter` (standard error format + Prisma error mapping) and our own `ZodValidationPipe`
+- [x] helmet, CORS (app origin), cookie-parser, `nestjs-pino` with request IDs (`x-request-id`)
+- [x] `HealthModule` (`@nestjs/terminus`): `GET /api/v1/health` (liveness), `GET /api/v1/ready` (database, 503 when down)
+- [x] `@nestjs/swagger` at `/api/docs` (off in production), schemas generated from Zod
+- [x] Test setup: Vitest + `unplugin-swc`, `Test.createTestingModule`, supertest + test database (migrated automatically)
 
 **Shared**
-- [ ] `packages/shared`: `dates.ts` (`toLocalDate`, `addDays`, `weekRange`, time-zone helpers) **with tests**
-- [ ] Built with tsup (ESM + CommonJS). Verify it imports cleanly into both Vite and NestJS
+- [x] `packages/shared`: `dates.ts` (`toLocalDate`, `addDays`, `weekRange`, time-zone helpers) **with tests**, plus API error and health schemas
+- [x] Built with `tsc` to ESM. Imports cleanly into both Vite and NestJS
 
 **Frontend**
-- [ ] Vite + React + TypeScript, Tailwind, React Router
-- [ ] App shell: layout, bottom tab bar / sidebar, 4 placeholder pages
-- [ ] PWA basics: manifest, icons, app-shell caching
-- [ ] API client wrapper that calls `/health` and shows the status (proves web ↔ API wiring)
+- [x] Vite 8 + React 19 + TypeScript, Tailwind 4 (design tokens, light and dark), React Router 8
+- [x] App shell: layout, bottom tab bar / sidebar, 4 placeholder pages, not-found page
+- [x] PWA basics: manifest, icons, app-shell caching (service worker)
+- [x] API client wrapper (validated with shared schemas). Settings → System status calls `/ready` and shows "API: healthy"
 
 **CI/CD**
-- [ ] GitHub Actions: lint → typecheck → unit → API integration (Postgres service) → build
-- [ ] Deploy web + API + database to the chosen hosts. Migrations run on deploy
-- [ ] Playwright set up with one smoke test
+- [x] GitHub Actions: format → typecheck → lint → unit → API integration (Postgres service) → build → e2e, plus an API Docker image build
+- [x] API Dockerfile (runs migrations on start, non-root, health check) and a [deployment guide](07-deployment.md)
+- [ ] **Deploy** web + API + database to the chosen hosts. *Needs your hosting accounts: follow [07 · Deployment](07-deployment.md)*
+- [x] Playwright set up with a smoke test (desktop + mobile)
 
 **Done when:** CI is green, `pnpm dev` runs web + API + database locally, and the deployed web app shows "API: healthy".
 

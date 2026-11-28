@@ -7,8 +7,33 @@ A personal app for **designing habits, tracking them, planning for slip-ups and 
 
 ## Status
 
-📐 **Planning.** No code yet. The documents below describe what to build and the order to build it in.
-We implement it **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
+🏗️ **Phase 0 (Foundation) is complete:** monorepo, NestJS API, React PWA shell, database, tests and CI.
+Next up: **Phase 1, Accounts & sync**. We build **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
+
+## Getting started
+
+**Requirements:** Node.js 22.22+ (24 recommended, see `.nvmrc`), pnpm 10 (`corepack enable`), Docker (for the local database).
+
+```sh
+pnpm install                         # install everything (also generates the Prisma client)
+cp apps/api/.env.example apps/api/.env
+pnpm db:up                           # start Postgres in Docker (dev + test databases)
+pnpm db:migrate                      # apply database migrations
+pnpm dev                             # API → http://localhost:3000 · web app → http://localhost:5173
+```
+
+Open http://localhost:5173 and go to **Settings**. *System status* should say **API: healthy**.
+The API docs (Swagger) are at http://localhost:3000/api/docs.
+
+| Command | What it does |
+|---------|--------------|
+| `pnpm lint` · `pnpm typecheck` · `pnpm format` | Code quality |
+| `pnpm test` | Unit tests (shared, API, web) |
+| `pnpm test:integration` | API tests against the test database |
+| `pnpm test:e2e` | Builds everything, then runs browser tests (desktop + mobile) |
+| `pnpm build` | Production builds |
+
+Putting it online: see [Deployment](docs/07-deployment.md).
 
 ## Architecture at a glance
 
@@ -23,6 +48,7 @@ We implement it **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
 
 - **Frontend:** `apps/web` (React + TypeScript PWA)
 - **Backend:** `apps/api` (NestJS + Prisma + PostgreSQL)
+- **End-to-end tests:** `e2e` (Playwright)
 - **Shared:** `packages/shared` (types, validation and habit logic used by both)
 
 ## The four core modules
@@ -43,11 +69,12 @@ We implement it **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
 5. [UX & Navigation](docs/04-ux-and-navigation.md): screens, navigation, sync status and key flows
 6. Module specs: [1 Designer](docs/modules/01-habit-designer.md) · [2 Tracker](docs/modules/02-tracker.md) · [3 Slip-ups](docs/modules/03-slip-up-planner.md) · [4 Weekly Review](docs/modules/04-weekly-review.md)
 7. [Roadmap](docs/05-roadmap.md): the phase-by-phase implementation plan with checklists and acceptance criteria
+8. [Deployment](docs/07-deployment.md): how to put the database, API and web app online
 
 ## How to use this plan
 
 Each phase in the roadmap is sized to fit **one working session or pull request**. To start one, say:
 
-> "Implement **Phase 0** from `docs/05-roadmap.md`."
+> "Implement **Phase 1** from `docs/05-roadmap.md`."
 
 Before you start a phase, read its specs and tick off the checklist in the roadmap as you go.
