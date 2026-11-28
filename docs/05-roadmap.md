@@ -35,7 +35,7 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 | Database | PostgreSQL + Prisma | — |
 | Auth | Own email + password auth, per-device sessions | you'd rather use a managed provider (Clerk, Auth0, Supabase Auth) |
 | Sync model | Server is the source of truth. Offline cache + queued check-ins | you need long offline periods → plan the Phase 8 full sync earlier |
-| Hosting | Web: Vercel · API: Render or Railway · DB: Neon | you have a preferred cloud (AWS, GCP, Azure) |
+| Hosting | Web: Vercel · API: Render · DB: Neon, all in Singapore | — (confirmed) |
 | Domain | Your own domain (`app.` + `api.` subdomains), or proxy `/api` through the web host | needed for secure cookies on iPhone Safari ([Architecture §4.3](02-architecture.md#43-authentication--sessions-each-device-has-its-own-session)) |
 | Week start / review day | Monday / Sunday | — |
 | Language | English | — |
@@ -75,7 +75,8 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 **CI/CD**
 - [x] GitHub Actions: format → typecheck → lint → unit → API integration (Postgres service) → build → e2e, plus an API Docker image build
 - [x] API Dockerfile (runs migrations on start, non-root, health check) and a [deployment guide](07-deployment.md)
-- [ ] **Deploy** web + API + database to the chosen hosts. *Needs your hosting accounts: follow [07 · Deployment](07-deployment.md)*
+- [x] Host configuration committed: `render.yaml` (API, Singapore), `apps/web/vercel.json` (build + `/api` rewrite)
+- [ ] **First deploy** to Neon + Render + Vercel: follow [07 · Deployment](07-deployment.md), then tick this box
 - [x] Playwright set up with a smoke test (desktop + mobile)
 
 **Done when:** CI is green, `pnpm dev` runs web + API + database locally, and the deployed web app shows "API: healthy".

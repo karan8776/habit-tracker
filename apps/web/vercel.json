@@ -1,0 +1,13 @@
+{
+  "framework": "vite",
+  "installCommand": "npx --yes pnpm@10.28.0 install --frozen-lockfile",
+  "buildCommand": "cd ../.. && npx --yes pnpm@10.28.0 turbo run build --filter=@habit/web",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://habit-tracker-api-xaugzt.onrender.com/api/:path*"
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

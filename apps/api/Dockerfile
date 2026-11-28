@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-#
 # Production image for the API. Build from the REPOSITORY ROOT (it needs packages/shared):
 #   docker build -f apps/api/Dockerfile -t habit-tracker-api .
 #   docker run -p 3000:3000 -e DATABASE_URL=... -e CORS_ORIGINS=https://app.example.com habit-tracker-api
@@ -17,8 +15,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/
 COPY apps/api/package.json apps/api/prisma.config.ts apps/api/
 COPY apps/api/prisma apps/api/prisma
-RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
-    pnpm install --frozen-lockfile --filter "@habit/api..."
+RUN pnpm install --frozen-lockfile --filter "@habit/api..."
 COPY packages/shared packages/shared
 COPY apps/api apps/api
 RUN pnpm --filter "@habit/api..." build \

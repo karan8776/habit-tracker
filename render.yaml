@@ -1,0 +1,22 @@
+# Render Blueprint for the API (see docs/07-deployment.md).
+# Render dashboard → New → Blueprint → choose this repository.
+# Render asks for every value marked `sync: false` (they are secrets and never live in git).
+services:
+  - type: web
+    name: habit-tracker-api-xaugzt
+    runtime: docker
+    plan: free
+    region: singapore # same region as the Neon database (AWS ap-southeast-1)
+    branch: main
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: DATABASE_URL # Neon: pooled connection string (host contains "-pooler")
+        sync: false
+      - key: DIRECT_DATABASE_URL # Neon: direct connection string, used for migrations
+        sync: false
+      - key: CORS_ORIGINS # the web app's address
+        value: https://habit-tracker-xaugzt.vercel.app
+      - key: LOG_LEVEL
+        value: info

@@ -1,89 +1,95 @@
 # 07 · Deployment
 
-How to put the app online. The **proposed defaults** from the roadmap are **Neon** (database), **Render** (API) and **Vercel** (web app). Any host that runs a Docker image and any static host works the same way.
+The app runs on **Neon** (database), **Render** (API) and **Vercel** (web app), all in or near **Singapore**.
+The repository already contains the host configuration:
 
-> These hosts change their dashboards often, so button and setting names may differ slightly. The pieces you need stay the same.
+| File | What it sets up |
+|------|-----------------|
+| `render.yaml` | Render Blueprint: the API web service (Docker, free plan, Singapore, deploys `main`, health check) |
+| `apps/web/vercel.json` | Vercel build (pnpm 10 + Turborepo) and the `/api` forwarding to Render |
+| `apps/api/Dockerfile` | The API image: applies migrations on start, then runs the server |
 
 ```
-Browser ──► app.yourdomain.com (Vercel: static web app)
+Browser ──► https://habit-tracker-xaugzt.vercel.app        (Vercel: static web app)
               │  /api/*  is forwarded (rewrite) to ↓
-              └────────► API (Render: Docker image apps/api/Dockerfile) ──► Postgres (Neon)
+              └────────► https://habit-tracker-api-xaugzt.onrender.com  (Render: API, Singapore)
+                                   └──► Neon Postgres (AWS ap-southeast-1, Singapore)
 ```
 
-Forwarding `/api` through the web host keeps the API **same-origin** with the app. That's what the refresh-token cookie needs from Phase 1, especially on iPhone Safari ([Architecture §4.3](02-architecture.md#43-authentication--sessions-each-device-has-its-own-session)).
+Forwarding `/api` through Vercel keeps the API on the **same origin** as the app. That's what the login cookie needs from Phase 1, especially on iPhone Safari ([Architecture §4.3](02-architecture.md#43-authentication--sessions-each-device-has-its-own-session)). It also means you don't need your own domain to start.
 
-## 1. Database (Neon or any managed Postgres 16+)
+> The hosts change their dashboards often, so button names may differ slightly from the steps below.
 
-1. Create a project and a database (for example `habit_tracker`).
-2. Copy **two** connection strings:
-   - **Pooled** → `DATABASE_URL` (used by the running API)
-   - **Direct** (non-pooled) → `DIRECT_DATABASE_URL` (used only for migrations)
+## 0. GitHub: deploy from `main`
 
-   Both usually end with `?sslmode=require`.
-3. Turn on automated backups / point-in-time recovery if your plan offers it.
+Render and Vercel deploy the **`main`** branch. In GitHub → repository **Settings → General → Default branch**, choose `main`.
+From now on, each roadmap phase is merged into `main` with a pull request, and every merge deploys automatically.
 
-## 2. API (Render, or Railway / Fly.io / any Docker host)
+## 1. Database: Neon
 
-Create a web service from this GitHub repository:
+1. **New project**: name `habit-tracker`, region **AWS Asia Pacific (Singapore) `ap-southeast-1`**. The default Postgres version is fine.
+2. Open **Connect** on the project dashboard and copy two connection strings:
+   - with **Connection pooling ON** (the host contains `-pooler`) → this is `DATABASE_URL`
+   - with **Connection pooling OFF** → this is `DIRECT_DATABASE_URL` (used only for migrations)
+3. Keep them private. They contain the database password.
 
-| Setting | Value |
-|---------|-------|
-| Runtime | Docker |
-| Dockerfile path | `apps/api/Dockerfile` |
-| Docker build context | `.` (the repository root, because the image also needs `packages/shared`) |
-| Health check path | `/api/v1/health` |
-| Port | `3000` (or set `PORT`) |
+## 2. API: Render (Blueprint)
 
-Environment variables:
+1. **New → Blueprint**, connect GitHub if asked, and choose the `habit-tracker` repository.
+2. Render reads `render.yaml` and shows the service **`habit-tracker-api-xaugzt`**. Paste:
+   - `DATABASE_URL` → the pooled Neon string
+   - `DIRECT_DATABASE_URL` → the direct Neon string
+3. **Apply**. The first Docker build takes a few minutes. When it's live, open
+   `https://habit-tracker-api-xaugzt.onrender.com/api/v1/ready`. It should show `{"status":"ok", … "database":{"status":"up"} …}`.
+4. **Check the service URL** at the top of the service page. If it isn't exactly `https://habit-tracker-api-xaugzt.onrender.com`, update the `destination` in `apps/web/vercel.json` to match.
 
-| Name | Example | Required |
-|------|---------|----------|
-| `DATABASE_URL` | pooled connection string | ✅ |
-| `DIRECT_DATABASE_URL` | direct connection string | recommended |
-| `CORS_ORIGINS` | `https://app.yourdomain.com` | ✅ |
-| `APP_VERSION` | the git commit (many hosts expose it as a variable) | optional |
-| `LOG_LEVEL` | `info` | optional |
-| `ENABLE_SWAGGER` | `false` (default in production) | optional |
+## 3. Web app: Vercel
 
-On every start the container runs `prisma migrate deploy` (it applies only pending migrations, so it's safe to repeat) and then starts the server.
-Check it worked: `https://<api-host>/api/v1/ready` returns `{"status":"ok", …}`.
+1. **Add New → Project**, then import the `habit-tracker` repository.
+2. **Project name:** `habit-tracker-xaugzt` (this gives `https://habit-tracker-xaugzt.vercel.app`).
+3. **Root Directory:** `apps/web`. Leave the build settings as detected: `apps/web/vercel.json` provides them.
+4. **Deploy.**
+5. Open the app → **Settings** → *System status* should say **API: healthy**.
+6. If Vercel gave a different address, set `CORS_ORIGINS` on Render (service → Environment) to that address.
 
-## 3. Web app (Vercel, or Netlify / Cloudflare Pages)
+## 4. Install it on your phone
 
-| Setting | Value |
-|---------|-------|
-| Root directory | `apps/web` |
-| Install command | `pnpm install --frozen-lockfile` (detected automatically) |
-| Build command | `cd ../.. && pnpm turbo run build --filter=@habit/web` (builds `packages/shared` first) |
-| Output directory | `dist` |
+Open the Vercel address on your phone. Use **Share → Add to Home Screen** (iPhone, Safari) or **⋮ → Install app** (Android, Chrome).
 
-Then add `apps/web/vercel.json`, replacing the API host:
+## Optional: your own domain
 
-```json
-{
-  "rewrites": [
-    { "source": "/api/:path*", "destination": "https://YOUR-API-HOST/api/:path*" },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
-  ]
-}
-```
+Add `app.yourdomain.com` in Vercel (Project → Domains) and update `CORS_ORIGINS` on Render to include it. Both hosts issue HTTPS certificates automatically.
 
-The first rule forwards API calls. The second makes deep links like `/habits` load the app.
-Netlify's equivalent is a `_redirects` file with `/api/*  https://YOUR-API-HOST/api/:splat  200` and `/*  /index.html  200`.
+## Troubleshooting
 
-> Alternative without a rewrite: set `VITE_API_URL=https://api.yourdomain.com/api/v1` at build time and put the API on a subdomain of the **same** domain. Don't mix unrelated default domains (`*.vercel.app` + `*.onrender.com`), because Safari will block the login cookie.
+| Symptom | Fix |
+|---------|-----|
+| First request after a while takes ~1 minute | Normal on Render's free plan: the API sleeps after ~15 minutes without traffic. A paid instance stays awake |
+| Render log mentions `channel_binding` | Remove `&channel_binding=require` from both Neon URLs in Render's environment settings |
+| Render log: `Invalid environment configuration` | A required variable is missing or malformed. The message lists which one |
+| Migrations fail on start | Check that `DIRECT_DATABASE_URL` is the **non-pooled** Neon string |
+| App shows **API: unreachable** | The `destination` in `apps/web/vercel.json` doesn't match the Render URL, or the API is still starting |
+| Render rejects `render.yaml` | It shows the problem in the Blueprint preview before creating anything. Report it so the file can be fixed |
 
-## 4. Custom domain
+## Environment variables (reference)
 
-Point `app.yourdomain.com` at the web host (and optionally `api.yourdomain.com` at the API host). Both platforms issue HTTPS certificates automatically.
+| Name | Where | Required | Notes |
+|------|-------|----------|-------|
+| `DATABASE_URL` | Render | ✅ | Neon pooled connection string |
+| `DIRECT_DATABASE_URL` | Render | recommended | Neon direct string, for `prisma migrate deploy` |
+| `CORS_ORIGINS` | Render | ✅ | Set in `render.yaml`. Comma-separated web app addresses |
+| `LOG_LEVEL` | Render | optional | Set to `info` in `render.yaml` |
+| `APP_VERSION` | Render | optional | Shown by `/api/v1/health` |
+| `ENABLE_SWAGGER` | Render | optional | Off in production by default |
+| `PORT` | Render | automatic | Render provides it, and the API listens on it |
+| `VITE_API_URL` | Vercel | no | Only if you stop using the `/api` rewrite |
 
-## 5. Verify
+## Other hosts
 
-1. Open the app → **Settings** → *System status* shows **API: healthy**.
-2. On a phone, use **Add to Home Screen** (Safari) or **Install app** (Chrome) to install it.
+Any Docker host works for the API (build from the **repository root** with `-f apps/api/Dockerfile`, health check `/api/v1/health`), and any static host works for `apps/web/dist`, as long as it forwards `/api/*` to the API and serves `index.html` for other paths. On Netlify, a `_redirects` file with `/api/*  https://YOUR-API-HOST/api/:splat  200` and `/*  /index.html  200` does this.
 
 ## Notes for later
 
 - **Image size:** the runtime image includes the Prisma CLI so the container can migrate itself (about 770 MB uncompressed). When deploys get frequent, run migrations as a separate release step and drop the CLI from the runtime image.
-- **Scaling:** the API is stateless, so add instances in the host's settings. Keep `DATABASE_URL` on the pooled connection when running several instances.
-- **Cost:** free tiers are fine to start with. Free API tiers may sleep when idle, so the first request after a pause is slow. Check current pricing on each host.
+- **Scaling:** the API is stateless, so add instances in Render's settings. Keep `DATABASE_URL` on the pooled connection when running several.
+- **Cost:** free tiers are fine for personal use. Check current pricing on each host before upgrading.

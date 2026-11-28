@@ -4,6 +4,9 @@
   "private": true,
   "description": "Habit Tracker web app (React PWA).",
   "type": "module",
+  "engines": {
+    "node": ">=22.22"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
