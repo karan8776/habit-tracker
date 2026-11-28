@@ -1,22 +1,42 @@
 import type { RouteObject } from 'react-router';
+import { LoginPage } from '../features/auth/LoginPage';
+import { SignupPage } from '../features/auth/SignupPage';
 import { HabitsPage } from '../features/designer/HabitsPage';
 import { ReviewPage } from '../features/review/ReviewPage';
+import { DevicesPage } from '../features/settings/DevicesPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { TodayPage } from '../features/tracker/TodayPage';
 import { AppLayout } from './AppLayout';
+import { GuestOnly, RequireAuth } from './auth/RequireAuth';
 import { NotFoundPage, RouteErrorPage } from './NotFoundPage';
 
-/** Route table (docs/04-ux-and-navigation.md §1). New screens are added here phase by phase. */
+/**
+ * Route table (docs/04-ux-and-navigation.md §1). Log in and Sign up are the only screens
+ * available when logged out. New screens are added here phase by phase.
+ */
 export const routes: RouteObject[] = [
   {
+    element: <GuestOnly />,
+    errorElement: <RouteErrorPage />,
+    children: [
+      { path: '/login', element: <LoginPage /> },
+      { path: '/signup', element: <SignupPage /> },
+    ],
+  },
+  {
     path: '/',
-    element: <AppLayout />,
+    element: (
+      <RequireAuth>
+        <AppLayout />
+      </RequireAuth>
+    ),
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <TodayPage /> },
       { path: 'habits', element: <HabitsPage /> },
       { path: 'review', element: <ReviewPage /> },
       { path: 'settings', element: <SettingsPage /> },
+      { path: 'settings/devices', element: <DevicesPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

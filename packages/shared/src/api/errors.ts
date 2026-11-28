@@ -8,7 +8,10 @@ export const ErrorCode = {
   ValidationFailed: 'VALIDATION_FAILED',
   BadRequest: 'BAD_REQUEST',
   Unauthenticated: 'UNAUTHENTICATED',
+  /** The access token has expired: refresh it and retry the request once. */
   TokenExpired: 'TOKEN_EXPIRED',
+  /** Wrong email or password. The message never says which one. */
+  InvalidCredentials: 'INVALID_CREDENTIALS',
   Forbidden: 'FORBIDDEN',
   NotFound: 'NOT_FOUND',
   VersionConflict: 'VERSION_CONFLICT',

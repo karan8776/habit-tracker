@@ -42,7 +42,7 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 
 ---
 
-## Phase 0 · Foundation  `size: M`  ✅ done (deployment waits for hosting accounts)
+## Phase 0 · Foundation  `size: M`  ✅ done
 **Goal:** an empty but production-ready monorepo with a web app, an API, a database and automated CI/CD.
 **Spec:** [Architecture](02-architecture.md) · [Deployment](07-deployment.md)
 
@@ -76,34 +76,46 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 - [x] GitHub Actions: format → typecheck → lint → unit → API integration (Postgres service) → build → e2e, plus an API Docker image build
 - [x] API Dockerfile (runs migrations on start, non-root, health check) and a [deployment guide](07-deployment.md)
 - [x] Host configuration committed: `render.yaml` (API, Singapore), `apps/web/vercel.json` (build + `/api` rewrite)
-- [ ] **First deploy** to Neon + Render + Vercel: follow [07 · Deployment](07-deployment.md), then tick this box
+- [x] **First deploy** to Neon + Render + Vercel (Singapore). `/api/v1/ready` reports the database up
 - [x] Playwright set up with a smoke test (desktop + mobile)
 
 **Done when:** CI is green, `pnpm dev` runs web + API + database locally, and the deployed web app shows "API: healthy".
 
 ---
 
-## Phase 1 · Accounts & sync foundation  `size: L`
+## Phase 1 · Accounts & sync foundation  `size: L`  ✅ done
 **Goal:** sign up on the phone, log in on the laptop, and see the same account and settings on both.
 **Specs:** [06 · API & Sync §2.2, §4, §5](06-api-and-sync.md) · [Data Model §3.7–3.8](03-data-model.md#37-settings-one-per-user-synced-to-every-device) · [UX §2.0, §2.7, §2.8](04-ux-and-navigation.md)
 
+**Shared**
+- [x] Zod schemas for register / login / auth response, profile, password change, account deletion, settings and sessions (`packages/shared/src/api/account.ts`, `auth.ts`), with tests
+- [x] `describeUserAgent()` ("Chrome on Android") for the Devices list, with tests
+
 **Backend**
-- [ ] Prisma: `users`, `sessions`, `settings`
-- [ ] `POST /auth/register|login|refresh|logout`. Argon2id. Rotating refresh cookie with reuse detection
-- [ ] `AuthModule` + `UsersModule`. Global `JwtAuthGuard` (`@nestjs/jwt`), `@Public()` and `@CurrentUser()` decorators
-- [ ] A test helper that asserts **user isolation** (user B gets 404 on user A's records)
-- [ ] `GET/DELETE /auth/sessions`, `GET/PATCH/DELETE /me`, `GET/PATCH /me/settings`
-- [ ] Rate limiting on auth endpoints (`@nestjs/throttler`)
-- [ ] Integration tests: register/login, refresh rotation, reuse detection, revoked session, delete account
+- [x] Prisma: `users`, `sessions`, `settings` (migration `20261128153638_accounts_sessions_settings`, with CHECK constraints on settings)
+- [x] `POST /auth/register|login|refresh|logout`. Argon2id. Rotating refresh cookie with reuse detection (30 s grace for two tabs refreshing at once)
+- [x] `AuthModule` + `UsersModule`. Global `JwtAuthGuard` (`@nestjs/jwt`), `@Public()` and `@CurrentUser()` decorators. The guard also checks the device's session, so a revoked device is refused on its next request
+- [x] A test helper that asserts **user isolation** (user B gets 404 on user A's records): `apps/api/test/helpers/user-isolation.ts`
+- [x] `GET/DELETE /auth/sessions` (+ `DELETE /auth/sessions/:id`), `GET/PATCH/DELETE /me`, `GET/PATCH /me/settings`, `POST /auth/password/change`
+- [x] Rate limiting on auth endpoints (`@nestjs/throttler`): strict per-IP limit on password-checking routes, generous default elsewhere, `429` + `Retry-After`
+- [x] Integration tests: register/login, refresh rotation, reuse detection, revoked session, delete account (plus concurrent refresh, password change, rate limits, user isolation)
 
 **Frontend**
-- [ ] Sign up / Log in screens, auth guard, automatic token refresh + retry once
-- [ ] TanStack Query set up: refetch on focus, on reconnect and every 60 s; **cache persisted to IndexedDB**
-- [ ] **Persisted mutation queue** infrastructure (paused offline, resumed on reconnect or app start)
-- [ ] `SyncStatus` indicator (Synced / Syncing / Offline · N waiting)
-- [ ] Settings: account, devices (sign out each), preferences (synced), log out, delete account
+- [x] Sign up / Log in screens, auth guard, automatic token refresh + retry once (single-flight, serialised across tabs with the Web Locks API)
+- [x] TanStack Query set up: refetch on focus, on reconnect and every 60 s; **cache persisted to IndexedDB**
+- [x] **Persisted mutation queue** infrastructure (paused offline, resumed on reconnect or app start): the outbox in `apps/web/src/api/sync/`. Preferences go through it
+- [x] `SyncStatus` indicator (Synced / Syncing / Offline · N waiting), in the Today header and Settings
+- [x] Settings: account, devices (sign out each), preferences (synced), log out, delete account. `/settings/devices` page. Synced theme (light / dark / system)
+
+**E2E**
+- [x] Sign up on context A → log in on context B → a setting changed on A shows on B after focus (desktop + mobile)
+- [x] A device signed out from another one is sent to Log in
+- [x] A preference changed offline is queued and synced once back online
+- [x] Log out, and delete the account
 
 **Done when:** a user signs up on one browser, logs in on a second browser context, and a setting changed on one shows on the other after focus. A revoked device is logged out.
+
+**Deploying Phase 1:** the API now needs `JWT_SECRET` in production (`render.yaml` has Render generate it) and `TRUST_PROXY` so rate limits see client IPs. See [Deployment](07-deployment.md#environment-variables-reference).
 
 ---
 

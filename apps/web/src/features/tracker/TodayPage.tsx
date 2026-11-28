@@ -1,5 +1,6 @@
 import { ComingSoon } from '../../components/ComingSoon';
 import { PageHeader } from '../../components/PageHeader';
+import { SyncStatus } from '../../components/SyncStatus';
 
 const formatToday = () =>
   new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(
@@ -9,7 +10,7 @@ const formatToday = () =>
 export function TodayPage() {
   return (
     <>
-      <PageHeader title="Today" eyebrow={formatToday()}>
+      <PageHeader title="Today" eyebrow={formatToday()} aside={<SyncStatus />}>
         <blockquote className="italic">
           “Every action you take is a vote for the type of person you wish to become.”
         </blockquote>

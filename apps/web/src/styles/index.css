@@ -21,8 +21,12 @@
   --danger: #b91c1c;
 }
 
+/*
+ * Dark theme: follows the device unless the synced preference forces one (<html data-theme>,
+ * set by app/theme.ts and the inline script in index.html). The two blocks hold the same values.
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     color-scheme: dark;
     --canvas: #0b1513;
     --surface: #12201d;
@@ -38,6 +42,23 @@
     --warn: #fbbf24;
     --danger: #f87171;
   }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #0b1513;
+  --surface: #12201d;
+  --surface-muted: #182a26;
+  --ink: #e5efec;
+  --ink-muted: #9db0aa;
+  --line: #253a35;
+  --brand: #2dd4bf;
+  --brand-strong: #5eead4;
+  --brand-soft: #123c36;
+  --on-brand: #042f2a;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --danger: #f87171;
 }
 
 @theme inline {

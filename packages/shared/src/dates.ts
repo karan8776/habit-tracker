@@ -136,4 +136,7 @@ export const TimeZoneSchema = z
   .string()
   .refine(isValidTimeZone, { message: 'Expected an IANA time zone such as "Asia/Kolkata"' });
 
-export const WeekdaySchema = z.union([0, 1, 2, 3, 4, 5, 6].map((d) => z.literal(d as Weekday)));
+export const WeekdaySchema = z.union(
+  [0, 1, 2, 3, 4, 5, 6].map((d) => z.literal(d as Weekday)),
+  { error: 'Expected a weekday from 0 (Sunday) to 6 (Saturday)' },
+);

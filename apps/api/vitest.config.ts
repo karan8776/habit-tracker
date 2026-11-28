@@ -11,6 +11,8 @@ export default defineConfig({
       LOG_LEVEL: 'silent',
       DATABASE_URL: TEST_DATABASE_URL,
       CORS_ORIGINS: 'http://localhost:5173',
+      // Test files log in many times from one IP. The rate-limit test lowers it again.
+      RATE_LIMIT_AUTH_PER_MINUTE: '1000',
     },
     projects: [
       {
