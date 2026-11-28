@@ -19,3 +19,63 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// ---------- Phase 1: accounts & sessions (docs/03-data-model.md §3.7–3.8) ----------
+
+/// An account. Server-generated id. Deleting a user cascades to every row they own.
+model User {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  /// Unique and case-insensitive (citext).
+  email           String    @unique @db.Citext
+  /// argon2id. Never returned by the API.
+  passwordHash    String    @map("password_hash")
+  name            String?
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions Session[]
+  settings Settings?
+
+  @@map("users")
+}
+
+/// One per logged-in device. The refresh token is `<session id>.<secret>`; only a hash of the
+/// secret is stored. It rotates on every refresh, and presenting an old one revokes the session.
+model Session {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash  String    @unique @map("refresh_token_hash")
+  /// The hash before the latest rotation. Accepted for a few seconds after `rotatedAt`, so two
+  /// tabs refreshing at the same moment aren't mistaken for a stolen token.
+  previousTokenHash String?   @map("previous_token_hash")
+  rotatedAt         DateTime? @map("rotated_at") @db.Timestamptz(3)
+  deviceName        String?   @map("device_name")
+  userAgent         String?   @map("user_agent")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt        DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// One per user, synced to every device. Value ranges are also CHECK constraints in the migration.
+model Settings {
+  userId         String   @id @map("user_id") @db.Uuid
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 0 = Sunday, 1 = Monday
+  weekStartsOn   Int      @default(1) @map("week_starts_on") @db.SmallInt
+  /// 0 = Sunday … 6 = Saturday
+  reviewDay      Int      @default(0) @map("review_day") @db.SmallInt
+  /// IANA time zone, e.g. "Asia/Kolkata"
+  timezone       String   @default("UTC")
+  /// 'system' | 'light' | 'dark'
+  theme          String   @default("system")
+  onboardingDone Boolean  @default(false) @map("onboarding_done")
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("settings")
+}
