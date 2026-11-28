@@ -42,6 +42,9 @@ export default defineConfig({
         DIRECT_DATABASE_URL: DATABASE_URL, // migrations must target the same test database
         CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
         LOG_LEVEL: 'warn',
+        JWT_SECRET: 'e2e-only-jwt-secret-not-used-anywhere-else',
+        // Every test signs up from 127.0.0.1: the production limit (10/min) would block the suite.
+        RATE_LIMIT_AUTH_PER_MINUTE: '1000',
       },
       reuseExistingServer: !isCI,
       timeout: 60_000,
