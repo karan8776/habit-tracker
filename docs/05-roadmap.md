@@ -1,20 +1,27 @@
 # 05 · Implementation Roadmap
 
-We build **one phase at a time**. Each phase is one branch and one pull request, and leaves the app working and usable.
+We build **one phase at a time**. Each phase is one branch and one pull request, and leaves the app working and deployable. Large phases (`L`) may be split into an **API PR** and a **UI PR**.
 
 ```
-Phase 0  Foundation ──► Phase 1  Habit Designer ──► Phase 2  Tracker ──► ★ MVP (usable daily)
-                                                        │
-                                                        ├──► Phase 3  Slip-up Planner
-                                                        │          │
-                                                        └──────────┴──► Phase 4  Weekly Review ──► ★ v1.0
-                                                                                   │
-                                                              Phase 5  Polish, onboarding & reminders
-                                                              Phase 6  Extras (Scorecard, Contract, Insights)
-                                                              Phase 7  Optional: sync / AI coach
+Phase 0  Foundation (monorepo, API + web skeleton, DB, CI/CD)
+   │
+Phase 1  Accounts & sync foundation (auth, devices, settings, offline cache)
+   │
+Phase 2  Habit Designer ──► Phase 3  Tracker ──► ★ MVP (usable daily on phone + laptop)
+                                 │
+                                 ├──► Phase 4  Slip-up Planner
+                                 │          │
+                                 └──────────┴──► Phase 5  Weekly Review ──► ★ v1.0
+                                                          │
+                                   Phase 6  Polish, onboarding, push reminders
+                                   Phase 7  Extras (Scorecard, Contract, Insights)
+                                   Phase 8  Optional: real-time, native app, AI coach
 ```
 
-**How to start a phase:** *"Implement Phase N from `docs/05-roadmap.md`."* Each phase links to the spec it implements. Tick the boxes as you go.
+**How to start a phase:** *"Implement Phase N from `docs/05-roadmap.md`."* Each phase links to the specs it implements. Tick the boxes as you go.
+
+**Order of work inside every feature phase:**
+shared types and domain logic + unit tests → Prisma migration → API endpoints + integration tests → UI → e2e test.
 
 ---
 
@@ -22,135 +29,207 @@ Phase 0  Foundation ──► Phase 1  Habit Designer ──► Phase 2  Tracker
 
 | Decision | Proposed default | Change if… |
 |----------|------------------|-----------|
-| Platform | Installable web app (PWA), React + TypeScript | you need native reminders from day 1 → Expo / React Native |
-| Data storage | On the device only (IndexedDB) + JSON backup | you need sync between phone and laptop from the start |
-| Week starts on | Monday | — |
-| Weekly review day | Sunday | — |
+| Architecture | **Separate** frontend (React PWA) and backend (REST API), in one monorepo | you want separate repositories (possible, but shared types get harder) |
+| Backend | Node.js + TypeScript + Fastify | you prefer NestJS (more structure) or another language |
+| Database | PostgreSQL + Prisma | — |
+| Auth | Own email + password auth, per-device sessions | you'd rather use a managed provider (Clerk, Auth0, Supabase Auth) |
+| Sync model | Server is the source of truth. Offline cache + queued check-ins | you need long offline periods → plan the Phase 8 full sync earlier |
+| Hosting | Web: Vercel · API: Render or Railway · DB: Neon | you have a preferred cloud (AWS, GCP, Azure) |
+| Domain | Your own domain (`app.` + `api.` subdomains), or proxy `/api` through the web host | needed for secure cookies on iPhone Safari ([Architecture §4.3](02-architecture.md#43-authentication--sessions-each-device-has-its-own-session)) |
+| Week start / review day | Monday / Sunday | — |
 | Language | English | — |
-| Hosting | GitHub Pages (free) | you prefer Netlify or Vercel |
 
 ---
 
-## Phase 0 · Foundation  `size: S`
-**Goal:** an empty but production-ready app shell with tooling, CI, storage and navigation.
+## Phase 0 · Foundation  `size: M`
+**Goal:** an empty but production-ready monorepo with a web app, an API, a database and automated CI/CD.
 **Spec:** [Architecture](02-architecture.md)
 
-- [ ] Scaffold Vite + React + TypeScript (strict), Tailwind, React Router
-- [ ] ESLint + Prettier, `npm run lint`, `typecheck`, `test`, `build`
-- [ ] Vitest + React Testing Library + fake-indexeddb set up; Playwright set up with one smoke test
-- [ ] GitHub Actions CI: lint → typecheck → unit tests → build
-- [ ] App shell: layout, bottom tab bar / sidebar, 4 placeholder pages (Today, Habits, Review, Settings)
-- [ ] `src/domain/types.ts` + `schemas.ts` (types from [Data Model](03-data-model.md))
-- [ ] `src/domain/dates.ts` (`toLocalDate`, `addDays`, `weekRange`) **with tests**
-- [ ] Dexie database v1 with all tables and indexes, plus `settingsRepo`
-- [ ] Settings page: week start, review day, theme (light / dark / system)
-- [ ] PWA basics: manifest, icons, offline caching (vite-plugin-pwa)
-- [ ] Add a `CLAUDE.md` with project conventions and pointers to these docs
+**Repo & tooling**
+- [ ] pnpm workspaces + Turborepo: `apps/web`, `apps/api`, `packages/shared`
+- [ ] TypeScript strict everywhere, ESLint + Prettier, shared tsconfig
+- [ ] `docker-compose.yml` with Postgres for local development, plus a `.env.example`
+- [ ] `CLAUDE.md` with project conventions and pointers to these docs
 
-**Done when:** CI is green, the app runs offline after first load, navigation works, and settings persist across reloads.
+**Backend**
+- [ ] Fastify app (`app.ts` / `server.ts`), env config validated with Zod
+- [ ] Plugins: error handler (standard error format), CORS, helmet, request IDs + pino logging
+- [ ] Prisma set up with an initial migration. `GET /health` and `GET /ready`
+- [ ] OpenAPI / Swagger UI at `/docs` (non-production)
+- [ ] Vitest integration test setup (`fastify.inject` + test database)
+
+**Shared**
+- [ ] `packages/shared`: `dates.ts` (`toLocalDate`, `addDays`, `weekRange`, time-zone helpers) **with tests**
+
+**Frontend**
+- [ ] Vite + React + TypeScript, Tailwind, React Router
+- [ ] App shell: layout, bottom tab bar / sidebar, 4 placeholder pages
+- [ ] PWA basics: manifest, icons, app-shell caching
+- [ ] API client wrapper that calls `/health` and shows the status (proves web ↔ API wiring)
+
+**CI/CD**
+- [ ] GitHub Actions: lint → typecheck → unit → API integration (Postgres service) → build
+- [ ] Deploy web + API + database to the chosen hosts. Migrations run on deploy
+- [ ] Playwright set up with one smoke test
+
+**Done when:** CI is green, `pnpm dev` runs web + API + database locally, and the deployed web app shows "API: healthy".
 
 ---
 
-## Phase 1 · Habit Designer  `size: L`
-**Goal:** create and manage identities and habits designed with the Four Laws.
+## Phase 1 · Accounts & sync foundation  `size: L`
+**Goal:** sign up on the phone, log in on the laptop, and see the same account and settings on both.
+**Specs:** [06 · API & Sync §2.2, §4, §5](06-api-and-sync.md) · [Data Model §3.7–3.8](03-data-model.md#37-settings-one-per-user-synced-to-every-device) · [UX §2.0, §2.7, §2.8](04-ux-and-navigation.md)
+
+**Backend**
+- [ ] Prisma: `users`, `sessions`, `settings`
+- [ ] `POST /auth/register|login|refresh|logout`. Argon2id. Rotating refresh cookie with reuse detection
+- [ ] Auth plugin (verifies JWT, sets `request.userId`) + a test helper that asserts **user isolation**
+- [ ] `GET/DELETE /auth/sessions`, `GET/PATCH/DELETE /me`, `GET/PATCH /me/settings`
+- [ ] Rate limiting on auth endpoints
+- [ ] Integration tests: register/login, refresh rotation, reuse detection, revoked session, delete account
+
+**Frontend**
+- [ ] Sign up / Log in screens, auth guard, automatic token refresh + retry once
+- [ ] TanStack Query set up: refetch on focus, on reconnect and every 60 s; **cache persisted to IndexedDB**
+- [ ] **Persisted mutation queue** infrastructure (paused offline, resumed on reconnect or app start)
+- [ ] `SyncStatus` indicator (Synced / Syncing / Offline · N waiting)
+- [ ] Settings: account, devices (sign out each), preferences (synced), log out, delete account
+
+**Done when:** a user signs up on one browser, logs in on a second browser context, and a setting changed on one shows on the other after focus. A revoked device is logged out.
+
+---
+
+## Phase 2 · Habit Designer  `size: L`
+**Goal:** create and manage identities and habits designed with the Four Laws, synced across devices.
 **Spec:** [Module 1: Habit Designer](modules/01-habit-designer.md)
 
-- [ ] `identityRepo`, `habitRepo` (CRUD, archive, pause/resume with `pausePeriods`, `scheduleHistory`, reorder) + tests
+**Shared & backend**
+- [ ] Shared Zod schemas for Identity, Habit, FourLawsDesign, Schedule, Measure (build/break rules)
+- [ ] Prisma: `identities`, `habits` (JSONB design fields, `version`)
+- [ ] Endpoints in [06 §2.3–2.4](06-api-and-sync.md#23-identities-module-1): idempotent `PUT`, `PATCH` with `If-Match` (409), pause/resume (`pausePeriods`), archive/restore, reorder; schedule changes append to `scheduleHistory`
+- [ ] Integration tests: validation, user isolation, idempotent create, version conflict
+
+**Frontend**
 - [ ] Identity form and list
 - [ ] Designer wizard steps 0–6 and 8 (Identity → Basics → 4 Laws → Schedule & measure → Habit Card)
-- [ ] Build vs break mode (inverted prompts)
-- [ ] Per-step Zod validation (intention + 2-minute version required for build)
-- [ ] Suggestions library (examples for each field)
-- [ ] `HabitCard` component + text generator (unit tested)
-- [ ] Habits list grouped by identity, with Active / Paused / Archived filter
-- [ ] Edit habit (reuses the wizard), pause, archive, restore
-- [ ] Wizard draft persistence
-- [ ] *(Step 7 "Slip-up plans" is a placeholder until Phase 3)*
+- [ ] Build vs break mode (inverted prompts) + per-step validation
+- [ ] Suggestions library. `HabitCard` component + text generator (unit tested)
+- [ ] Habits list grouped by identity, with an Active / Paused / Archived filter
+- [ ] Edit (reuses the wizard), pause, archive, restore. Conflict dialog on 409
+- [ ] Wizard draft persistence (on the device)
+- [ ] *(Step 7 "Slip-up plans" is a placeholder until Phase 4)*
 
 **Done when:** all [Module 1 acceptance criteria](modules/01-habit-designer.md#7-acceptance-criteria) pass (except slip-up plans).
 
 ---
 
-## Phase 2 · Tracker  `size: L`  → ★ MVP
-**Goal:** daily check-ins, stats and never-miss-twice. After this phase the app is usable every day.
-**Spec:** [Module 2: Tracker](modules/02-tracker.md) · [Data Model §5](03-data-model.md#5-derived-metrics-pure-functions-in-srcdomain)
+## Phase 3 · Tracker  `size: L`  → ★ MVP
+**Goal:** daily check-ins, stats and never-miss-twice, working offline and syncing between phone and laptop.
+**Spec:** [Module 2: Tracker](modules/02-tracker.md) · [Data Model §5](03-data-model.md#5-derived-metrics-pure-functions-in-packagesshared)
 
-- [ ] Domain: `isDue`, `dueDatesInRange`, `effectiveStatus`, `currentStreak`, `bestStreak`, `neverMissTwiceState`, `consistency`, `recoveryRate`, `identityVotes`, `weekProgress`, **all with edge-case tests** (DST, month and year boundaries, pause, `timesPerWeek`, break habits)
-- [ ] `entryRepo` with `[habitId+date]` upsert
-- [ ] Today page: due habits with cue text, sorted by time, progress header
-- [ ] Check-in: done, minimum, skip (reason), slipped (marks missed for now), undo, note, number pad for count and duration
-- [ ] Immediate feedback: animation + toast with streak and identity vote, milestone celebrations
-- [ ] Never-miss-twice banner (missed-once / missed-twice states)
+**Shared**
+- [ ] `isDue`, `dueDatesInRange`, `effectiveStatus`, `currentStreak`, `bestStreak`, `neverMissTwiceState`, `consistency`, `recoveryRate`, `identityVotes`, `weekProgress`, **all with edge-case tests** (DST, month and year boundaries, pause, `scheduleHistory`, `timesPerWeek`, break habits)
+
+**Backend**
+- [ ] Prisma: `habit_entries` with `UNIQUE(habit_id, date)`
+- [ ] `GET /entries?from&to&habitId`, `PUT` and `DELETE /habits/:habitId/entries/:date`
+- [ ] `GET /export`, `POST /import?mode=merge|replace` (transactional)
+- [ ] Integration tests: upsert idempotency, date-range queries, user isolation, export → import round-trip
+
+**Frontend**
+- [ ] Today page: due habits with cue text, sorted by time, progress header + `SyncStatus`
+- [ ] Check-in: done, minimum, skip (reason), slipped (marks missed for now), undo, note, number pad
+- [ ] **Optimistic updates + offline queue** for check-ins
+- [ ] Immediate feedback: animation + toast (streak, identity vote), milestone celebrations
+- [ ] Never-miss-twice banner (missed-once / missed-twice)
 - [ ] Habit detail: stats grid, 12-week heatmap, tap a day to edit or back-fill
 - [ ] Midnight rollover when the app regains focus
-- [ ] JSON export / import (replace + merge) in Settings, with a round-trip test
-- [ ] Playwright e2e: create habit → check in → simulate a miss → see banner → recover
+- [ ] Export / import in Settings
 
-**Done when:** all [Module 2 acceptance criteria](modules/02-tracker.md#7-acceptance-criteria) pass. Start using the app daily, because real data makes Phases 3 and 4 better.
+**E2E**
+- [ ] Create habit → check in → simulate a miss → see banner → recover
+- [ ] **Two devices:** check in on context A → visible on context B after focus
+- [ ] **Offline:** go offline → check in → reload → go online → synced once, no duplicates
+
+**Done when:** all [Module 2 acceptance criteria](modules/02-tracker.md#7-acceptance-criteria) pass. Start using the app daily on both devices, because real data makes Phases 4 and 5 better.
 
 ---
 
-## Phase 3 · Slip-up Planner  `size: M`
+## Phase 4 · Slip-up Planner  `size: M`
 **Goal:** plan for obstacles with if-then plans and turn slips into system improvements.
 **Spec:** [Module 3: Slip-up Planner](modules/03-slip-up-planner.md)
 
-- [ ] `obstaclePlanRepo`, `slipUpRepo` + tests
-- [ ] If-then plan form with category chips and starter examples
-- [ ] Plans list on Habit detail; enable Designer step 7
+**Shared & backend**
+- [ ] `slipPatterns()` in shared, with tests
+- [ ] Prisma: `obstacle_plans`, `slip_ups`
+- [ ] Endpoints in [06 §2.6](06-api-and-sync.md#26-obstacle-plans--slip-ups-module-3). `PUT /slip-ups/:id` runs as **one transaction** (entry → missed, plan `timesUsed`, optional new plan)
+- [ ] Integration tests: transaction behaviour, patterns, user isolation
+
+**Frontend**
+- [ ] If-then plan form with category chips and starter examples. Plans list on Habit detail. Enable Designer step 7
 - [ ] Slip-up sheet (4 steps): what happened → plan applied? → weakest law → recovery action (+ "save as plan")
 - [ ] Hook "I slipped" (Today) and "What got in the way?" (banner) into the sheet
 - [ ] Never-miss-twice banner shows the saved recovery action
-- [ ] Slip-up log on Habit detail
-- [ ] Domain: `slipPatterns()` with tests
-- [ ] Law diagnostic deep-links to the right Designer step
+- [ ] Slip-up log on Habit detail. The law diagnostic deep-links to the right Designer step
 
 **Done when:** all [Module 3 acceptance criteria](modules/03-slip-up-planner.md#6-acceptance-criteria) pass.
 
 ---
 
-## Phase 4 · Weekly Review  `size: L`  → ★ v1.0
+## Phase 5 · Weekly Review  `size: L`  → ★ v1.0
 **Goal:** a guided weekly ritual that produces and applies decisions for each habit.
 **Spec:** [Module 4: Weekly Review](modules/04-weekly-review.md)
 
-- [ ] Domain: `buildWeekSnapshot`, `compareWithPreviousWeek`, `goldilocksSuggestion`, `applyDecision` + tests
-- [ ] `reviewRepo` (unique `weekStart`, draft auto-save)
+**Shared & backend**
+- [ ] `buildWeekSnapshot`, `compareWithPreviousWeek`, `goldilocksSuggestion`, `applyDecision` in shared, with tests
+- [ ] Prisma: `weekly_reviews` with `UNIQUE(user_id, week_start)`
+- [ ] Endpoints in [06 §2.7](06-api-and-sync.md#27-weekly-reviews-module-4): preview (server-computed), draft `PUT` with `If-Match`, `POST …/complete` (**one transaction**: snapshot + apply decisions)
+- [ ] Integration tests: snapshot correctness, decisions applied atomically, a completed review is immutable
+
+**Frontend**
 - [ ] Review home: "this week" CTA + history list
 - [ ] Wizard steps 1–7 (Scoreboard → Wins → Slips & patterns → Habit decisions → Identity → Focus → Summary)
-- [ ] Level change dialog (level up / scale down) writing to `levelHistory`
-- [ ] "Redesign" flag + Today link to the Designer at the chosen law
-- [ ] Review-day banner on Today; offer unreviewed past weeks (up to 4)
-- [ ] Read-only view of completed reviews (frozen snapshot)
-- [ ] Playwright e2e: a week of entries + slips → complete review → decisions applied
+- [ ] Level change dialog (level up / scale down). "Redesign" flag + Today link to the Designer
+- [ ] Review-day banner on Today. Offer unreviewed past weeks (up to 4)
+- [ ] Read-only view of completed reviews
+
+**E2E**
+- [ ] A week of entries + slips → start the review on context A → finish it on context B → decisions applied
 
 **Done when:** all [Module 4 acceptance criteria](modules/04-weekly-review.md#8-acceptance-criteria) pass. 🎉 v1.0.
 
 ---
 
-## Phase 5 · Polish, onboarding & reminders  `size: M`
-- [ ] First-launch onboarding (3 idea cards → first identity → first habit)
+## Phase 6 · Polish, onboarding & reminders  `size: L`
+- [ ] First-launch onboarding (3 idea cards → sign up → first identity → first habit)
 - [ ] Educational empty states (Plateau of Latent Potential, 1% better)
-- [ ] **Decide the reminder approach** ([Architecture §7](02-architecture.md#7-reminders-known-limitation)) and implement the chosen option
+- [ ] **Push reminders:** job worker (pg-boss) + Web Push (VAPID), `POST/DELETE /push/subscriptions`, reminder at the intention time in the user's time zone, review-day reminder ([Architecture §7](02-architecture.md#7-reminders-now-possible-thanks-to-the-backend))
+- [ ] Password reset by email (`/auth/password/forgot|reset`) using an email provider
 - [ ] "Soft limit" warning for more than 3 new habits
 - [ ] Accessibility pass (keyboard, screen reader labels, contrast)
-- [ ] Performance check (Today < 1s with 1 year of data)
-- [ ] Deploy to the chosen host + install instructions in the README
+- [ ] Performance: Today < 1s from cache; API p95 < 200 ms for common endpoints
+- [ ] Production hardening: confirm database backups (and test a restore once), error-tracking alerts, uptime check, dependency scanning
+- [ ] Install instructions (Android, iPhone, desktop) in the README
 
-## Phase 6 · Extras  `size: M` each, pick in any order
+## Phase 7 · Extras  `size: M` each, pick in any order
 - [ ] **Habits Scorecard**: list the daily routine and rate each + / − / = (Ch. 4)
 - [ ] **Habit Contract**: commitment, consequence, partner, printable / shareable (Ch. 17)
 - [ ] **Monthly & annual review** (Ch. 20), including an integrity report on values and identity
 - [ ] **Insights dashboard**: trends, best and worst weekdays, minimum vs full ratio, plan effectiveness
 - [ ] Habit template library
 
-## Phase 7 · Optional future
-- [ ] Cloud sync and accounts (for example Supabase), using `updatedAt` for conflict resolution
+## Phase 8 · Optional future
+- [ ] **Real-time updates** with Server-Sent Events (other open devices update instantly)
+- [ ] **Full offline-first sync** (`/sync/pull` + `/sync/push` with cursors) for long offline use
+- [ ] Google sign-in
+- [ ] Native apps (Capacitor or React Native) using the same API
 - [ ] AI coach: suggests designs, if-then plans and review insights from your data
-- [ ] Native wrapper (Capacitor) for app stores
 
 ---
 
 ## Working agreement for every phase
-1. Read the phase's spec, then implement the **domain logic and tests first**, then repositories, then UI.
-2. Keep the app working at the end of the phase: no half-built screens in navigation (hide them behind a flag if needed).
-3. CI green + acceptance criteria checked off = phase done.
-4. Update the docs if the implementation differs from the plan.
+1. Read the phase's specs first, then follow the order above (shared → database → API → UI → e2e).
+2. Keep the app working and deployable at the end of every phase. Hide unfinished screens behind a flag if needed.
+3. Every new endpoint ships with integration tests, including a **user-isolation test**.
+4. CI green + acceptance criteria checked off = phase done.
+5. Update the docs (including the OpenAPI spec) if the implementation differs from the plan.

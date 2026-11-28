@@ -9,7 +9,7 @@ Most habit trackers are checklists: you add a habit and tick a box. *Atomic Habi
 > A personal "habit system" that helps me **design** habits on purpose, **show up** every day (even in a small way), **recover fast** when I slip, and **improve the system** every week.
 
 ### Primary user
-One person (me), using the app on a phone and on a laptop. There is no social or team use in v1.
+Me first, using **one account on both my phone and my laptop, always in sync**. The system is built for **many users**, each with private data, so it can be shared with others or scaled later without a rewrite. There are no social or team features in v1.
 
 ### Success criteria (how we know it works)
 | Signal | Target |
@@ -19,6 +19,7 @@ One person (me), using the app on a phone and on a laptop. There is no social or
 | Recovery rate (a miss followed by a completion on the next due day) | > 80% |
 | Weekly reviews completed | ≥ 3 of every 4 weeks |
 | Time to complete a weekly review | ≤ 10 minutes |
+| A check-in on one device shows on the other | within seconds of opening it (≤ 60 s while both are open) |
 
 ## 3. Core principles from the book → app features
 
@@ -42,37 +43,45 @@ One person (me), using the app on a phone and on a laptop. There is no social or
 
 ## 4. Scope
 
-### In scope (v1, the four core modules)
+### In scope (v1)
+0. **Accounts & sync**: sign up and log in, the same data on every device, offline check-ins that sync when back online, a devices list with remote sign-out
+
+**The four core modules**
 1. **Habit Designer**: identities, and build or break habits designed with the Four Laws
 2. **Tracker**: Today view, check-ins (done / minimum / skip), streaks, calendar heatmap, never-miss-twice
 3. **Slip-up Planner**: if-then obstacle plans, slip-up log, recovery prompts
 4. **Weekly Review**: guided reflection with auto-generated stats and decisions for each habit
 
 ### Later (v1.x)
-- Reminders and notifications
+- Reminders and push notifications (sent by the backend)
+- Password reset by email, Google sign-in
+- Real-time updates (instant refresh on other open devices)
 - Habits Scorecard (awareness exercise)
 - Habit Contract and accountability partner export
 - Monthly and annual review
 - Insights dashboard (trends and correlations)
-- Data export and import (JSON) for backup *(a basic version ships early, see the Roadmap)*
+- Data export and import (JSON) for portability *(a basic version ships early, see the Roadmap)*
 
 ### Out of scope (for now)
-- Multi-user, social feeds, leaderboards
-- Cloud accounts and sync *(possible future phase, and the architecture leaves room for it)*
+- Social feeds, leaderboards, shared or group habits
+- Native app-store apps *(the same API can serve them later)*
 - AI coaching *(possible future phase)*
 
 ## 5. Non-functional requirements
 
 | Area | Requirement |
 |------|-------------|
-| **Platform** | Works on mobile and desktop browsers, and can be installed as an app (PWA) |
-| **Offline** | Fully usable offline. All data is stored on the device |
-| **Privacy** | No data leaves the device in v1. No analytics or trackers |
-| **Speed** | Today view loads in < 1s. A check-in is 1 tap |
-| **Data safety** | JSON export and import so data can be backed up and restored |
+| **Architecture** | **Separate frontend and backend**: a React PWA talks to a REST API backed by PostgreSQL ([Architecture](02-architecture.md)) |
+| **Platform** | Installable on the phone (PWA) and works in any laptop browser |
+| **Sync** | One account and the same data on every device. The server is the source of truth ([API & Sync](06-api-and-sync.md#5-sync--offline-behaviour)) |
+| **Offline** | Viewing and check-ins work offline. Queued changes sync automatically when back online |
+| **Scalability** | Stateless API that scales horizontally. Every table is indexed by user. API versioned (`/api/v1`) |
+| **Security & privacy** | HTTPS only, hashed passwords, per-device sessions that can be revoked, strict per-user data isolation. No analytics or ad trackers |
+| **Speed** | Today view renders in < 1s from cache. A check-in is 1 tap and updates the screen instantly |
+| **Data safety** | Managed database backups (point-in-time recovery), plus JSON export and import and account deletion |
 | **Accessibility** | Keyboard navigable, readable contrast, colour is never the only signal |
 | **Dates** | All day-level data uses the user's **local calendar date**, so travel and time zones never "move" a check-in to the wrong day |
-| **Quality** | Domain logic (streaks, schedules, stats) has unit tests. Key flows have end-to-end tests |
+| **Quality** | Domain logic (streaks, schedules, stats) has unit tests. Every API endpoint has integration tests. Key flows, including a two-device sync test, have end-to-end tests |
 
 ## 6. Guiding product rules
 

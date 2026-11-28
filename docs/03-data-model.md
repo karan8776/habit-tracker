@@ -1,16 +1,24 @@
 # 03 · Data Model
 
-All types live in `src/domain/types.ts`. Matching Zod schemas live in `src/domain/schemas.ts`.
+| What | Where |
+|------|-------|
+| TypeScript types + Zod schemas (shared by web and API) | `packages/shared/src/types.ts`, `schemas.ts` |
+| Database tables & migrations (source of truth) | `apps/api/prisma/schema.prisma` |
+| Derived-metric functions (§5) | `packages/shared/src/` (`schedule.ts`, `streaks.ts`, `stats.ts`, `review.ts`) |
 
 ## 1. Entity overview
 
 ```
-Identity 1 ──< Habit 1 ──< HabitEntry        (one entry per habit per day)
-                   │  └──< ObstaclePlan      (if-then plans)
-                   │  └──< SlipUp            (log of slips, may reference a plan)
-                   └─ (snapshot) ── WeeklyReview.habitStats[]
-Settings (single record)
+User 1 ──< Session                (one per logged-in device)
+  │  └──1 Settings
+  │  └──< PushSubscription        (later)
+  │
+  └──< Identity 1 ──< Habit 1 ──< HabitEntry        (one entry per habit per day)
+                         │  └──< ObstaclePlan      (if-then plans)
+                         │  └──< SlipUp            (log of slips, may reference a plan)
+                         └─ (snapshot) ── WeeklyReview.habitStats[]
 
+Every record below User is owned by exactly one user (userId).
 Later: ScorecardItem, HabitContract
 ```
 
@@ -27,16 +35,27 @@ type SlipCategory =
   | 'time' | 'energy' | 'environment' | 'social'
   | 'emotional' | 'travel' | 'health' | 'forgot' | 'other';
 
-interface Timestamps { createdAt: ISODateTime; updatedAt: ISODateTime; }
+/** Server-managed fields on every user-owned record (clients never set them). */
+interface RecordMeta {
+  userId: ID;               // owner: every query is scoped by it
+  version: number;          // starts at 1, +1 on every update; used with If-Match → 409 on conflict
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;   // set by the server
+  deletedAt?: ISODateTime;  // soft delete where applicable
+}
 ```
 
-> **Why `LocalDate` strings?** A check-in belongs to a *calendar day*, not a moment in time. Storing `"2026-11-28"` keeps it on the right day after time-zone changes and DST shifts. Convert only at the edges with `toLocalDate(new Date())`.
+> **Why `LocalDate` strings?** A check-in belongs to a *calendar day*, not a moment in time. Storing `"2026-11-28"` keeps it on the right day after time-zone changes and DST shifts.
+> - The **client** decides "today" from the device's local date and sends it explicitly (`PUT /habits/:id/entries/2026-11-28`).
+> - The **server** never guesses the day from a timestamp. It uses `settings.timezone` only for scheduled work (reminders, review prompts).
+>
+> **Why client-generated IDs?** Records can be created offline and retried safely. See [06 · API & Sync §1](06-api-and-sync.md#1-conventions).
 
 ## 3. Entities
 
 ### 3.1 Identity
 ```ts
-interface Identity extends Timestamps {
+interface Identity extends RecordMeta {
   id: ID;
   statement: string;          // "I am a healthy person who moves every day"
   why?: string;               // the deeper reason / outcome it serves
@@ -87,7 +106,7 @@ interface FourLawsDesign {
 
 interface HabitLevelChange { date: LocalDate; level: number; measure: Measure; note?: string; }
 
-interface Habit extends Timestamps {
+interface Habit extends RecordMeta {
   id: ID;
   identityId?: ID;
   kind: HabitKind;
@@ -116,7 +135,7 @@ type EntryStatus =
   | 'skipped'   // planned rest / excused (sick, travel): NEUTRAL
   | 'missed';   // build: explicitly missed    | break: slipped
 
-interface HabitEntry extends Timestamps {
+interface HabitEntry extends RecordMeta {
   id: ID;
   habitId: ID;
   date: LocalDate;
@@ -130,7 +149,7 @@ interface HabitEntry extends Timestamps {
 
 ### 3.4 ObstaclePlan (if-then plan)
 ```ts
-interface ObstaclePlan extends Timestamps {
+interface ObstaclePlan extends RecordMeta {
   id: ID;
   habitId: ID;
   category: SlipCategory;
@@ -143,7 +162,7 @@ interface ObstaclePlan extends Timestamps {
 
 ### 3.5 SlipUp
 ```ts
-interface SlipUp extends Timestamps {
+interface SlipUp extends RecordMeta {
   id: ID;
   habitId: ID;
   date: LocalDate;
@@ -169,7 +188,7 @@ interface HabitWeekStats {          // frozen snapshot at review time
   slipUps: number;
 }
 
-interface WeeklyReview extends Timestamps {
+interface WeeklyReview extends RecordMeta {
   id: ID;
   weekStart: LocalDate;             // unique; aligned to settings.weekStartsOn
   status: 'draft' | 'completed';
@@ -188,49 +207,87 @@ interface WeeklyReview extends Timestamps {
 }
 ```
 
-### 3.7 Settings (single record, id = "settings")
+### 3.7 Settings (one per user, synced to every device)
 ```ts
 interface Settings {
-  id: 'settings';
+  userId: ID;                       // primary key
   weekStartsOn: 0 | 1;              // 0 = Sunday, 1 = Monday (default)
   reviewDay: number;                // 0–6, default Sunday
+  timezone: string;                 // IANA, e.g. "Asia/Kolkata"; set at sign-up from the device
   theme: 'system' | 'light' | 'dark';
   onboardingDone: boolean;
-  schemaVersion: number;
+  updatedAt: ISODateTime;
 }
 ```
 
-### 3.8 Later-phase entities
+### 3.8 Account entities (backend only, never sent to the client in full)
 ```ts
-interface ScorecardItem extends Timestamps {   // Habits Scorecard (awareness)
+interface User {
+  id: ID;
+  email: string;            // unique, case-insensitive
+  passwordHash: string;     // argon2id, NEVER returned by the API
+  name?: string;
+  emailVerifiedAt?: ISODateTime;
+  createdAt: ISODateTime; updatedAt: ISODateTime;
+}
+
+interface Session {         // one per logged-in device
+  id: ID;
+  userId: ID;
+  refreshTokenHash: string; // only the hash is stored; rotated on every refresh
+  deviceName?: string;      // "Pixel 8 · Chrome"
+  userAgent?: string;
+  createdAt: ISODateTime; lastUsedAt: ISODateTime; expiresAt: ISODateTime;
+  revokedAt?: ISODateTime;
+}
+
+interface PushSubscription { // Phase 6
+  id: ID; userId: ID; sessionId?: ID;
+  endpoint: string; p256dh: string; auth: string;
+  createdAt: ISODateTime;
+}
+```
+
+### 3.9 Later-phase entities
+```ts
+interface ScorecardItem extends RecordMeta {   // Habits Scorecard (awareness)
   id: ID; order: number; timeOfDay?: string;
   behavior: string; rating: 'positive' | 'negative' | 'neutral';
 }
 
-interface HabitContract extends Timestamps {
+interface HabitContract extends RecordMeta {
   id: ID; habitId: ID;
   commitment: string; consequence: string;
   partnerName?: string; signedAt?: ISODateTime;
 }
 ```
 
-## 4. Dexie schema & indexes
+## 4. PostgreSQL tables, constraints & indexes
 
-```ts
-db.version(1).stores({
-  identities:    'id, status',
-  habits:        'id, identityId, status, sortOrder',
-  entries:       'id, &[habitId+date], habitId, date',
-  obstaclePlans: 'id, habitId, category',
-  slipUps:       'id, habitId, date, category',
-  reviews:       'id, &weekStart, status',
-  settings:      'id',
-});
-```
+Defined in Prisma (`apps/api/prisma/schema.prisma`). Columns are `snake_case`. Nested design objects use **JSONB**: they are always read and written as a whole habit, and Zod validates them at the API edge.
 
-## 5. Derived metrics (pure functions in `src/domain/`)
+| Table | Key columns | Constraints & indexes |
+|-------|-------------|-----------------------|
+| `users` | `id uuid pk`, `email citext`, `password_hash` | `UNIQUE(email)` |
+| `sessions` | `id`, `user_id → users`, `refresh_token_hash`, `expires_at`, `revoked_at` | `INDEX(user_id)`, `UNIQUE(refresh_token_hash)` |
+| `settings` | `user_id pk → users`, `week_starts_on`, `review_day`, `timezone`, `theme` | — |
+| `identities` | `id`, `user_id`, `statement`, `why`, `goal`, `status`, `version` | `INDEX(user_id, status)` |
+| `habits` | `id`, `user_id`, `identity_id → identities`, `kind`, `name`, `status`, `level`, `sort_order`, `start_date date`, `version`; **JSONB**: `design`, `schedule`, `schedule_history`, `measure`, `level_history`, `pause_periods` | `INDEX(user_id, status, sort_order)` |
+| `habit_entries` | `id`, `user_id`, `habit_id → habits`, `date date`, `status`, `value`, `note`, `skip_reason`, `version` | **`UNIQUE(habit_id, date)`**, `INDEX(user_id, date)` |
+| `obstacle_plans` | `id`, `user_id`, `habit_id`, `category`, `if_trigger`, `then_response`, `times_used`, `active`, `version` | `INDEX(habit_id)` |
+| `slip_ups` | `id`, `user_id`, `habit_id`, `date`, `category`, `obstacle_plan_id`, `plan_outcome`, `law_to_strengthen`, `recovery_action` | `INDEX(user_id, date)`, `INDEX(habit_id, date)` |
+| `weekly_reviews` | `id`, `user_id`, `week_start date`, `status`, `version`; **JSONB**: `habit_stats`, `identity_votes`, `reflection`, `decisions` | **`UNIQUE(user_id, week_start)`** |
+| `push_subscriptions` *(Phase 6)* | `id`, `user_id`, `endpoint`, keys | `UNIQUE(endpoint)` |
 
-These rules are the heart of the app. Each one needs thorough unit tests.
+**Rules**
+- Every child table has `user_id` (denormalised on purpose), so every query and index can filter by owner directly.
+- Foreign keys use `ON DELETE CASCADE` from `users`, so account deletion removes everything.
+- `version` is incremented in the same `UPDATE` (`… SET version = version + 1 WHERE id = $1 AND version = $2`). If no row matches, the API returns **409**.
+- Migrations are created with `prisma migrate dev` and are **never edited after merge**. Fixes go in a new migration.
+
+## 5. Derived metrics (pure functions in `packages/shared`)
+
+These rules are the heart of the app. Each one needs thorough unit tests. The **web app** runs them for instant on-screen stats (offline too). The **API** runs the same code for authoritative results (weekly review snapshot, reminders).
 
 ### 5.1 Is a habit due on a date? `isDue(habit, date)`
 - `false` if `date < startDate`, the habit is archived, or `date` falls inside a `pausePeriods` entry.

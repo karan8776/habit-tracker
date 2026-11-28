@@ -50,7 +50,7 @@ Plan for failure **before** it happens with **if-then plans**. Log slips **witho
    The answer becomes `lawToStrengthen`, and the app links to that law's step in the Designer.
 4. **Recovery action** (required): pre-filled with *"Next {due day}: {twoMinuteVersion} at {time} in {location}"*. Checkbox: **"Save as a new if-then plan"**.
 
-On save: create `SlipUp`, set the day's entry to `missed` if it isn't already, increase `timesUsed` on the plan if one was used, and optionally create an `ObstaclePlan`.
+On save (`PUT /slip-ups/:id`, **one server transaction**): create `SlipUp`, set the day's entry to `missed` if it isn't already, increase `timesUsed` on the plan if one was used, and optionally create an `ObstaclePlan`. A slip logged offline is queued like a check-in.
 
 ### 3.3 Recovery prompts (works with the Tracker)
 - When `neverMissTwiceState = missed-once`, the Today banner shows the **saved recovery action** (if there is one) rather than the generic 2-minute text.
@@ -66,8 +66,10 @@ On save: create `SlipUp`, set the day's entry to `missed` if it isn't already, i
 4. The recovery action is required. Every slip ends with a next step.
 5. Copy never uses the words "fail", "failure" or "broken streak" for the user.
 
-## 5. Components
-`ObstaclePlanList`, `ObstaclePlanForm`, `CategoryChips`, `SlipUpSheet` (4 steps), `LawDiagnostic`, `SlipUpLog`, `SlipPatternsCard`.
+## 5. Components & API
+**API** ([06 §2.6](../06-api-and-sync.md#26-obstacle-plans--slip-ups-module-3)): `GET /habits/:habitId/plans`, `PUT/PATCH/DELETE /plans/:id`, `GET/PUT /slip-ups…`, `GET /slip-ups/patterns`. Prisma tables: `obstacle_plans`, `slip_ups`.
+
+**Components:** `ObstaclePlanList`, `ObstaclePlanForm`, `CategoryChips`, `SlipUpSheet` (4 steps), `LawDiagnostic`, `SlipUpLog`, `SlipPatternsCard`.
 
 ## 6. Acceptance criteria
 - [ ] I can add, edit and disable if-then plans from the Designer and from Habit detail.

@@ -43,21 +43,23 @@ A guided **10-minute weekly ritual**. Look at the facts (pre-filled), reflect br
 | redesign | marks the habit "needs redesign". Today shows a link to the Designer at the chosen law step |
 | pause / archive | sets the status |
 
-After completing: save `status: 'completed'`, `completedAt`, and a **frozen snapshot** (`habitStats`, `identityVotes`), so past reviews never change when habits are edited later.
+All of this happens **server-side in one transaction** (`POST /reviews/:weekStart/complete`). Either every decision is applied or none are. After completing: save `status: 'completed'`, `completedAt`, and a **frozen snapshot** (`habitStats`, `identityVotes`), so past reviews never change when habits are edited later.
 
 ## 5. Business rules
 1. One review per week (`weekStart` is unique and aligned to `settings.weekStartsOn`).
 2. The review covers the **last finished week**. On the review day, if the week hasn't ended yet, the current week is included up to today and marked "in progress".
-3. Drafts auto-save at each step.
+3. Drafts auto-save **to the server** at each step, so a review started on the laptop can be finished on the phone. If the same draft is edited on two devices, the later save gets a conflict prompt (`If-Match` → 409). Draft steps work offline and sync later, but **completing** a review needs a connection, because the stats must be authoritative.
 4. A missed review week can still be done later. The banner offers the oldest unreviewed week (up to 4 weeks back).
 5. Text prompts are optional except **focus for next week** and a decision for every active habit.
 6. Target: completable in about 10 minutes. Prompts must stay short.
 
-## 6. Domain functions (with unit tests)
+## 6. Domain functions (in `packages/shared`, run by the API, with unit tests)
 `weekRange(date, weekStartsOn)`, `buildWeekSnapshot(habits, entries, slipUps, week)`, `compareWithPreviousWeek`, `goldilocksSuggestion(habitStats, prevStats, slipPatterns)`, `applyDecision(habit, decision, params, today)`.
 
-## 7. Components
-`ReviewHome` (this week CTA + history), `ReviewWizard`, `Scoreboard`, `PromptStep`, `SlipPatternsCard` (shared with Module 3), `HabitDecisionCard`, `LevelChangeDialog`, `ReviewSummary`.
+## 7. Components & API
+**API** ([06 §2.7](../06-api-and-sync.md#27-weekly-reviews-module-4)): `GET /reviews`, `GET /reviews/:weekStart/preview`, `GET/PUT /reviews/:weekStart`, `POST /reviews/:weekStart/complete`. Prisma table: `weekly_reviews` (`UNIQUE(user_id, week_start)`).
+
+**Components:** `ReviewHome` (this week CTA + history), `ReviewWizard`, `Scoreboard`, `PromptStep`, `SlipPatternsCard` (shared with Module 3), `HabitDecisionCard`, `LevelChangeDialog`, `ReviewSummary`.
 
 ## 8. Acceptance criteria
 - [ ] On the review day, Today shows "Weekly review ready".

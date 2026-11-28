@@ -56,13 +56,17 @@ IF-THEN     If it rains → 10-min indoor workout video.
 4. Editing a habit's `measure` or `schedule` **does not rewrite history**. It applies from today. Schedule changes are added to `scheduleHistory`, and level changes to `levelHistory`.
 5. Pausing opens a `pausePeriods` entry, which stops due days (no misses build up). Resuming closes it and continues from today.
 6. Archiving hides the habit from Today but keeps all history. It can be restored.
-7. The wizard saves a **draft** to local state, so an interrupted wizard can be resumed.
-8. *Soft guidance:* suggest **≤ 3 new habits at a time**, with a gentle warning when more than 3 are in their first 2 weeks.
+7. The wizard saves a **draft** on the device, so an interrupted wizard can be resumed. Drafts stay on that device. The **saved habit syncs** to every device.
+8. The **server re-validates** every rule above (shared Zod schema). The client can't bypass them.
+9. *Soft guidance:* suggest **≤ 3 new habits at a time**, with a gentle warning when more than 3 are in their first 2 weeks.
 
 ## 5. Suggestions library (examples in each field)
 A static JSON list (`features/designer/suggestions.ts`) with examples for each law and for common habits (exercise, reading, meditation, sleep, journaling, screen time, junk food). Tapping an example fills it in for editing.
 
-## 6. Components
+## 6. Components & API
+**API** ([06 §2.3–2.4](../06-api-and-sync.md#23-identities-module-1)): `GET/PUT/PATCH /identities…`, `GET/PUT/PATCH /habits…`, `POST /habits/:id/pause|resume|archive|restore`, `PUT /habits/order`. Prisma tables: `identities`, `habits`.
+
+**Components**
 - `DesignerWizard` (step state, validation per step with Zod)
 - `IdentityPicker`, `IdentityForm`
 - `IntentionInput` (three linked inputs that render as one sentence)
@@ -79,7 +83,9 @@ A static JSON list (`features/designer/suggestions.ts`) with examples for each l
 - [ ] Editing a schedule leaves past entries and past stats unchanged.
 - [ ] Pause, archive and restore work. Archived habits don't appear on Today.
 - [ ] The wizard draft survives a page reload.
-- [ ] Unit tests cover the Zod schemas and Habit Card text generation.
+- [ ] A habit created on the phone appears on the laptop after opening the app there.
+- [ ] Editing the same habit on two devices at once shows the conflict prompt instead of silently overwriting.
+- [ ] Unit tests cover the Zod schemas and Habit Card text generation. API tests cover validation and user isolation.
 
 ## 8. Out of scope here (later)
 Habits Scorecard, Habit Contract, a library of habit templates.

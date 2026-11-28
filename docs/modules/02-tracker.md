@@ -20,6 +20,8 @@ Make showing up **fast and satisfying**. Make progress **visible**. Catch a sing
 | TR-9 | see a calendar heatmap and stats for each habit | I can see my consistency |
 | TR-10 | edit or back-fill past days | my record stays accurate if I forget to log |
 | TR-11 | export and import all my data as JSON | my data is safe and portable |
+| TR-12 | check in on my phone and see it on my laptop | both devices always agree |
+| TR-13 | check in while offline | a bad signal never stops me logging |
 
 ## 3. Functional requirements
 
@@ -54,8 +56,14 @@ Uses `neverMissTwiceState()` from [Data Model §5.4](../03-data-model.md#54-neve
 - `missed-once`: amber banner with the 2-minute version and a "Do it" button (logs `minimum`).
 - `missed-twice`: a calm "restart small" card, with an optional link to redesign the habit or add an if-then plan.
 
-### 3.6 Data backup
-JSON export and import in Settings (see [Architecture §6](../02-architecture.md#6-backup-export--import)).
+### 3.6 Sync & offline check-ins
+- Each check-in is `PUT /habits/:habitId/entries/:date`. It is **optimistic** (the UI updates first) and **idempotent** (safe to retry).
+- Offline check-ins go into the **persisted mutation queue** and are sent in order when back online ([06 §5](../06-api-and-sync.md#5-sync--offline-behaviour)).
+- The Today view and Habit detail refetch on focus, on reconnect and every 60 s, so the other device's check-ins appear.
+- The sync status indicator is in the Today header.
+
+### 3.7 Data export / import
+JSON export and import in Settings, through `GET /export` and `POST /import` ([06 §2.8](../06-api-and-sync.md#28-data-portability)).
 
 ## 4. Business rules & edge cases
 1. One entry per habit per day (unique index). Re-logging updates it.
@@ -67,13 +75,15 @@ JSON export and import in Settings (see [Architecture §6](../02-architecture.md
 7. Skips are neutral but **counted and shown in the weekly review**, so they can't quietly replace real effort.
 8. Changing the schedule applies from today. Past due days use the schedule that was active then (`habit.scheduleHistory`), so past stats never change.
 
-## 5. Domain functions (with unit tests)
+## 5. Domain functions (in `packages/shared`, with unit tests)
 `toLocalDate`, `isDue`, `dueDatesInRange`, `effectiveStatus`, `currentStreak`, `bestStreak`, `neverMissTwiceState`, `consistency`, `recoveryRate`, `identityVotes`, `weekProgress` (for `timesPerWeek`).
 
 Must-test edge cases: month and year boundaries, DST changes, leap day, `specificDays` with gaps, `timesPerWeek` across week boundaries, pause and resume, a habit started mid-week, a break habit with unlogged days.
 
-## 6. Components
-`TodayPage`, `HabitRow`, `CheckInSheet`, `NumberPad`, `RecoveryBanner`, `Toast`, `HabitDetailPage`, `StatsGrid`, `Heatmap`, `DayEditSheet`, `BackupPanel`.
+## 6. Components & API
+**API** ([06 §2.5](../06-api-and-sync.md#25-entries--check-ins-module-2)): `GET /entries?from&to&habitId`, `PUT /habits/:habitId/entries/:date`, `DELETE /habits/:habitId/entries/:date`, plus `GET /export` and `POST /import`. Prisma table: `habit_entries` (`UNIQUE(habit_id, date)`).
+
+**Components:** `TodayPage`, `HabitRow`, `CheckInSheet`, `NumberPad`, `RecoveryBanner`, `Toast`, `SyncStatus`, `HabitDetailPage`, `StatsGrid`, `Heatmap`, `DayEditSheet`, `BackupPanel`.
 
 ## 7. Acceptance criteria
 - [ ] Today shows exactly the habits due today, with their cue text.
@@ -83,4 +93,5 @@ Must-test edge cases: month and year boundaries, DST changes, leap day, `specifi
 - [ ] The heatmap shows the 4 states clearly without relying on colour.
 - [ ] Past days can be edited, and stats recompute.
 - [ ] Export → wipe → import restores identical data.
-- [ ] Works offline after first load.
+- [ ] A check-in on one device appears on the other on focus, or within 60 s if both are open (two-device e2e test).
+- [ ] Check-ins made offline are queued, survive closing the app, and sync when back online without duplicates.

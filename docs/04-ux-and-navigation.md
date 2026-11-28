@@ -9,12 +9,14 @@ Mobile-first. Bottom tab bar on phones, a left sidebar on wide screens.
 | **Today** | `/` | Check in on today's due habits, recovery banners |
 | **Habits** | `/habits` | List of identities and habits, plus "New habit" |
 | **Review** | `/review` | Start or continue this week's review, see past reviews |
-| **Settings** | `/settings` | Week start, review day, theme, backup |
+| **Settings** | `/settings` | Account, devices, preferences, data export, log out |
 
 Other routes:
 
 | Route | Screen |
 |-------|--------|
+| `/signup` · `/login` | Create an account / log in (the only screens available when logged out) |
+| `/settings/devices` | Logged-in devices, with sign-out for each |
 | `/habits/new` | Habit Designer wizard |
 | `/habits/:id` | Habit detail (stats, heatmap, design card, if-then plans, slip-ups) |
 | `/habits/:id/edit` | Designer in edit mode |
@@ -24,10 +26,16 @@ Other routes:
 
 ## 2. Screens
 
+### 2.0 Sign up / Log in
+- **Sign up:** email, password (min 10 chars, strength hint), optional name. The time zone is detected from the device and editable later.
+- **Log in:** email, password. The device name is filled in automatically ("Chrome on Android") so it appears in the Devices list.
+- A friendly error never reveals whether an email exists ("Email or password is incorrect").
+- After logging in on a **second device**, all habits and history appear straight away.
+
 ### 2.1 Today
 ```
 ┌──────────────────────────────────────┐
-│ Saturday, 28 Nov          ● 3 / 5    │
+│ Saturday, 28 Nov   ✓ Synced  ● 3/5   │
 │ "Every action is a vote for who      │
 │  you want to become."                │
 ├──────────────────────────────────────┤
@@ -77,15 +85,40 @@ Identity → Basics → 1 Obvious → 2 Attractive → 3 Easy → 4 Satisfying �
 `Scoreboard` → `Wins` → `Slips & patterns` → `Habit by habit (decision)` → `Identity check` → `Next week's focus` → `Summary`. Detail is in the [Weekly Review spec](modules/04-weekly-review.md).
 
 ### 2.7 Settings
-Week starts on · Review day · Theme · **Export data** · **Import data** · About (the core ideas of the book in brief).
+| Section | Items |
+|---------|-------|
+| Account | Name, email, change password, **Log out**, **Delete account** (with confirmation) |
+| Devices | Each logged-in device with its last-used time · "Sign out" for each · "Sign out all other devices" |
+| Preferences | Week starts on · Review day · Time zone · Theme (synced to all devices) |
+| Data | **Export data** (JSON) · **Import data** |
+| About | The core ideas of the book in brief |
+
+### 2.8 Sync status & offline
+| State | Indicator (Today header + Settings) | Behaviour |
+|-------|-------------------------------------|-----------|
+| Synced | ✓ Synced | — |
+| Syncing | ⟳ Syncing… | Requests in flight |
+| Offline | ☁︎✕ Offline · 3 changes waiting | Check-ins still work and are queued. Online-only actions are disabled with the hint "Available when online" |
+| Conflict | Dialog: "This habit was updated on another device." | Buttons: **Use the latest version** / **Keep my changes** |
+| Logged out (session expired or revoked) | Redirect to Log in | Queued changes are kept and sent after logging in again |
 
 ## 3. Key flows
 
 ### Flow A: first launch (onboarding)
 1. Welcome screen: "Build a system, not just goals" (3 short cards: Identity, Four Laws, Never miss twice).
-2. Write your first **identity** statement (with examples).
-3. Design your first habit in the Designer. The flow requires the 2-minute version.
-4. Land on **Today** with the new habit.
+2. **Sign up** (email + password). The time zone is detected automatically.
+3. Write your first **identity** statement (with examples).
+4. Design your first habit in the Designer. The flow requires the 2-minute version.
+5. Land on **Today** with the new habit.
+
+### Flow A2: adding a second device (laptop)
+1. Open the app URL in the laptop browser → **Log in**.
+2. Every identity, habit and check-in from the phone is already there.
+3. From now on, a check-in on either device appears on the other when you open it (or within about 60 s if both are open).
+
+### Flow A3: offline check-in
+1. At the gym with no signal: tap ✔ on "Workout". It is marked done instantly, and the header shows "Offline · 1 change waiting".
+2. Signal returns (even after closing the app): the change is sent automatically, and the header shows "✓ Synced".
 
 ### Flow B: daily check-in (< 10 seconds)
 Open the app → Today → tap ✔. Done.

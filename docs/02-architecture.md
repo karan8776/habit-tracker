@@ -1,140 +1,215 @@
 # 02 · Architecture
 
-## 1. Decision summary (ADR-001: Platform & stack)
+## 1. Decision summary (ADR-002: Client–server with multi-device sync)
 
-**Status:** Proposed. Confirm before Phase 0.
+**Status:** Proposed. Confirm before Phase 0. *(Replaces ADR-001 "local-only PWA", which couldn't sync between devices.)*
 
-**Decision:** Build a **local-first Progressive Web App (PWA)** with **React + TypeScript + Vite**, storing data in **IndexedDB through Dexie.js**. There is no backend in v1.
+**Requirements behind this decision**
+- The same data on **mobile and laptop**, kept in sync.
+- **Scalable**, with a **separate frontend and backend**.
+- Still fast and usable with a weak connection (gym, commute).
 
-**Why**
-- One codebase runs on phone and laptop and can be installed from the browser. No app store is needed.
-- Local-first means it works offline, stays private and has no server to pay for or maintain.
-- A repository layer keeps storage behind interfaces, so cloud sync can be added later without rewriting features.
+**Decision**
+- **Backend:** a stateless REST API, **Node.js + TypeScript + Fastify**, with **PostgreSQL** (through **Prisma**) as the single source of truth.
+- **Frontend:** a **React + TypeScript PWA** (Vite) that installs on the phone and runs in the laptop browser. It talks to the API only.
+- **Sync:** every device uses the same user account against the same API. The client caches data for instant loads and offline viewing, and **queues check-ins made offline** until it reconnects. Full detail is in [06 · API & Sync](06-api-and-sync.md).
+- **Monorepo:** `apps/web`, `apps/api` and `packages/shared`. The shared package holds the TypeScript types, Zod schemas and domain logic used by both sides, so the frontend and backend never disagree on rules like streaks.
 
 **Alternatives considered**
 | Option | Pros | Cons | Verdict |
 |--------|------|------|---------|
-| **React PWA + IndexedDB** *(chosen)* | Cross-platform, offline, free hosting, fast to iterate | Background reminders are limited on the web (see §7) | ✅ Best fit for v1 |
-| React Native / Expo | Native notifications, app-store presence | Heavier setup and build pipeline, slower iteration | Revisit if reminders become critical |
-| Next.js + database + auth | Sync across devices from day 1 | Server, auth and hosting costs, more moving parts | Overkill for one user in v1 |
-| Notion or spreadsheet template | No code | No custom logic (never-miss-twice, guided review) | Doesn't meet the goals |
+| **Fastify API + Postgres + React PWA** *(chosen)* | Full control, one language end-to-end, shared validation and domain code, any future client (native app) can use the same API | We build and run auth and the backend ourselves | ✅ Best fit: separate, scalable, portable |
+| Supabase / Firebase (Backend-as-a-Service) | Fastest start, built-in auth and real-time | Business logic ends up spread across database policies and functions, vendor lock-in, less of a "separate backend" | Good for prototypes, not chosen |
+| NestJS instead of Fastify | Strong structure, dependency injection | More boilerplate and a slower start | Fastify with a strict module layout gives enough structure |
+| Python (FastAPI) or Go backend | Great performance and ecosystems | Loses the shared TypeScript types and domain logic with the frontend | Not chosen |
+| Local-only PWA (ADR-001) | Simplest, no server | **No sync between devices** | ❌ Rejected |
 
-**Consequences**
-- We must offer **JSON export and import** early so data isn't trapped in one browser.
-- If reliable push reminders are needed later, add **Capacitor** (wraps the same web app as a native app) or a small push server (see §7).
-
-## 2. Tech stack
-
-| Concern | Choice | Notes |
-|---------|--------|-------|
-| Language | TypeScript (strict) | |
-| UI framework | React 18 | Function components and hooks |
-| Build tool | Vite | Fast dev server, simple config |
-| Styling | Tailwind CSS | Utility classes and a small set of shared components |
-| Routing | React Router | |
-| Storage | Dexie.js (IndexedDB) | `useLiveQuery` makes the UI update automatically when data changes |
-| Forms & validation | React Hook Form + Zod | Zod schemas are the single source of truth for validation and JSON import |
-| Dates | date-fns | All day-level logic uses `LocalDate` strings (`YYYY-MM-DD`) |
-| Charts | Small custom SVG components (heatmap, bars) | Avoid heavy chart libraries until needed |
-| PWA | vite-plugin-pwa (Workbox) | Offline caching and install prompt |
-| IDs | `crypto.randomUUID()` | |
-| Unit & component tests | Vitest + React Testing Library + fake-indexeddb | |
-| End-to-end tests | Playwright | |
-| Lint & format | ESLint + Prettier | |
-| CI | GitHub Actions | lint → typecheck → test → build |
-| Hosting | GitHub Pages, Netlify or Vercel (static) | |
-
-## 3. Layered design
+## 2. System overview
 
 ```
-┌───────────────────────────────────────────────┐
-│  UI layer  (src/features/*, src/components)   │  React pages and components
-├───────────────────────────────────────────────┤
-│  Hooks     (src/features/*/hooks)             │  useTodayHabits(), useHabitStats() …
-├───────────────────────────────────────────────┤
-│  Domain    (src/domain)  ← pure TypeScript    │  types, Zod schemas, schedule rules,
-│                                               │  streaks, stats, review suggestions
-├───────────────────────────────────────────────┤
-│  Data      (src/db)                           │  Dexie schema, migrations, repositories
-└───────────────────────────────────────────────┘
+   📱 Phone (installed PWA)          💻 Laptop (browser)
+            │                                │
+            │   HTTPS · JSON · /api/v1       │
+            └──────────────┬─────────────────┘
+                           ▼
+                ┌─────────────────────┐
+                │   Load balancer /   │   (provided by the hosting platform)
+                │   HTTPS termination │
+                └─────────┬───────────┘
+                          ▼
+        ┌─────────────────────────────────────┐
+        │  API instances (stateless, N ≥ 1)   │  Fastify + TypeScript
+        │  auth · validation · business rules │  uses packages/shared
+        └───────┬─────────────────┬───────────┘
+                ▼                 ▼
+        ┌──────────────┐   ┌───────────────────┐
+        │ PostgreSQL   │   │ Job worker (later)│  pg-boss queue in Postgres:
+        │ source of    │◄──┤ reminders, weekly │  web push, review prompts
+        │ truth        │   │ review prompts    │
+        └──────────────┘   └───────────────────┘
 ```
 
-**Rules**
-- `domain/` has **no React and no Dexie imports**. It is pure functions that are easy to unit-test (for example `isDue(habit, date)` and `computeStreak(habit, entries, today)`).
-- UI never talks to Dexie directly. It always goes through **repositories** (`habitRepo`, `entryRepo`, …) or hooks.
-- Derived values (streaks, rates, never-miss-twice state) are **computed, never stored**, except in weekly-review snapshots, which are frozen on purpose.
+## 3. Monorepo layout
 
-## 4. Folder structure
+Tooling: **pnpm workspaces + Turborepo** (task caching, `turbo run lint test build`).
 
 ```
 habit-tracker/
-├─ docs/                      # this plan
-├─ public/                    # icons, manifest assets
-├─ src/
-│  ├─ app/                    # App shell, router, layout, providers, nav
-│  ├─ components/             # shared UI: Button, Card, Sheet, Field, EmptyState, Heatmap…
-│  ├─ domain/
-│  │  ├─ types.ts             # entity types (see 03-data-model.md)
-│  │  ├─ schemas.ts           # Zod schemas
-│  │  ├─ dates.ts             # LocalDate helpers, week boundaries
-│  │  ├─ schedule.ts          # isDue, dueDatesInRange
-│  │  ├─ streaks.ts           # current/best streak, never-miss-twice state
-│  │  ├─ stats.ts             # consistency %, recovery rate, identity votes
-│  │  └─ review.ts            # weekly snapshot, Goldilocks suggestions
-│  ├─ db/
-│  │  ├─ database.ts          # Dexie class, versions & migrations
-│  │  ├─ repositories/        # habitRepo, entryRepo, identityRepo, slipRepo, reviewRepo, settingsRepo
-│  │  └─ backup.ts            # JSON export / import (validated by Zod)
-│  ├─ features/
-│  │  ├─ identity/            # identity CRUD
-│  │  ├─ designer/            # Module 1: habit design wizard + habit card
-│  │  ├─ tracker/             # Module 2: Today view, habit detail, heatmap
-│  │  ├─ slipups/             # Module 3: if-then plans, slip log, recovery
-│  │  ├─ review/              # Module 4: weekly review wizard + history
-│  │  └─ settings/            # week start day, theme, backup
-│  ├─ styles/
-│  └─ main.tsx
-├─ tests/e2e/                 # Playwright specs
-├─ .github/workflows/ci.yml
-└─ package.json
+├─ apps/
+│  ├─ web/                         # React PWA (frontend)
+│  │  └─ src/
+│  │     ├─ app/                   # router, layout, providers, nav, auth guard
+│  │     ├─ api/                   # typed API client, query keys, resource hooks,
+│  │     │                         # offline persistence + mutation queue
+│  │     ├─ features/
+│  │     │  ├─ auth/               # sign up, log in, session handling
+│  │     │  ├─ identity/
+│  │     │  ├─ designer/           # Module 1
+│  │     │  ├─ tracker/            # Module 2
+│  │     │  ├─ slipups/            # Module 3
+│  │     │  ├─ review/             # Module 4
+│  │     │  └─ settings/           # account, devices, preferences, export
+│  │     ├─ components/            # shared UI: Button, Card, Sheet, Heatmap…
+│  │     └─ main.tsx
+│  └─ api/                         # Fastify REST API (backend)
+│     ├─ prisma/                   # schema.prisma + migrations
+│     └─ src/
+│        ├─ app.ts                 # builds the Fastify app (used by tests too)
+│        ├─ server.ts              # starts the HTTP server
+│        ├─ config/                # env parsing with Zod (fails fast if invalid)
+│        ├─ plugins/               # auth, prisma, errors, cors, rate-limit, openapi
+│        ├─ modules/
+│        │  ├─ auth/               # routes.ts · service.ts · repo.ts · *.test.ts
+│        │  ├─ users/              # me, settings, account deletion
+│        │  ├─ identities/
+│        │  ├─ habits/
+│        │  ├─ entries/
+│        │  ├─ slipups/            # obstacle plans + slip-ups
+│        │  ├─ reviews/
+│        │  └─ export/
+│        └─ jobs/                  # (later) reminders, weekly prompts
+├─ packages/
+│  └─ shared/                      # used by BOTH web and api
+│     └─ src/
+│        ├─ types.ts               # entity + DTO types
+│        ├─ schemas.ts             # Zod schemas (request/response validation)
+│        ├─ dates.ts               # LocalDate helpers, week ranges, time zones
+│        ├─ schedule.ts            # isDue, dueDatesInRange
+│        ├─ streaks.ts             # streaks, never-miss-twice
+│        ├─ stats.ts               # consistency, recovery rate, identity votes
+│        └─ review.ts              # week snapshot, Goldilocks suggestions
+├─ e2e/                            # Playwright tests against the full stack
+├─ docker-compose.yml              # local Postgres (+ api/web for e2e)
+├─ docs/                           # this plan
+└─ .github/workflows/              # CI / CD
 ```
 
-## 5. Data storage & migrations
+## 4. Backend
 
-- Dexie database name: `habit-tracker`. Each schema change bumps the **Dexie version** and adds an upgrade function in `db/database.ts`.
-- Indexes are listed in [03-data-model.md §4](03-data-model.md#4-dexie-schema--indexes).
-- Every record has `createdAt` and `updatedAt` (ISO timestamps). This is ready for future sync and conflict resolution.
-- Archiving is a soft delete (`status: 'archived'`), so history is never lost by accident.
+### 4.1 Stack
+| Concern | Choice |
+|---------|--------|
+| Runtime & language | Node.js LTS + TypeScript (strict) |
+| HTTP framework | Fastify (fast, schema-first, good plugin system) |
+| Validation | Zod schemas from `packages/shared` (`fastify-type-provider-zod`) |
+| Database | PostgreSQL 16 |
+| ORM & migrations | Prisma (`prisma migrate`) |
+| Auth | Email + password (argon2id). Short-lived JWT access token + rotating refresh token (see 4.3) |
+| API docs | OpenAPI generated from the Zod schemas, Swagger UI at `/docs` (non-production) |
+| Logging | pino (structured JSON) with a request ID on every log line |
+| Errors | Sentry (or similar) |
+| Background jobs *(later)* | pg-boss (a queue stored in Postgres, so there is no extra infrastructure) |
+| Security plugins | `@fastify/helmet`, `@fastify/cors` (app origin only), `@fastify/rate-limit` |
 
-## 6. Backup (export / import)
+### 4.2 Module pattern (each `modules/<name>/`)
+```
+routes.ts   → HTTP only: parse/validate (Zod), call service, shape response
+service.ts  → business rules, transactions, uses packages/shared domain logic
+repo.ts     → Prisma queries, ALWAYS scoped by userId
+*.test.ts   → integration tests via fastify.inject() against a real test database
+```
+**Rule:** every query includes `userId` from the authenticated token. No endpoint can read or write another user's data. Tests check this for every resource.
 
-- **Export:** one JSON file `{ app: "habit-tracker", schemaVersion, exportedAt, data: { identities, habits, entries, obstaclePlans, slipUps, reviews, settings } }`.
-- **Import:** validate with Zod, show a preview (counts), then **replace** or **merge** (merge = upsert by `id`, newest `updatedAt` wins).
+### 4.3 Authentication & sessions (each device has its own session)
+- **Register / login:** email + password (argon2id hash). Google sign-in is a later option.
+- **Access token:** a JWT valid for 15 minutes, kept **in memory** on the client and sent as `Authorization: Bearer …`.
+- **Refresh token:** random, **rotated on every use**, stored as an `httpOnly; Secure; SameSite=Lax` cookie scoped to `/api/v1/auth`. The database stores only its **hash** in `sessions`, one row per device.
+- **Reuse detection:** if an old refresh token is presented, that session is revoked (it was probably stolen).
+- **Devices screen:** list and revoke sessions ("Pixel phone, last used 2 hours ago").
+- **Logout** revokes the current session. **Delete account** removes all of the user's data.
 
-## 7. Reminders (known limitation)
+> **Deployment note:** the refresh cookie must be **same-site** with the web app. Serve them as `app.yourdomain.com` + `api.yourdomain.com`, or proxy `/api` through the web host (for example Vercel rewrites). Using two unrelated default domains (`*.vercel.app` + `*.onrender.com`) would make the cookie third-party, and Safari blocks those.
 
-Browsers can't reliably schedule local notifications while the app is closed.
+### 4.4 Scalability
+| Concern | Approach |
+|---------|----------|
+| Horizontal scaling | The API is **stateless**: no sessions in memory, and auth state lives in the JWT and Postgres. Add instances behind the platform load balancer |
+| Database | Indexes lead with `user_id`. Use connection pooling (the provider's pooler or PgBouncer). Read replicas later. Partition `habit_entries` by date only at very large scale |
+| Data size estimate | ~5 habits × 365 days ≈ 1,800 entries per user per year, so even 100k users stays well within a single Postgres instance with good indexes |
+| Payload size | Date-range queries (`from`/`to`), cursor pagination for lists, gzip/brotli compression |
+| Caching | `ETag` / `If-None-Match` on GET endpoints. Redis only when needed (for example a shared rate-limit store across instances) |
+| Background work | Kept off the request path in a job worker (reminders, weekly prompts). Scales separately from the API |
+| API evolution | Versioned under `/api/v1`. Changes are additive. Breaking changes go to `/api/v2` |
+| Observability | `/health` (liveness) + `/ready` (database check), structured logs, error tracking. Metrics later |
 
-| Approach | Reliability | Effort |
-|----------|-------------|--------|
-| In-app nudges (banner when the app is opened) | Works only when the app is open | Low, part of v1 |
-| Web Push via a small server (for example a scheduled serverless function) | Good on Android and desktop, works on iOS for installed PWAs | Medium |
-| Capacitor native wrapper + local notifications | Best | Medium, needs a store or sideload build |
+## 5. Frontend
 
-Decide in **Phase 5**. Until then, reminders are in-app only, and the habit's implementation intention (time and location) acts as the cue.
+| Concern | Choice | Notes |
+|---------|--------|-------|
+| Framework | React 18 + TypeScript (strict) + Vite | |
+| Styling | Tailwind CSS | design tokens for light and dark |
+| Routing | React Router | auth-guarded routes |
+| Server state | **TanStack Query** | caching, refetch on focus and reconnect, optimistic updates |
+| Offline | TanStack Query cache persisted to IndexedDB + **persisted mutation queue** | details in [06 §5](06-api-and-sync.md#5-sync--offline-behaviour) |
+| API client | Small `fetch` wrapper typed with `packages/shared` schemas. Handles token refresh | |
+| Forms | React Hook Form + Zod (same schemas as the API) | |
+| Dates | date-fns + shared `dates.ts` | |
+| PWA | vite-plugin-pwa (Workbox) | installable, app shell cached offline |
+| Charts | Small custom SVG components (heatmap, bars) | |
 
-## 8. Testing strategy
+**Rule:** UI components never call `fetch` directly. They use resource hooks from `src/api/` (`useHabits()`, `useCheckIn()`, …).
+
+## 6. Shared package (`packages/shared`)
+- **Types and Zod schemas** for every entity and request/response, so the API validates and the web forms validate with the same rules.
+- **Domain logic** (pure functions with no I/O): schedules, streaks, never-miss-twice, stats and review suggestions.
+  - The **web app** uses them for instant stats on screen, offline too.
+  - The **API** uses them for authoritative results (weekly review snapshot, future reminders).
+- Most of the unit tests live here, with ≥ 90% coverage required.
+
+## 7. Reminders (now possible thanks to the backend)
+| Approach | Notes | Phase |
+|----------|-------|-------|
+| In-app banners | Shown when the app is open | v1 |
+| **Web Push** (VAPID) sent from the job worker at the habit's intention time, in the user's time zone | Works on Android and desktop browsers. On iOS (16.4+), only when the PWA is **installed to the Home Screen** | Phase 6 |
+| Native app (Capacitor) using the same API | Most reliable notifications | Optional, later |
+
+## 8. Environments & hosting
+
+| Environment | Web | API | Database |
+|-------------|-----|-----|----------|
+| Local | `pnpm dev` (Vite) | `pnpm dev` (tsx watch) | Postgres in `docker-compose` |
+| Preview (per PR) | Vercel / Netlify preview | optional | separate preview database (for example a Neon branch) |
+| Production | Vercel, Netlify or Cloudflare Pages | Render, Railway or Fly.io (Docker image) | Managed Postgres (Neon, Supabase Postgres, or the host's Postgres) |
+
+- Migrations run automatically on deploy (`prisma migrate deploy`), before the new API version starts.
+- Secrets (database URL, JWT secret, VAPID keys) live in the host's environment settings, never in git.
+- **Cost:** most of these hosts have free or cheap tiers that suit personal use. Free API tiers may "sleep" when idle, which causes slow first requests. Check current pricing when deploying.
+
+## 9. Testing strategy
 
 | Layer | Tool | What to test |
 |-------|------|--------------|
-| Domain | Vitest | `isDue`, streaks, never-miss-twice, stats, Goldilocks suggestions, week boundaries, DST and month edges. **Aim for ≥ 90% coverage here** |
-| Repositories | Vitest + fake-indexeddb | CRUD, unique `[habitId+date]` constraint, migrations, import/export round-trip |
-| Components | React Testing Library | Wizard step validation, check-in interactions |
-| End-to-end | Playwright | Design a habit → check in → miss → recovery → weekly review |
+| Shared domain | Vitest | `isDue`, streaks, never-miss-twice, stats, Goldilocks, week ranges, DST and month edges, time zones |
+| API | Vitest + `fastify.inject` + real Postgres (CI service container) | each endpoint: happy path, validation errors, **user isolation**, idempotency, conflicts (409) |
+| Web components | Vitest + React Testing Library + MSW (mocked API) | wizard validation, check-in interactions, offline queue behaviour |
+| End-to-end | Playwright against the full stack (docker-compose) | journeys, plus a **two-device test**: two browser contexts logged in as the same user, where a check-in on one appears on the other |
 
-## 9. Conventions
+## 10. CI / CD (GitHub Actions)
+1. **On every PR:** install (pnpm, cached) → lint → typecheck → shared unit tests → API integration tests (Postgres service) → web tests → build web + API Docker image.
+2. **On merge to `main`:** run e2e → deploy the API (migrate, then release) → deploy the web app.
 
+## 11. Conventions
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
-- **Branches:** one branch and one PR per roadmap phase.
-- **Definition of done (every phase):** lint, typecheck and tests pass in CI. Acceptance criteria are met. Docs are updated if behaviour changed.
-- **Naming:** files `kebab-case.ts`, components `PascalCase.tsx`, hooks `useThing.ts`.
+- **Branches:** one branch and one PR per roadmap phase (large phases may split into an API PR and a UI PR).
+- **Definition of done:** CI green, acceptance criteria met, OpenAPI updated, docs updated if behaviour changed.
+- **Naming:** files `kebab-case.ts`, components `PascalCase.tsx`, hooks `useThing.ts`. Database tables use `snake_case` and API JSON uses `camelCase`.
