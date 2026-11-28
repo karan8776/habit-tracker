@@ -66,7 +66,9 @@ Add `app.yourdomain.com` in Vercel (Project → Domains) and update `CORS_ORIGIN
 |---------|-----|
 | First request after a while takes ~1 minute | Normal on Render's free plan: the API sleeps after ~15 minutes without traffic. A paid instance stays awake |
 | Render log mentions `channel_binding` | Remove `&channel_binding=require` from both Neon URLs in Render's environment settings |
-| Render log: `Invalid environment configuration` | A required variable is missing or malformed. The message lists which one |
+| Render log: `Invalid environment configuration` | A required variable is missing or malformed. The message lists which one (from Phase 1, `JWT_SECRET is required in production` means the Blueprint hasn't been synced: open the Blueprint and **Sync**, or add `JWT_SECRET` by hand) |
+| Logging in works but every reload goes back to Log in | The refresh cookie isn't reaching the API: the app must call `/api` on its **own** origin (the Vercel rewrite), not the `onrender.com` address |
+| Every user gets "Too many requests" at once | `TRUST_PROXY` isn't set, so all requests appear to come from the load balancer's IP |
 | Migrations fail on start | Check that `DIRECT_DATABASE_URL` is the **non-pooled** Neon string |
 | App shows **API: unreachable** | The `destination` in `apps/web/vercel.json` doesn't match the Render URL, or the API is still starting |
 | Render rejects `render.yaml` | It shows the problem in the Blueprint preview before creating anything. Report it so the file can be fixed |
@@ -79,6 +81,11 @@ Add `app.yourdomain.com` in Vercel (Project → Domains) and update `CORS_ORIGIN
 | `DIRECT_DATABASE_URL` | Render | recommended | Neon direct string, for `prisma migrate deploy` |
 | `CORS_ORIGINS` | Render | ✅ | Set in `render.yaml`. Comma-separated web app addresses |
 | `LOG_LEVEL` | Render | optional | Set to `info` in `render.yaml` |
+| `JWT_SECRET` | Render | ✅ | Signs access tokens, at least 32 characters. `render.yaml` has Render generate it (`generateValue`). Rotating it is safe: devices get a 401 and silently refresh their access token with their session cookie |
+| `TRUST_PROXY` | Render | recommended | `true` in `render.yaml`: requests arrive through Vercel and Render's load balancer, so rate limits need the forwarded client IP |
+| `COOKIE_SECURE` | Render | optional | `Secure` flag on the refresh cookie. On by default in production |
+| `JWT_ACCESS_TTL_SECONDS` · `REFRESH_TOKEN_TTL_DAYS` | Render | optional | Defaults: 900 (15 minutes) and 30 days |
+| `RATE_LIMIT_PER_MINUTE` · `RATE_LIMIT_AUTH_PER_MINUTE` | Render | optional | Per client IP. Defaults: 300 and 10 |
 | `APP_VERSION` | Render | optional | Shown by `/api/v1/health` |
 | `ENABLE_SWAGGER` | Render | optional | Off in production by default |
 | `PORT` | Render | automatic | Render provides it, and the API listens on it |

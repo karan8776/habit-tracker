@@ -14,9 +14,9 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | Partial update | `PATCH` with only the changed fields |
 | Concurrency | Mutable records carry `version` (an integer). Send `If-Match: <version>` on edits of habits, identities and reviews. If the version doesn't match, the server returns `409 Conflict` with the current record |
 | Deletes | Soft delete (`deletedAt`) or archive. Entries are hard-deleted on "undo" |
-| Lists | `?limit=&cursor=` (cursor pagination). Date ranges use `?from=&to=` (inclusive) |
-| Caching | `ETag` on GET. The client sends `If-None-Match` and gets `304` when nothing changed |
-| Rate limits | Auth endpoints are strict (for example 10/min per IP). Others are generous (for example 300/min per user). Responses use `429` + `Retry-After` |
+| Lists | Wrapped as `{ "items": [...] }`, so pagination fields can be added later. `?limit=&cursor=` (cursor pagination). Date ranges use `?from=&to=` (inclusive) |
+| Caching | `ETag` on GET. The client sends `If-None-Match` and gets `304` when nothing changed. Responses are `Cache-Control: private, no-cache`; `/auth/*` responses are `no-store` |
+| Rate limits | Endpoints that check a password (register, login, password change, email change, delete account) are strict: 10/min per IP and per route. Everything else: 300/min per IP. Health checks are never limited. Responses use `429 RATE_LIMITED` + `Retry-After` (seconds). Both limits are env settings |
 
 ### Error format
 ```json
@@ -25,8 +25,8 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | HTTP | `code` examples |
 |------|-----------------|
 | 400 | `VALIDATION_FAILED` |
-| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED` |
-| 403 | `FORBIDDEN` |
+| 401 | `UNAUTHENTICATED` (log in again), `TOKEN_EXPIRED` (refresh, then retry once), `INVALID_CREDENTIALS` (login only, same message for an unknown email and a wrong password) |
+| 403 | `FORBIDDEN`, `INVALID_CREDENTIALS` (the password typed to confirm a sensitive action is wrong; 403 so clients don't refresh and retry) |
 | 404 | `NOT_FOUND` (also returned for records that belong to another user, so it never reveals they exist) |
 | 409 | `VERSION_CONFLICT`, `ALREADY_EXISTS` |
 | 429 | `RATE_LIMITED` |
@@ -43,16 +43,18 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 ### 2.2 Auth & account
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/auth/register` | `{ email, password, name? }` → access token + sets the refresh cookie |
-| POST | `/auth/login` | `{ email, password, deviceName? }` → access token + sets the refresh cookie |
-| POST | `/auth/refresh` | Rotates the refresh cookie → new access token |
-| POST | `/auth/logout` | Revokes the current session |
-| GET | `/auth/sessions` | List of the user's devices / sessions |
-| DELETE | `/auth/sessions/:id` | Sign out a device |
+| POST | `/auth/register` | `{ email, password, name?, deviceName?, timezone? }` → `201 { accessToken, expiresIn, user }` + sets the refresh cookie. Creates the user, their settings (time zone from the device; an unknown zone falls back to UTC) and this device's session. `409 ALREADY_EXISTS` if the email is taken |
+| POST | `/auth/login` | `{ email, password, deviceName? }` → `{ accessToken, expiresIn, user }` + sets the refresh cookie. `deviceName` defaults to one derived from the user agent ("Chrome on Android") |
+| POST | `/auth/refresh` | Uses and rotates the refresh cookie → `{ accessToken, expiresIn, user }`. `401` (and the cookie is cleared) when the session is over |
+| POST | `/auth/logout` | Revokes the session named in the refresh cookie and clears it. `204`, even without a cookie |
+| POST | `/auth/password/change` | `{ currentPassword, newPassword }` → `204`. Signs out every **other** device |
+| GET | `/auth/sessions` | `{ items: [{ id, deviceName, createdAt, lastUsedAt, expiresAt, current }] }`: the user's active devices, most recently used first |
+| DELETE | `/auth/sessions` | Sign out all **other** devices (keeps this one) |
+| DELETE | `/auth/sessions/:id` | Sign out one device. `404` for an unknown id or another user's session |
 | POST | `/auth/password/forgot` · `/auth/password/reset` | Password reset by email *(Phase 6)* |
-| GET · PATCH | `/me` | Profile (name, email) |
-| DELETE | `/me` | Delete the account and **all** of its data |
-| GET · PATCH | `/me/settings` | `weekStartsOn`, `reviewDay`, `timezone`, `theme` |
+| GET · PATCH | `/me` | Profile `{ id, email, name, createdAt }`. `PATCH { name?, email?, currentPassword? }`: changing the email needs `currentPassword`. `name: null` clears it |
+| DELETE | `/me` | `{ password }` → `204`. Deletes the account and **all** of its data (every table cascades from `users`) |
+| GET · PATCH | `/me/settings` | `{ weekStartsOn, reviewDay, timezone, theme, onboardingDone, updatedAt }`. `PATCH` takes only the changed fields, and each field is last-write-wins |
 
 ### 2.3 Identities (Module 1)
 | Method | Path | Purpose |
@@ -134,6 +136,13 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
    └─ Refresh fails (revoked/expired) ──► go to Login (queued offline changes are kept, see §5)
 ```
 
+**Details (as implemented in Phase 1)**
+- **Access token:** HS256 JWT with `sub` (user id) and `sid` (session id), signed with `JWT_SECRET`. The client keeps it in memory only and refreshes it when it is missing, about to expire (30 s margin), or refused. Concurrent requests share one refresh, and tabs take turns with the Web Locks API.
+- **Revocation is immediate:** besides the JWT, `JwtAuthGuard` checks that the token's session is still active (one primary-key lookup), so a device signed out from Settings → Devices, a password change or a deleted account stops working on the very next request, not 15 minutes later.
+- **Refresh cookie:** `refresh_token=<session id>.<secret>`, `HttpOnly; SameSite=Lax; Path=/api/v1/auth`, `Secure` in production. The database stores only a SHA-256 hash of the 256-bit secret. It slides: each rotation extends it to 30 days (`REFRESH_TOKEN_TTL_DAYS`).
+- **Rotation and reuse detection:** every refresh replaces the token. Presenting the *previous* token within 30 seconds of a rotation only returns an access token (two tabs of one browser refreshing at the same moment). Any other old token means a copy was stolen: the whole session is revoked, for the thief and the owner alike.
+- **At app start** the web app calls `/auth/refresh`. Offline, it opens with the remembered account (id, email and name in `localStorage`) and the cached data; the session is checked once the device is online again.
+
 ## 5. Sync & offline behaviour
 
 **Model: the server is the single source of truth. Devices are smart caches.**
@@ -149,6 +158,8 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 | 7 | **Entries keyed by `(habitId, date)`** | A check-in for the same habit and day from two devices merges into one entry. The latest write wins |
 | 8 | **`version` + `If-Match`** on habits, identities and review drafts | Edits from two devices at once don't silently overwrite each other. The client shows "Updated on another device. Reload or keep mine?" |
 | 9 | **Sync status indicator** | Shows ✓ Synced, ⟳ Syncing, or ☁︎✕ "Offline: 3 changes waiting" |
+
+**The outbox (persisted mutation queue, `apps/web/src/api/sync/`).** Offline-capable changes are registered operations (Phase 1: `settings.update`). Enqueuing a change applies it to the cache at once, saves it in IndexedDB, and sends it in order, one at a time. A transient failure (offline, network error, 5xx, 429) keeps it and retries with back-off or when the device is back online; an ended session keeps it until the same account logs in again; any other 4xx drops it, reports "… couldn't be saved" and refetches the server's version. Queued changes are re-applied on top of every refetch, so a background refresh never hides an unsent change. Only one tab sends at a time (Web Locks). Logging out deletes unsent changes after a warning; logging in as a different account drops the previous account's changes and cache.
 
 **Conflict rules**
 
@@ -166,11 +177,11 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 - **Full offline-first sync** (`/sync/pull?cursor=` + `/sync/push`) for long offline periods. The `version`, `updatedAt` and `deletedAt` columns already support it.
 
 ## 6. Security checklist
-- [ ] HTTPS only. HSTS. CORS allows only the web app origin.
-- [ ] Every repository query is scoped by `userId`, with tests for each resource.
-- [ ] Passwords hashed with argon2id. Refresh tokens stored hashed, rotated, with reuse detection.
-- [ ] Rate limiting on auth. Generic login errors ("Email or password is incorrect").
-- [ ] Input validated with Zod at the edge. Payload size limits.
-- [ ] No secrets or personal data in logs. Request IDs for tracing.
-- [ ] Account deletion removes all data. Export gives the user all of their data.
+- [x] HTTPS only (the hosts terminate TLS). HSTS (helmet). CORS allows only the web app origin.
+- [x] Every repository query is scoped by `userId`, with a user-isolation test for each resource (Phase 1: sessions, profile, settings). *Keep doing this in every phase.*
+- [x] Passwords hashed with argon2id. Refresh tokens stored hashed, rotated, with reuse detection.
+- [x] Rate limiting on auth. Generic login errors ("Email or password is incorrect").
+- [x] Input validated with Zod at the edge. Payload size limits (Express's 100 kB JSON default).
+- [x] No secrets or personal data in logs (authorization, cookies and set-cookie are redacted; bodies aren't logged). Request IDs for tracing.
+- [ ] Account deletion removes all data *(done in Phase 1)*. Export gives the user all of their data *(Phase 3)*.
 - [ ] Dependencies scanned in CI (for example `pnpm audit` / Dependabot).

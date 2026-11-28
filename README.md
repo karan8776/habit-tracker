@@ -7,8 +7,9 @@ A personal app for **designing habits, tracking them, planning for slip-ups and 
 
 ## Status
 
-🏗️ **Phase 0 (Foundation) is complete:** monorepo, NestJS API, React PWA shell, database, tests and CI.
-Next up: **Phase 1, Accounts & sync**. We build **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
+🏗️ **Phase 1 (Accounts & sync) is complete:** sign up and log in on every device, per-device sessions you can sign out remotely, synced preferences, an offline cache and a persisted queue for offline changes.
+Phase 0 (Foundation) laid the monorepo, NestJS API, React PWA shell, database, tests and CI.
+Next up: **Phase 2, Habit Designer**. We build **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
 
 ## Getting started
 
@@ -22,7 +23,8 @@ pnpm db:migrate                      # apply database migrations
 pnpm dev                             # API → http://localhost:3000 · web app → http://localhost:5173
 ```
 
-Open http://localhost:5173 and go to **Settings**. *System status* should say **API: healthy**.
+Open http://localhost:5173, **create an account**, then go to **Settings**: *System status* should say **API: healthy**.
+Log in from a second browser (or a private window) to see settings sync between devices.
 The API docs (Swagger) are at http://localhost:3000/api/docs.
 
 | Command | What it does |
