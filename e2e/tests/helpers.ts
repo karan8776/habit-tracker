@@ -55,3 +55,98 @@ export async function openSettings(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
   await expect(page.getByRole('radio', { name: 'Monday' })).toBeVisible();
 }
+
+const next = (page: Page) => page.getByRole('button', { name: 'Next' }).click();
+const step = (page: Page, name: string) =>
+  expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+
+/** Identity → Basics → the Four Laws → Schedule → Habit Card, with the minimum a build habit needs. */
+export async function designBuildHabit(
+  page: Page,
+  { identity = 'I am a reader', name = 'Read' } = {},
+) {
+  await page.goto('/habits/new');
+  await step(page, 'Identity');
+  await page.getByLabel('Identity statement').fill(identity);
+  await next(page);
+  await step(page, 'Basics');
+  await page.getByLabel('Habit name').fill(name);
+  await next(page);
+  await step(page, 'Obvious');
+  await page.getByLabel('I will…').fill('read 10 pages');
+  await page.getByLabel('At', { exact: true }).fill('21:30');
+  await page.getByLabel('In', { exact: true }).fill('bed');
+  await next(page);
+  await step(page, 'Attractive');
+  await next(page);
+  await step(page, 'Easy');
+  await page.getByLabel('2-minute version').fill('Read one page');
+  await next(page);
+  await step(page, 'Satisfying');
+  await next(page);
+  await step(page, 'Schedule');
+  await next(page);
+  await step(page, 'Slip-up plans');
+  await next(page);
+  await step(page, 'Habit Card');
+}
+
+/** Designs a daily build habit (see designBuildHabit) and saves it. Ends on the habit's page. */
+export async function createBuildHabit(
+  page: Page,
+  options: { identity?: string; name?: string } = {},
+): Promise<void> {
+  await designBuildHabit(page, options);
+  await page.getByRole('button', { name: 'Save habit' }).click();
+  await expect(page.getByText(/Habit saved/)).toBeVisible();
+}
+
+interface DeviceState {
+  /** Changes waiting in the outbox. */
+  changes: number;
+  /** The first segment of every query key in the saved cache, e.g. "habits". */
+  queries: string[];
+}
+
+/** What the app has saved in IndexedDB: the outbox and the persisted query cache. */
+function readDeviceState(page: Page): Promise<DeviceState> {
+  return page.evaluate(
+    () =>
+      new Promise<DeviceState>((resolve, reject) => {
+        const open = indexedDB.open('habit-tracker');
+        open.onerror = () => reject(open.error ?? new Error('IndexedDB unavailable'));
+        open.onsuccess = () => {
+          const store = open.result.transaction('keyval', 'readonly').objectStore('keyval');
+          const outbox = store.get('outbox');
+          const cache = store.get('query-cache');
+          store.transaction.oncomplete = () => {
+            const saved = cache.result
+              ? (JSON.parse(cache.result as string) as {
+                  clientState: { queries: { queryKey: string[] }[] };
+                })
+              : undefined;
+            resolve({
+              changes: (outbox.result as unknown[] | undefined)?.length ?? 0,
+              queries: saved?.clientState.queries.map((query) => query.queryKey[0]!) ?? [],
+            });
+          };
+        };
+      }),
+  );
+}
+
+/**
+ * Waits until the device has saved `changes` queued changes and a cache holding `queries`, so a
+ * reload is like closing the app afterwards (both are written a moment after a change).
+ */
+export async function waitUntilSavedOnDevice(
+  page: Page,
+  { changes, queries }: { changes: number; queries: string[] },
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const state = await readDeviceState(page);
+      return state.changes === changes && queries.every((key) => state.queries.includes(key));
+    })
+    .toBe(true);
+}

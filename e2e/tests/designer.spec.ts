@@ -1,5 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { logIn, mainNav, newLaptop, returnToTab, signUp, syncStatus } from './helpers.js';
+import {
+  designBuildHabit,
+  logIn,
+  mainNav,
+  newLaptop,
+  returnToTab,
+  signUp,
+  syncStatus,
+} from './helpers.js';
 
 /**
  * Phase 2 "done when" (docs/05-roadmap.md): the Module 1 acceptance criteria
@@ -9,34 +17,6 @@ import { logIn, mainNav, newLaptop, returnToTab, signUp, syncStatus } from './he
 const next = (page: Page) => page.getByRole('button', { name: 'Next' }).click();
 const step = (page: Page, name: string) =>
   expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
-
-/** Identity → Basics → the Four Laws → Schedule → Habit Card, with the minimum a build habit needs. */
-async function designBuildHabit(page: Page, { identity = 'I am a reader', name = 'Read' } = {}) {
-  await page.goto('/habits/new');
-  await step(page, 'Identity');
-  await page.getByLabel('Identity statement').fill(identity);
-  await next(page);
-  await step(page, 'Basics');
-  await page.getByLabel('Habit name').fill(name);
-  await next(page);
-  await step(page, 'Obvious');
-  await page.getByLabel('I will…').fill('read 10 pages');
-  await page.getByLabel('At', { exact: true }).fill('21:30');
-  await page.getByLabel('In', { exact: true }).fill('bed');
-  await next(page);
-  await step(page, 'Attractive');
-  await next(page);
-  await step(page, 'Easy');
-  await page.getByLabel('2-minute version').fill('Read one page');
-  await next(page);
-  await step(page, 'Satisfying');
-  await next(page);
-  await step(page, 'Schedule');
-  await next(page);
-  await step(page, 'Slip-up plans');
-  await next(page);
-  await step(page, 'Habit Card');
-}
 
 test.describe('Habit Designer', () => {
   test('create an identity and a build habit end to end; it shows on Today', async ({ page }) => {
@@ -58,7 +38,7 @@ test.describe('Habit Designer', () => {
     expect(Date.now() - started).toBeLessThan(3 * 60_000);
 
     await mainNav(page).getByRole('link', { name: 'Today' }).click();
-    const today = page.getByRole('list', { name: 'Active habits' });
+    const today = page.getByRole('list', { name: 'Today’s habits' });
     await expect(today.getByRole('link', { name: /Read/ })).toBeVisible();
     await expect(today.getByText('21:30 · bed')).toBeVisible();
   });
@@ -131,7 +111,7 @@ test.describe('Habit Designer', () => {
     await page.getByRole('button', { name: 'Restore Stretch' }).click();
     await mainNav(page).getByRole('link', { name: 'Today' }).click();
     await expect(
-      page.getByRole('list', { name: 'Active habits' }).getByRole('link', { name: /Stretch/ }),
+      page.getByRole('list', { name: 'Today’s habits' }).getByRole('link', { name: /Stretch/ }),
     ).toBeVisible();
   });
 });
