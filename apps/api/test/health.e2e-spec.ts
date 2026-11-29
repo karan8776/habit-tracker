@@ -92,7 +92,14 @@ describe('System endpoints', () => {
       const res = await request(app.getHttpServer()).get('/api/docs-json').expect(200);
       const doc = res.body as { paths: Record<string, unknown> };
       expect(Object.keys(doc.paths)).toEqual(
-        expect.arrayContaining(['/api/v1/health', '/api/v1/ready']),
+        expect.arrayContaining([
+          '/api/v1/health',
+          '/api/v1/ready',
+          '/api/v1/identities/{id}',
+          '/api/v1/habits/{id}',
+          '/api/v1/habits/{id}/{action}',
+          '/api/v1/habits/order',
+        ]),
       );
     });
   });

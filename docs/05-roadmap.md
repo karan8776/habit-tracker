@@ -83,83 +83,115 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 
 ---
 
-## Phase 1 · Accounts & sync foundation  `size: L`
+## Phase 1 · Accounts & sync foundation  `size: L`  ✅ done
 **Goal:** sign up on the phone, log in on the laptop, and see the same account and settings on both.
 **Specs:** [06 · API & Sync §2.2, §4, §5](06-api-and-sync.md) · [Data Model §3.7–3.8](03-data-model.md#37-settings-one-per-user-synced-to-every-device) · [UX §2.0, §2.7, §2.8](04-ux-and-navigation.md)
 
+**Shared**
+- [x] Zod schemas for register / login / auth response, profile, password change, account deletion, settings and sessions (`packages/shared/src/api/account.ts`, `auth.ts`), with tests
+- [x] `describeUserAgent()` ("Chrome on Android") for the Devices list, with tests
+
 **Backend**
-- [ ] Prisma: `users`, `sessions`, `settings`
-- [ ] `POST /auth/register|login|refresh|logout`. Argon2id. Rotating refresh cookie with reuse detection
-- [ ] `AuthModule` + `UsersModule`. Global `JwtAuthGuard` (`@nestjs/jwt`), `@Public()` and `@CurrentUser()` decorators
-- [ ] A test helper that asserts **user isolation** (user B gets 404 on user A's records)
-- [ ] `GET/DELETE /auth/sessions`, `GET/PATCH/DELETE /me`, `GET/PATCH /me/settings`
-- [ ] Rate limiting on auth endpoints (`@nestjs/throttler`)
-- [ ] Integration tests: register/login, refresh rotation, reuse detection, revoked session, delete account
+- [x] Prisma: `users`, `sessions`, `settings` (migration `20261128153638_accounts_sessions_settings`, with CHECK constraints on settings)
+- [x] `POST /auth/register|login|refresh|logout`. Argon2id. Rotating refresh cookie with reuse detection (30 s grace for two tabs refreshing at once)
+- [x] `AuthModule` + `UsersModule`. Global `JwtAuthGuard` (`@nestjs/jwt`), `@Public()` and `@CurrentUser()` decorators. The guard also checks the device's session, so a revoked device is refused on its next request
+- [x] A test helper that asserts **user isolation** (user B gets 404 on user A's records): `apps/api/test/helpers/user-isolation.ts`
+- [x] `GET/DELETE /auth/sessions` (+ `DELETE /auth/sessions/:id`), `GET/PATCH/DELETE /me`, `GET/PATCH /me/settings`, `POST /auth/password/change`
+- [x] Rate limiting on auth endpoints (`@nestjs/throttler`): strict per-IP limit on password-checking routes, generous default elsewhere, `429` + `Retry-After`
+- [x] Integration tests: register/login, refresh rotation, reuse detection, revoked session, delete account (plus concurrent refresh, password change, rate limits, user isolation)
 
 **Frontend**
-- [ ] Sign up / Log in screens, auth guard, automatic token refresh + retry once
-- [ ] TanStack Query set up: refetch on focus, on reconnect and every 60 s; **cache persisted to IndexedDB**
-- [ ] **Persisted mutation queue** infrastructure (paused offline, resumed on reconnect or app start)
-- [ ] `SyncStatus` indicator (Synced / Syncing / Offline · N waiting)
-- [ ] Settings: account, devices (sign out each), preferences (synced), log out, delete account
+- [x] Sign up / Log in screens, auth guard, automatic token refresh + retry once (single-flight, serialised across tabs with the Web Locks API)
+- [x] TanStack Query set up: refetch on focus, on reconnect and every 60 s; **cache persisted to IndexedDB**
+- [x] **Persisted mutation queue** infrastructure (paused offline, resumed on reconnect or app start): the outbox in `apps/web/src/api/sync/`. Preferences go through it
+- [x] `SyncStatus` indicator (Synced / Syncing / Offline · N waiting), in the Today header and Settings
+- [x] Settings: account, devices (sign out each), preferences (synced), log out, delete account. `/settings/devices` page. Synced theme (light / dark / system)
+
+**E2E**
+- [x] Sign up on context A → log in on context B → a setting changed on A shows on B after focus (desktop + mobile)
+- [x] A device signed out from another one is sent to Log in
+- [x] A preference changed offline is queued and synced once back online
+- [x] Log out, and delete the account
 
 **Done when:** a user signs up on one browser, logs in on a second browser context, and a setting changed on one shows on the other after focus. A revoked device is logged out.
 
+**Deploying Phase 1:** the API now needs `JWT_SECRET` in production (`render.yaml` has Render generate it) and `TRUST_PROXY` so rate limits see client IPs. See [Deployment](07-deployment.md#environment-variables-reference).
+
 ---
 
-## Phase 2 · Habit Designer  `size: L`
+## Phase 2 · Habit Designer  `size: L`  ✅ done
 **Goal:** create and manage identities and habits designed with the Four Laws, synced across devices.
 **Spec:** [Module 1: Habit Designer](modules/01-habit-designer.md)
 
 **Shared & backend**
-- [ ] Shared Zod schemas for Identity, Habit, FourLawsDesign, Schedule, Measure (build/break rules)
-- [ ] Prisma: `identities`, `habits` (JSONB design fields, `version`)
-- [ ] Endpoints in [06 §2.3–2.4](06-api-and-sync.md#23-identities-module-1): idempotent `PUT`, `PATCH` with `If-Match` (409), pause/resume (`pausePeriods`), archive/restore, reorder; schedule changes append to `scheduleHistory`
-- [ ] Integration tests: validation, user isolation, idempotent create, version conflict
+- [x] Shared Zod schemas for Identity, Habit, FourLawsDesign, Schedule, Measure (build/break rules in `habitDesignIssues()`), in `packages/shared/src/designer/`, with tests
+- [x] Shared pure functions for every change (`applyHabitChanges`, `withScheduleChange`, `withMeasureChange`, `pauseHabit`, `resumeHabit`, `archiveHabit`, `restoreHabit`, `reorderSortOrders`), used by the API **and** by the web app's optimistic updates, with tests
+- [x] Prisma: `identities`, `habits` (JSONB design fields, `version`), migration `20261129023553_identities_habits` with CHECK constraints
+- [x] Endpoints in [06 §2.3–2.4](06-api-and-sync.md#23-identities-module-1): idempotent `PUT` (201, or 200 for a retry), `PATCH` with `If-Match` (409 `VERSION_CONFLICT` with `current`, 428 without the header), pause/resume (`pausePeriods`), archive/restore ("archive wins": 409 `ARCHIVED`), reorder; schedule changes append to `scheduleHistory`, measure changes to `levelHistory`
+- [x] Integration tests: validation, user isolation, idempotent create, version conflict (plus history, pause/archive, reorder, account deletion)
 
 **Frontend**
-- [ ] Identity form and list
-- [ ] Designer wizard steps 0–6 and 8 (Identity → Basics → 4 Laws → Schedule & measure → Habit Card)
-- [ ] Build vs break mode (inverted prompts) + per-step validation
-- [ ] Suggestions library. `HabitCard` component + text generator (unit tested)
-- [ ] Habits list grouped by identity, with an Active / Paused / Archived filter
-- [ ] Edit (reuses the wizard), pause, archive, restore. Conflict dialog on 409
-- [ ] Wizard draft persistence (on the device)
-- [ ] *(Step 7 "Slip-up plans" is a placeholder until Phase 4)*
+- [x] Identity form and list (`/identities/new`, `/identities/:id`: edit, archive/restore, linked habits)
+- [x] Designer wizard steps 0–6 and 8 (Identity → Basics → 4 Laws → Schedule & measure → Habit Card), per-step validation with the shared schemas
+- [x] Build vs break mode (inverted prompts) + per-step validation
+- [x] Suggestions library (examples for every field, and 7 common-habit templates). `HabitCard` component + text generator (`habitCardText()` in shared, unit tested)
+- [x] Habits list grouped by identity, with an Active / Paused / Archived filter (and move up / down to reorder)
+- [x] Edit (reuses the wizard, sends only the changed fields), pause, archive, restore. Conflict dialog on 409 ("Use the latest version" / "Keep my changes")
+- [x] Wizard draft persistence (on the device, removed on save and on log out)
+- [x] *(Step 7 "Slip-up plans" is a placeholder until Phase 4)*
+- [x] Today lists the active habits with their cues (check-ins come in Phase 3)
+
+**E2E**
+- [x] Identity + build habit end to end, blocked save, break mode, draft after reload, pause/archive/restore (desktop + mobile)
+- [x] **Two devices:** a habit created on the phone appears on the laptop; editing on both at once shows the conflict prompt
 
 **Done when:** all [Module 1 acceptance criteria](modules/01-habit-designer.md#7-acceptance-criteria) pass (except slip-up plans).
 
+**Notes from Phase 2**
+- Habit and identity changes go through the outbox (so they work offline too). A `409 VERSION_CONFLICT` becomes a conflict the user resolves; other rejections are reported under the sync status.
+- `withLock()` now serialises calls within a tab when the Web Locks API is missing, so two changes queued at once can't overwrite each other in storage.
+- The e2e API also raises the general rate limit, because every simulated device calls from 127.0.0.1.
+
 ---
 
-## Phase 3 · Tracker  `size: L`  → ★ MVP
+## Phase 3 · Tracker  `size: L`  → ★ MVP  ✅ done
 **Goal:** daily check-ins, stats and never-miss-twice, working offline and syncing between phone and laptop.
 **Spec:** [Module 2: Tracker](modules/02-tracker.md) · [Data Model §5](03-data-model.md#5-derived-metrics-pure-functions-in-packagesshared)
 
 **Shared**
-- [ ] `isDue`, `dueDatesInRange`, `effectiveStatus`, `currentStreak`, `bestStreak`, `neverMissTwiceState`, `consistency`, `recoveryRate`, `identityVotes`, `weekProgress`, **all with edge-case tests** (DST, month and year boundaries, pause, `scheduleHistory`, `timesPerWeek`, break habits)
+- [x] `isDue`, `dueDatesInRange`, `effectiveStatus`, `currentStreak`, `bestStreak`, `neverMissTwiceState`, `consistency`, `recoveryRate`, `identityVotes`, `weekProgress`, **all with edge-case tests** (DST, month and year boundaries, pause, `scheduleHistory`, `timesPerWeek`, break habits), in `packages/shared/src/tracker/`. They share one primitive, `trackingPeriods()`, so they can never disagree
+- [x] Check-in rules shared by the API and the web app's optimistic update: `checkInIssues()`, `normalizedCheckIn()` (a value decides done or minimum against that day's target), plus the Today list (`habitsForToday`, `dayProgress`), milestones and the export file format (`exportFileIssues`)
 
 **Backend**
-- [ ] Prisma: `habit_entries` with `UNIQUE(habit_id, date)`
-- [ ] `GET /entries?from&to&habitId`, `PUT` and `DELETE /habits/:habitId/entries/:date`
-- [ ] `GET /export`, `POST /import?mode=merge|replace` (transactional)
-- [ ] Integration tests: upsert idempotency, date-range queries, user isolation, export → import round-trip
+- [x] Prisma: `habit_entries` with `UNIQUE(habit_id, date)`, `INDEX(user_id, date)` and CHECK constraints (migration `20261129071459_habit_entries`)
+- [x] `GET /entries?from&to&habitId`, `PUT` and `DELETE /habits/:habitId/entries/:date` (`EntriesModule`)
+- [x] `GET /export`, `POST /import?mode=merge|replace` (transactional) (`ExportModule`; the import route alone accepts up to 10 MB)
+- [x] Integration tests: upsert idempotency, date-range queries, user isolation, export → import round-trip (plus concurrent check-ins from two devices, ETag 304, archive wins, merge vs replace, importing into another account, and a failure part-way rolling back)
 
 **Frontend**
-- [ ] Today page: due habits with cue text, sorted by time, progress header + `SyncStatus`
-- [ ] Check-in: done, minimum, skip (reason), slipped (marks missed for now), undo, note, number pad
-- [ ] **Optimistic updates + offline queue** for check-ins
-- [ ] Immediate feedback: animation + toast (streak, identity vote), milestone celebrations
-- [ ] Never-miss-twice banner (missed-once / missed-twice)
-- [ ] Habit detail: stats grid, 12-week heatmap, tap a day to edit or back-fill
-- [ ] Midnight rollover when the app regains focus
-- [ ] Export / import in Settings
+- [x] Today page: due habits with cue text, sorted by time, progress header + `SyncStatus`
+- [x] Check-in: done, minimum, skip (reason), slipped (marks missed for now), undo, note, number pad
+- [x] **Optimistic updates + offline queue** for check-ins (outbox operations `entry.put` / `entry.delete`)
+- [x] Immediate feedback: animation + toast (streak, identity vote), milestone celebrations
+- [x] Never-miss-twice banner (missed-once / missed-twice)
+- [x] Habit detail: stats grid, 12-week heatmap, tap a day to edit or back-fill
+- [x] Midnight rollover when the app regains focus (and every 30 s while open)
+- [x] Export / import in Settings
 
 **E2E**
-- [ ] Create habit → check in → simulate a miss → see banner → recover
-- [ ] **Two devices:** check in on context A → visible on context B after focus
-- [ ] **Offline:** go offline → check in → reload → go online → synced once, no duplicates
+- [x] Create habit → check in → simulate a miss → see banner → recover (Playwright's clock moves the browser's day on)
+- [x] **Two devices:** check in on context A → visible on context B after focus
+- [x] **Offline:** go offline → check in → reload → go online → synced once, no duplicates
 
 **Done when:** all [Module 2 acceptance criteria](modules/02-tracker.md#7-acceptance-criteria) pass. Start using the app daily on both devices, because real data makes Phases 4 and 5 better.
+
+**Notes from Phase 3**
+- **Periods.** A due day for `daily` / `specificDays`, a calendar week for `timesPerWeek`. A partial week (started mid-week, paused, or days skipped) gets a pro-rated target, `ceil(times × eligible days / 7)`, so a 3×/week habit started on Saturday needs 1. Consistency counts a week's target as due, so 2 of 3 is partial credit. A break habit's week with unlogged days is neutral unless a slip was logged.
+- **The device keeps every check-in** in one cached query (about 2,000 a year for 5 habits), fetched from the earliest habit start, so all stats work offline. The 60 s refresh is cheap: `GET /entries` answers `304` when nothing changed. If this grows too big, Phase 8's cursor-based `/sync/pull` is the upgrade.
+- **The server normalises a check-in:** with a value, `done` or `minimum` follows from that day's target (`levelHistory`), whatever the client sent. An archived habit's days can't be changed (`409 ARCHIVED`); a paused one can still be back-filled.
+- **Bug fixed from Phase 1:** `gcTime` was the 30-day cache age, which overflows browser timers (more than 2³¹ − 1 ms), so unobserved queries, including the whole restored cache, were dropped at once and the app opened offline with nothing. It is `Infinity` now. Queued changes are also re-applied when the cache is restored.
+- The slip-up sheet comes in Phase 4: for now "I slipped" marks the day missed, and the missed-twice card links to the Designer.
+- Heatmap cells are 20–24 px, below the 44 px tap-target rule, so 12 weeks fit on a phone. Every day has a text label and is reachable by keyboard; bigger targets (e.g. a zoomed week view on phones) are for Phase 6's accessibility pass.
 
 ---
 

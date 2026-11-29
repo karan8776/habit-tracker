@@ -1,11 +1,21 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { APP_FILTER } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { AppThrottlerGuard } from './common/guards/app-throttler.guard.js';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { genRequestId } from './common/http/request-id.js';
+import { throttlerOptions } from './common/rate-limit/throttler.config.js';
 import { type Env, validateEnv } from './config/env.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { EntriesModule } from './modules/entries/entries.module.js';
+import { ExportModule } from './modules/export/export.module.js';
+import { HabitsModule } from './modules/habits/habits.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { IdentitiesModule } from './modules/identities/identities.module.js';
+import { UsersModule } from './modules/users/users.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
@@ -27,10 +37,29 @@ import { PrismaModule } from './prisma/prisma.module.js';
         },
       }),
     }),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) =>
+        throttlerOptions({
+          perMinute: config.get('RATE_LIMIT_PER_MINUTE', { infer: true }),
+          authPerMinute: config.get('RATE_LIMIT_AUTH_PER_MINUTE', { infer: true }),
+        }),
+    }),
     PrismaModule,
     HealthModule,
-    // Feature modules (auth, habits, entries, …) are added here phase by phase.
+    AuthModule,
+    UsersModule,
+    IdentitiesModule,
+    HabitsModule,
+    EntriesModule,
+    ExportModule,
+    // Feature modules (slip-ups, reviews, …) are added here phase by phase.
   ],
-  providers: [{ provide: APP_FILTER, useClass: AllExceptionsFilter }],
+  providers: [
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    // Global guards run in this order: rate limit first (cheap), then authentication.
+    { provide: APP_GUARD, useClass: AppThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+  ],
 })
 export class AppModule {}

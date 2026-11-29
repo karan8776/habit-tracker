@@ -7,6 +7,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { HealthCheckService, PrismaHealthIndicator } from '@nestjs/terminus';
+import { SkipThrottle } from '@nestjs/throttler';
 import {
   type HealthResponse,
   HealthResponseSchema,
@@ -14,6 +15,7 @@ import {
   ReadinessResponseSchema,
 } from '@habit/shared';
 import type { Response } from 'express';
+import { Public } from '../../common/decorators/public.decorator.js';
 import { zodToOpenApi } from '../../common/openapi/zod-openapi.js';
 import type { Env } from '../../config/env.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -21,6 +23,9 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 const DATABASE_PING_TIMEOUT_MS = 1500;
 
 @ApiTags('System')
+@Public()
+// Platform probes call these every few seconds: never rate-limit them.
+@SkipThrottle({ default: true, auth: true })
 @Controller()
 export class HealthController {
   constructor(

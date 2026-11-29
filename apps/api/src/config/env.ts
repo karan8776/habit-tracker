@@ -1,5 +1,26 @@
 import { z } from 'zod';
 
+/** Used outside production when JWT_SECRET is not set, so `pnpm dev` and tests work without setup. */
+export const DEVELOPMENT_JWT_SECRET = 'development-only-jwt-secret-never-use-in-production';
+
+const positiveInt = (min: number, max: number) => z.coerce.number().int().min(min).max(max);
+
+/**
+ * Express "trust proxy": how many proxies sit in front of the API, so `req.ip` is the real client
+ * (rate limits are per IP). "true" trusts every hop, a number trusts that many, anything else is
+ * passed through (e.g. "loopback" or a list of addresses).
+ */
+const TrustProxySchema = z
+  .string()
+  .trim()
+  .default('false')
+  .transform((value): boolean | number | string => {
+    if (value === 'true') return true;
+    if (value === 'false' || value === '') return false;
+    if (/^\d+$/.test(value)) return Number(value);
+    return value;
+  });
+
 /**
  * Every environment variable the API reads, validated at startup.
  * A missing or invalid value stops the app immediately with a readable message,
@@ -27,10 +48,36 @@ export const EnvSchema = z
       .default('info'),
     ENABLE_SWAGGER: z.stringbool().optional(),
     APP_VERSION: z.string().min(1).default('dev'),
+
+    // ---- Auth (docs/02-architecture.md §4.3) ----
+    /** Signs access tokens. Required in production: a long random value (e.g. `openssl rand -base64 48`). */
+    JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters long').optional(),
+    JWT_ACCESS_TTL_SECONDS: positiveInt(60, 24 * 60 * 60).default(15 * 60),
+    /** A device stays logged in this long after its last use (the refresh token slides). */
+    REFRESH_TOKEN_TTL_DAYS: positiveInt(1, 365).default(30),
+    /** `Secure` flag on the refresh cookie. Defaults to on in production. */
+    COOKIE_SECURE: z.stringbool().optional(),
+    TRUST_PROXY: TrustProxySchema,
+
+    // ---- Rate limits, per client IP per minute (docs/06-api-and-sync.md §1) ----
+    RATE_LIMIT_PER_MINUTE: positiveInt(1, 1_000_000).default(300),
+    /** Register, login and password checks. */
+    RATE_LIMIT_AUTH_PER_MINUTE: positiveInt(1, 1_000_000).default(10),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NODE_ENV === 'production' && !env.JWT_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_SECRET'],
+        message: 'JWT_SECRET is required in production',
+      });
+    }
   })
   .transform((env) => ({
     ...env,
     ENABLE_SWAGGER: env.ENABLE_SWAGGER ?? env.NODE_ENV !== 'production',
+    JWT_SECRET: env.JWT_SECRET ?? DEVELOPMENT_JWT_SECRET,
+    COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
   }));
 
 export type Env = z.output<typeof EnvSchema>;

@@ -1,9 +1,19 @@
 import '@testing-library/jest-dom/vitest';
+// IndexedDB for the persisted query cache and outbox (jsdom has none).
+import 'fake-indexeddb/auto';
 import { cleanup } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
 import { afterEach, vi } from 'vitest';
+import { clearSession } from './src/api/auth-session';
 
 afterEach(() => {
   cleanup();
+  // The session and remembered account are module/browser state: start every test signed out.
+  clearSession();
+  localStorage.clear();
+  delete document.documentElement.dataset['theme'];
+  // A test that went offline must not leave TanStack Query (a global singleton) paused.
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });

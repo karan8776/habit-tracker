@@ -12,11 +12,11 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | IDs | **UUIDs generated on the client** (`crypto.randomUUID()`). Creates use `PUT /resource/:id`, which makes them **idempotent**, so an offline retry can never create duplicates |
 | Dates | Day-level fields are `LocalDate` strings (`"2026-11-28"`). Timestamps are ISO-8601 UTC |
 | Partial update | `PATCH` with only the changed fields |
-| Concurrency | Mutable records carry `version` (an integer). Send `If-Match: <version>` on edits of habits, identities and reviews. If the version doesn't match, the server returns `409 Conflict` with the current record |
+| Concurrency | Mutable records carry `version` (an integer, +1 on every change). Send `If-Match: <version>` (`3` or `"3"`) on edits of habits, identities and reviews. If the version doesn't match, the server returns `409 VERSION_CONFLICT` with the current record in `error.current`; without the header, `428`. The update itself is a compare-and-swap (`… WHERE id AND user_id AND version`), so two concurrent edits can't both win |
 | Deletes | Soft delete (`deletedAt`) or archive. Entries are hard-deleted on "undo" |
-| Lists | `?limit=&cursor=` (cursor pagination). Date ranges use `?from=&to=` (inclusive) |
-| Caching | `ETag` on GET. The client sends `If-None-Match` and gets `304` when nothing changed |
-| Rate limits | Auth endpoints are strict (for example 10/min per IP). Others are generous (for example 300/min per user). Responses use `429` + `Retry-After` |
+| Lists | Wrapped as `{ "items": [...] }`, so pagination fields can be added later. `?limit=&cursor=` (cursor pagination). Date ranges use `?from=&to=` (inclusive) |
+| Caching | `ETag` on GET. The client sends `If-None-Match` and gets `304` when nothing changed. Responses are `Cache-Control: private, no-cache`; `/auth/*` responses are `no-store` |
+| Rate limits | Endpoints that check a password (register, login, password change, email change, delete account) are strict: 10/min per IP and per route. Everything else: 300/min per IP. Health checks are never limited. Responses use `429 RATE_LIMITED` + `Retry-After` (seconds). Both limits are env settings |
 
 ### Error format
 ```json
@@ -25,10 +25,11 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | HTTP | `code` examples |
 |------|-----------------|
 | 400 | `VALIDATION_FAILED` |
-| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED` |
-| 403 | `FORBIDDEN` |
+| 401 | `UNAUTHENTICATED` (log in again), `TOKEN_EXPIRED` (refresh, then retry once), `INVALID_CREDENTIALS` (login only, same message for an unknown email and a wrong password) |
+| 403 | `FORBIDDEN`, `INVALID_CREDENTIALS` (the password typed to confirm a sensitive action is wrong; 403 so clients don't refresh and retry) |
 | 404 | `NOT_FOUND` (also returned for records that belong to another user, so it never reveals they exist) |
-| 409 | `VERSION_CONFLICT`, `ALREADY_EXISTS` |
+| 409 | `VERSION_CONFLICT` (the record changed since the client's `If-Match`), `ARCHIVED` (restore it first), `ALREADY_EXISTS`. Conflicts carry `error.current`: the record as it is now |
+| 428 | `PRECONDITION_REQUIRED` (an edit was sent without `If-Match`) |
 | 429 | `RATE_LIMITED` |
 | 500 | `INTERNAL` (includes a `requestId` for support) |
 
@@ -43,41 +44,46 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 ### 2.2 Auth & account
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/auth/register` | `{ email, password, name? }` → access token + sets the refresh cookie |
-| POST | `/auth/login` | `{ email, password, deviceName? }` → access token + sets the refresh cookie |
-| POST | `/auth/refresh` | Rotates the refresh cookie → new access token |
-| POST | `/auth/logout` | Revokes the current session |
-| GET | `/auth/sessions` | List of the user's devices / sessions |
-| DELETE | `/auth/sessions/:id` | Sign out a device |
+| POST | `/auth/register` | `{ email, password, name?, deviceName?, timezone? }` → `201 { accessToken, expiresIn, user }` + sets the refresh cookie. Creates the user, their settings (time zone from the device; an unknown zone falls back to UTC) and this device's session. `409 ALREADY_EXISTS` if the email is taken |
+| POST | `/auth/login` | `{ email, password, deviceName? }` → `{ accessToken, expiresIn, user }` + sets the refresh cookie. `deviceName` defaults to one derived from the user agent ("Chrome on Android") |
+| POST | `/auth/refresh` | Uses and rotates the refresh cookie → `{ accessToken, expiresIn, user }`. `401` (and the cookie is cleared) when the session is over |
+| POST | `/auth/logout` | Revokes the session named in the refresh cookie and clears it. `204`, even without a cookie |
+| POST | `/auth/password/change` | `{ currentPassword, newPassword }` → `204`. Signs out every **other** device |
+| GET | `/auth/sessions` | `{ items: [{ id, deviceName, createdAt, lastUsedAt, expiresAt, current }] }`: the user's active devices, most recently used first |
+| DELETE | `/auth/sessions` | Sign out all **other** devices (keeps this one) |
+| DELETE | `/auth/sessions/:id` | Sign out one device. `404` for an unknown id or another user's session |
 | POST | `/auth/password/forgot` · `/auth/password/reset` | Password reset by email *(Phase 6)* |
-| GET · PATCH | `/me` | Profile (name, email) |
-| DELETE | `/me` | Delete the account and **all** of its data |
-| GET · PATCH | `/me/settings` | `weekStartsOn`, `reviewDay`, `timezone`, `theme` |
+| GET · PATCH | `/me` | Profile `{ id, email, name, createdAt }`. `PATCH { name?, email?, currentPassword? }`: changing the email needs `currentPassword`. `name: null` clears it |
+| DELETE | `/me` | `{ password }` → `204`. Deletes the account and **all** of its data (every table cascades from `users`) |
+| GET · PATCH | `/me/settings` | `{ weekStartsOn, reviewDay, timezone, theme, onboardingDone, updatedAt }`. `PATCH` takes only the changed fields, and each field is last-write-wins |
 
 ### 2.3 Identities (Module 1)
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/identities?status=active` | List |
-| PUT | `/identities/:id` | Create (idempotent) or replace |
-| PATCH | `/identities/:id` | Update (`If-Match`) |
-| POST | `/identities/:id/archive` · `/restore` | Archive / restore |
+| GET | `/identities?status=active` | `{ items: Identity[] }`, oldest first. Without `status`: all of them |
+| GET | `/identities/:id` | One identity |
+| PUT | `/identities/:id` | Create `{ statement, why?, goal? }` with the client's UUID → `201`. **Idempotent:** repeating it returns the existing identity unchanged with `200` (an offline retry). Edits use `PATCH` |
+| PATCH | `/identities/:id` | Update with `If-Match: <version>` (only the changed fields; `null` clears `why` / `goal`). `409 VERSION_CONFLICT` with `current`, `409 ARCHIVED` when archived, `428` without `If-Match` |
+| POST | `/identities/:id/archive` · `/restore` | Archive / restore. Idempotent, no `If-Match`. Linked habits keep their link |
 
 ### 2.4 Habits (Module 1)
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/habits?status=active` | List (includes design, schedule, level) |
+| GET | `/habits?status=active` | `{ items: Habit[] }` in display order (`sortOrder`, then oldest). Includes design, schedule, histories, level, pause periods. Without `status`: all of them |
 | GET | `/habits/:id` | One habit |
-| PUT | `/habits/:id` | Create (idempotent). The server validates the Four-Laws rules |
-| PATCH | `/habits/:id` | Update (`If-Match`). Schedule and measure changes append to their history server-side |
-| POST | `/habits/:id/pause` · `/resume` · `/archive` · `/restore` | Status changes (maintain `pausePeriods`) |
-| PUT | `/habits/order` | `{ ids: [...] }` reorder |
+| PUT | `/habits/:id` | Create with the client's UUID → `201` (`200` with the existing habit for a retry). The server re-checks every Four-Laws rule, and that `identityId` and `habitStack.afterHabitId` are the user's own. Starts at level 1, `active`, with `scheduleHistory` and `levelHistory` beginning at `startDate` |
+| PATCH | `/habits/:id` | Update with `If-Match: <version>`: only the changed fields, plus `today` (the device's date). `design` is replaced as a whole; `kind` can't change. The merged habit must pass the create rules. Schedule changes append to `scheduleHistory` and measure changes to `levelHistory`, **from `today`** (never before the previous change, so history isn't rewritten). The start date moves only before the habit starts. `409 VERSION_CONFLICT` / `ARCHIVED` with `current` |
+| POST | `/habits/:id/pause` · `/resume` · `/archive` · `/restore` | `{ today }`. Idempotent, no `If-Match`. Pause opens a pause period from `today`; resume closes it on the day before (same day: removed). Archive also opens one, so archived days aren't due; restore closes it. Resuming an archived habit is `409 ARCHIVED` |
+| PUT | `/habits/order` | `{ ids: [...] }` → `{ items }`. The listed habits swap the positions they already hold (so a filtered list can be reordered). Presentation only: it doesn't bump `version`. `404` if any id isn't the user's |
+
+**`today`:** the server never guesses the user's day (Data Model §2), so changes that apply "from today" carry the device's date. It may be in the past (a change queued offline), but not later than today anywhere on Earth (UTC+14): `400` otherwise.
 
 ### 2.5 Entries / check-ins (Module 2)
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/entries?from=&to=&habitId=` | Entries in a date range (default: the last 90 days) |
-| PUT | `/habits/:habitId/entries/:date` | **Upsert** the day's check-in `{ status, value?, note?, skipReason? }`. Idempotent, and the last write wins |
-| DELETE | `/habits/:habitId/entries/:date` | Undo |
+| GET | `/entries?from=&to=&habitId=` | `{ items }`: entries in a date range, oldest first (both ends inclusive; without `from`: the last 90 days; without `to`: up to today). `habitId` must be the user's (`404` otherwise) |
+| PUT | `/habits/:habitId/entries/:date` | **Upsert** the day's check-in `{ status, value?, note?, skipReason? }` → `200` with the entry. Idempotent, and the last write wins. It replaces the whole entry: fields left out are cleared. With a value, the server sets `done` or `minimum` from that day's target. `400` for a future day (later than today anywhere on Earth), a day before the habit started, a value on a yes / no habit, or `minimum` on a break habit. `409 ARCHIVED` (with the habit as `current`) for an archived habit |
+| DELETE | `/habits/:habitId/entries/:date` | Undo → `204`, also when there was no entry (idempotent). `409 ARCHIVED` for an archived habit |
 
 ### 2.6 Obstacle plans & slip-ups (Module 3)
 | Method | Path | Purpose |
@@ -100,8 +106,8 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 ### 2.8 Data portability
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/export` | All of the user's data as one JSON file |
-| POST | `/import?mode=merge\|replace` | Restore from an export (validated, transactional) |
+| GET | `/export` | All of the user's data as one JSON file: `{ format: "habit-tracker-export", version: 1, exportedAt, account: { email, name }, settings, identities, habits, entries }`, with every id, version and timestamp (`Content-Disposition: attachment`) |
+| POST | `/import?mode=merge\|replace` | Restore from an export (validated, transactional) → `{ mode, imported: { identities, habits, entries }, skipped: {…} }`. The whole file is checked first (`400` lists every issue): references inside the file, one entry per habit and day, the Designer's rules for every habit, no future or pre-start days. Then one transaction: **merge** (the default) adds what's missing and keeps what the account has (same id, or an entry for that habit and day); **replace** deletes the account's identities, habits and check-ins and restores the file exactly, preferences included. Ids taken by *another* account get new ones, and references follow (so a file can be imported into a second account). This route alone accepts up to **10 MB** (`413 PAYLOAD_TOO_LARGE` above); every other route keeps 100 kB |
 
 ### 2.9 Push notifications *(Phase 6)*
 | Method | Path | Purpose |
@@ -134,6 +140,13 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
    └─ Refresh fails (revoked/expired) ──► go to Login (queued offline changes are kept, see §5)
 ```
 
+**Details (as implemented in Phase 1)**
+- **Access token:** HS256 JWT with `sub` (user id) and `sid` (session id), signed with `JWT_SECRET`. The client keeps it in memory only and refreshes it when it is missing, about to expire (30 s margin), or refused. Concurrent requests share one refresh, and tabs take turns with the Web Locks API.
+- **Revocation is immediate:** besides the JWT, `JwtAuthGuard` checks that the token's session is still active (one primary-key lookup), so a device signed out from Settings → Devices, a password change or a deleted account stops working on the very next request, not 15 minutes later.
+- **Refresh cookie:** `refresh_token=<session id>.<secret>`, `HttpOnly; SameSite=Lax; Path=/api/v1/auth`, `Secure` in production. The database stores only a SHA-256 hash of the 256-bit secret. It slides: each rotation extends it to 30 days (`REFRESH_TOKEN_TTL_DAYS`).
+- **Rotation and reuse detection:** every refresh replaces the token. Presenting the *previous* token within 30 seconds of a rotation only returns an access token (two tabs of one browser refreshing at the same moment). Any other old token means a copy was stolen: the whole session is revoked, for the thief and the owner alike.
+- **At app start** the web app calls `/auth/refresh`. Offline, it opens with the remembered account (id, email and name in `localStorage`) and the cached data; the session is checked once the device is online again.
+
 ## 5. Sync & offline behaviour
 
 **Model: the server is the single source of truth. Devices are smart caches.**
@@ -150,6 +163,8 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 | 8 | **`version` + `If-Match`** on habits, identities and review drafts | Edits from two devices at once don't silently overwrite each other. The client shows "Updated on another device. Reload or keep mine?" |
 | 9 | **Sync status indicator** | Shows ✓ Synced, ⟳ Syncing, or ☁︎✕ "Offline: 3 changes waiting" |
 
+**The outbox (persisted mutation queue, `apps/web/src/api/sync/`).** Offline-capable changes are registered operations (Phase 1: `settings.update`; Phase 2: `identity.create|update|status`, `habit.create|update|action|reorder`; Phase 3: `entry.put|delete`). Enqueuing a change applies it to the cache at once, saves it in IndexedDB, and sends it in order, one at a time. A transient failure (offline, network error, 5xx, 429) keeps it and retries with back-off or when the device is back online; an ended session keeps it until the same account logs in again; any other 4xx drops it, reports "… couldn't be saved" and refetches the server's version. A `409 VERSION_CONFLICT` on an edit that can be rebased (habits, identities) becomes a **conflict** instead: the dialog asks "Use the latest version" (keep the other device's) or "Keep my changes" (the same changes are queued again on top of the latest version). The optimistic updates use the same shared functions as the API, and an edit's optimistic version is `max(current, base + 1)`, so edits queued offline chain correctly and a refetch never counts one twice. Queued changes are re-applied on top of every refetch, so a background refresh never hides an unsent change. Queued changes are also re-applied when the cache is restored at start-up (it is saved a moment after each change), so a change made just before closing the app still shows on reopening offline. Only one tab sends at a time (Web Locks). Logging out deletes unsent changes after a warning; logging in as a different account drops the previous account's changes and cache.
+
 **Conflict rules**
 
 | Record | Rule |
@@ -159,6 +174,8 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 | WeeklyReview draft | Same as above. A **completed** review is immutable |
 | Delete vs edit | Archive or soft delete wins. Editing an archived record returns `409` with the archived copy |
 
+**Check-ins on the device.** The web app keeps every check-in of the user in one cached query (`GET /entries?from=<the earliest habit start>`; about 2,000 a year for 5 habits), so streaks, stats and the heatmap are computed on the device with the shared rules, offline too. The refresh on focus and every 60 s is cheap: the API answers `304` when nothing changed (ETag). In-memory cached data is never garbage-collected while the app is open (`gcTime: Infinity`; timers can't hold 30 days), and the copy on the device expires after 30 days.
+
 **What does *not* work offline (v1):** signing up or logging in, completing a weekly review (it needs authoritative server stats), and import or export. The UI disables these with an "Available when online" hint.
 
 **Future upgrades (only if needed)**
@@ -166,11 +183,11 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 - **Full offline-first sync** (`/sync/pull?cursor=` + `/sync/push`) for long offline periods. The `version`, `updatedAt` and `deletedAt` columns already support it.
 
 ## 6. Security checklist
-- [ ] HTTPS only. HSTS. CORS allows only the web app origin.
-- [ ] Every repository query is scoped by `userId`, with tests for each resource.
-- [ ] Passwords hashed with argon2id. Refresh tokens stored hashed, rotated, with reuse detection.
-- [ ] Rate limiting on auth. Generic login errors ("Email or password is incorrect").
-- [ ] Input validated with Zod at the edge. Payload size limits.
-- [ ] No secrets or personal data in logs. Request IDs for tracing.
-- [ ] Account deletion removes all data. Export gives the user all of their data.
+- [x] HTTPS only (the hosts terminate TLS). HSTS (helmet). CORS allows only the web app origin.
+- [x] Every repository query is scoped by `userId`, with a user-isolation test for each resource (Phase 1: sessions, profile, settings. Phase 2: identities, habits, including creates with another user's id and reorder. Phase 3: entries, export, and importing a file whose ids belong to another account). *Keep doing this in every phase.*
+- [x] Passwords hashed with argon2id. Refresh tokens stored hashed, rotated, with reuse detection.
+- [x] Rate limiting on auth. Generic login errors ("Email or password is incorrect").
+- [x] Input validated with Zod at the edge. Payload size limits (Express's 100 kB JSON default; 10 MB for `POST /import` only).
+- [x] No secrets or personal data in logs (authorization, cookies and set-cookie are redacted; bodies aren't logged). Request IDs for tracing.
+- [x] Account deletion removes all data *(Phase 1)*. Export gives the user all of their data *(Phase 3)*.
 - [ ] Dependencies scanned in CI (for example `pnpm audit` / Dependabot).

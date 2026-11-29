@@ -106,10 +106,10 @@ habit-tracker/
 │        ├─ types.ts               # entity + DTO types
 │        ├─ schemas.ts             # Zod schemas (request/response validation)
 │        ├─ dates.ts               # LocalDate helpers, week ranges, time zones
-│        ├─ schedule.ts            # isDue, dueDatesInRange
-│        ├─ streaks.ts             # streaks, never-miss-twice
-│        ├─ stats.ts               # consistency, recovery rate, identity votes
-│        └─ review.ts              # week snapshot, Goldilocks suggestions
+│        ├─ designer/              # identity + habit schemas, habit changes, Habit Card text
+│        ├─ tracker/               # check-in schemas, isDue, periods, streaks, never-miss-twice,
+│        │                         # consistency, recovery, votes, Today list, export format
+│        └─ review/                # (Phase 5) week snapshot, Goldilocks suggestions
 ├─ e2e/                            # Playwright tests against the full stack
 ├─ docker-compose.yml              # local Postgres (+ api/web for e2e)
 ├─ docs/                           # this plan
@@ -167,7 +167,8 @@ Request → Middleware (helmet, cookies, request ID)
 - **Register / login:** email + password (argon2id hash). Google sign-in is a later option (Passport strategy).
 - **Access token:** a JWT valid for 15 minutes, kept **in memory** on the client and sent as `Authorization: Bearer …`.
 - **Refresh token:** random, **rotated on every use**, stored as an `httpOnly; Secure; SameSite=Lax` cookie scoped to `/api/v1/auth`. The database stores only its **hash** in `sessions`, one row per device.
-- **Reuse detection:** if an old refresh token is presented, that session is revoked (it was probably stolen).
+- **Reuse detection:** if an old refresh token is presented, that session is revoked (it was probably stolen). The token is `<session id>.<secret>`, so any old token names the session to revoke. The previous token stays valid for 30 seconds after a rotation, only to mint an access token, so two tabs refreshing at the same moment aren't mistaken for theft (the web app also serialises refreshes across tabs with the Web Locks API).
+- **Immediate revocation:** `JwtAuthGuard` checks that the token's session is still active on every request (a primary-key lookup), so signing a device out, changing the password or deleting the account takes effect at once. The API stays stateless: that state lives in Postgres.
 - **Devices screen:** list and revoke sessions ("Pixel phone, last used 2 hours ago").
 - **Logout** revokes the current session. **Delete account** removes all of the user's data.
 
@@ -193,7 +194,7 @@ Request → Middleware (helmet, cookies, request ID)
 | Styling | Tailwind CSS | design tokens for light and dark |
 | Routing | React Router | auth-guarded routes |
 | Server state | **TanStack Query** | caching, refetch on focus and reconnect, optimistic updates |
-| Offline | TanStack Query cache persisted to IndexedDB + **persisted mutation queue** | details in [06 §5](06-api-and-sync.md#5-sync--offline-behaviour) |
+| Offline | TanStack Query cache persisted to IndexedDB + **persisted mutation queue** (our own small "outbox", `src/api/sync/`) | details in [06 §5](06-api-and-sync.md#5-sync--offline-behaviour). We don't use TanStack's paused-mutation persistence: it only persists mutations that are *paused*, can't wait for a re-login, and would replay another account's changes. The outbox keeps changes per account, sends them strictly in order, and re-applies unsent ones on top of every refetch |
 | API client | Small `fetch` wrapper typed with `packages/shared` schemas. Handles token refresh | |
 | Forms | React Hook Form + Zod (same schemas as the API) | |
 | Dates | date-fns + shared `dates.ts` | |
@@ -238,7 +239,7 @@ Step-by-step instructions: [07 · Deployment](07-deployment.md).
 | Shared domain | Vitest | `isDue`, streaks, never-miss-twice, stats, Goldilocks, week ranges, DST and month edges, time zones |
 | API: unit | Vitest (+ `unplugin-swc` for decorator support) + `Test.createTestingModule` with mocked repositories | service business rules, guards, exception filter mapping |
 | API: endpoints | Vitest + **supertest** against the full Nest app + real Postgres (CI service container) | each endpoint: happy path, validation errors, **user isolation**, idempotency, conflicts (409) |
-| Web components | Vitest + React Testing Library (`fetch` stubbed. Add MSW when the API surface grows in Phase 1) | wizard validation, check-in interactions, offline queue behaviour |
+| Web components | Vitest + React Testing Library, with a small fake API (`src/test/mock-api.ts`, routes keyed `"METHOD /path"`) and `renderApp()` for whole-app tests. IndexedDB via `fake-indexeddb` | wizard validation, check-in interactions, offline queue behaviour |
 | End-to-end | Playwright against the full stack (docker-compose) | journeys, plus a **two-device test**: two browser contexts logged in as the same user, where a check-in on one appears on the other |
 
 ## 10. CI / CD (GitHub Actions)

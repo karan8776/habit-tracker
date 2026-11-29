@@ -29,10 +29,40 @@ describe('validateEnv', () => {
   });
 
   it('turns Swagger off in production unless asked for', () => {
-    expect(validateEnv({ DATABASE_URL, NODE_ENV: 'production' }).ENABLE_SWAGGER).toBe(false);
-    expect(
-      validateEnv({ DATABASE_URL, NODE_ENV: 'production', ENABLE_SWAGGER: 'true' }).ENABLE_SWAGGER,
-    ).toBe(true);
+    const production = { DATABASE_URL, NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(32) };
+    expect(validateEnv(production).ENABLE_SWAGGER).toBe(false);
+    expect(validateEnv({ ...production, ENABLE_SWAGGER: 'true' }).ENABLE_SWAGGER).toBe(true);
+  });
+
+  it('has safe auth and rate-limit defaults', () => {
+    expect(validateEnv({ DATABASE_URL })).toMatchObject({
+      JWT_ACCESS_TTL_SECONDS: 900,
+      REFRESH_TOKEN_TTL_DAYS: 30,
+      COOKIE_SECURE: false,
+      TRUST_PROXY: false,
+      RATE_LIMIT_PER_MINUTE: 300,
+      RATE_LIMIT_AUTH_PER_MINUTE: 10,
+    });
+    expect(validateEnv({ DATABASE_URL }).JWT_SECRET.length).toBeGreaterThanOrEqual(32);
+  });
+
+  it('requires a strong JWT secret in production, and secure cookies by default', () => {
+    expect(() => validateEnv({ DATABASE_URL, NODE_ENV: 'production' })).toThrow(
+      /JWT_SECRET is required in production/,
+    );
+    expect(() => validateEnv({ DATABASE_URL, JWT_SECRET: 'short' })).toThrow(/at least 32/);
+
+    const secret = 'x'.repeat(48);
+    const env = validateEnv({ DATABASE_URL, NODE_ENV: 'production', JWT_SECRET: secret });
+    expect(env).toMatchObject({ JWT_SECRET: secret, COOKIE_SECURE: true });
+  });
+
+  it('parses the trust-proxy setting', () => {
+    const trust = (TRUST_PROXY: string) => validateEnv({ DATABASE_URL, TRUST_PROXY }).TRUST_PROXY;
+    expect(trust('true')).toBe(true);
+    expect(trust('false')).toBe(false);
+    expect(trust('2')).toBe(2);
+    expect(trust('loopback')).toBe('loopback');
   });
 
   it('fails fast with a readable message', () => {

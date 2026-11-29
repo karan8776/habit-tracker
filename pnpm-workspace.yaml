@@ -8,6 +8,8 @@ onlyBuiltDependencies:
   - '@prisma/engines'
   - '@swc/core'
   - prisma
-# Telemetry from swagger-ui-dist: never run it.
 ignoredBuiltDependencies:
+  # Telemetry from swagger-ui-dist: never run it.
   - '@scarf/scarf'
+  # Ships prebuilt binaries (glibc and musl, x64 and arm64); its install script would only compile a fallback.
+  - argon2

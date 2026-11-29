@@ -86,12 +86,22 @@ Must-test edge cases: month and year boundaries, DST changes, leap day, `specifi
 **Components:** `TodayPage`, `HabitRow`, `CheckInSheet`, `NumberPad`, `RecoveryBanner`, `Toast`, `SyncStatus`, `HabitDetailPage`, `StatsGrid`, `Heatmap`, `DayEditSheet`, `BackupPanel`.
 
 ## 7. Acceptance criteria
-- [ ] Today shows exactly the habits due today, with their cue text.
-- [ ] Done, minimum, skip, slipped and undo all work, and the UI updates instantly.
-- [ ] After one missed day, the never-miss-twice banner appears with the 2-minute version. After a completion it disappears.
-- [ ] Streak, consistency and recovery rate match hand-calculated test fixtures.
-- [ ] The heatmap shows the 4 states clearly without relying on colour.
-- [ ] Past days can be edited, and stats recompute.
-- [ ] Export → wipe → import restores identical data.
-- [ ] A check-in on one device appears on the other on focus, or within 60 s if both are open (two-device e2e test).
-- [ ] Check-ins made offline are queued, survive closing the app, and sync when back online without duplicates.
+- [x] Today shows exactly the habits due today, with their cue text. *(`TodayPage.test.tsx`; the rules: `today.test.ts`)*
+- [x] Done, minimum, skip, slipped and undo all work, and the UI updates instantly. *(`TodayPage.test.tsx`, e2e `tracker.spec.ts`)*
+- [x] After one missed day, the never-miss-twice banner appears with the 2-minute version. After a completion it disappears. *(`TodayPage.test.tsx`, e2e)*
+- [x] Streak, consistency and recovery rate match hand-calculated test fixtures. *(`streaks.test.ts`, `stats.test.ts`, and the same fixture on the habit page: `HabitProgress.test.tsx`)*
+- [x] The heatmap shows the 4 states clearly without relying on colour. *(solid / half / hatched / outline, with a text label on every day and a legend)*
+- [x] Past days can be edited, and stats recompute. *(`HabitProgress.test.tsx`)*
+- [x] Export → wipe → import restores identical data. *(`export.e2e-spec.ts`: export, delete the account, import into a new one, export again: equal)*
+- [x] A check-in on one device appears on the other on focus, or within 60 s if both are open (two-device e2e test).
+- [x] Check-ins made offline are queued, survive closing the app, and sync when back online without duplicates. *(`TodayPage.test.tsx`, e2e with an offline reload)*
+
+## 8. As implemented (Phase 3)
+- **Domain:** `packages/shared/src/tracker/`. Every metric is computed from `trackingPeriods()` (a due day, or a calendar week for `timesPerWeek` with a pro-rated target), so streaks, never miss twice, consistency and recovery always agree. See [Data Model §5](../03-data-model.md#5-derived-metrics-pure-functions-in-packagesshared).
+- **Tap:** check habits are done in one tap, count and duration habits open the number pad, and tapping a completed habit again undoes it. Every check-in toast has **Undo** (it restores the day as it was).
+- **The ⋯ sheet** is also the heatmap's day editor: done (or the number pad), the 2-minute version, skip with a reason (Sick, Travel, Rest day or any text), I slipped, a note (once the day has an entry) and clear.
+- **Break habits:** the tap logs a clean day; when yesterday is unlogged the row asks "Log yesterday? Clean / Slipped" (rule 5). Their banners have no "Do it": the day isn't over yet.
+- **Banners** show for habits due today. Missed-once is amber with **Do it** (logs `minimum`); missed-twice is a calm "Restart small" card with **Redesign the habit** (the if-then plan link arrives with Phase 4).
+- **timesPerWeek** habits show `2 / 3 this week`; once the target is met on an earlier day they leave Today (they stay on the day it is met, so it can be undone).
+- **Milestones** count the habit's completions (its votes): 7, 21, 30, 66 and 100.
+- **Export / import** (Settings → Your data) is online only, and import waits until queued changes have synced. *Add what's missing* keeps everything already in the account; *Replace everything* restores the file exactly, preferences included.

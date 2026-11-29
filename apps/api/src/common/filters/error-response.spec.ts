@@ -36,6 +36,19 @@ describe('toErrorResponse', () => {
     });
   });
 
+  it('passes the current record of a 409 through, so the client can resolve the conflict', () => {
+    const current = { id: 'h1', version: 2 };
+    expect(
+      toErrorResponse(
+        new ConflictException({ code: 'VERSION_CONFLICT', message: 'Changed elsewhere', current }),
+      ).body.error,
+    ).toEqual({ code: 'VERSION_CONFLICT', message: 'Changed elsewhere', current });
+    // Only conflicts carry it.
+    expect(
+      toErrorResponse(new BadRequestException({ message: 'Bad', current })).body.error,
+    ).not.toHaveProperty('current');
+  });
+
   it('includes field details for validation errors', () => {
     const schema = z.object({ name: z.string().min(1, 'Name is required') });
     const zodError = schema.safeParse({ name: '' }).error!;

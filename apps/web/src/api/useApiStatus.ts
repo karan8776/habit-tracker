@@ -1,6 +1,7 @@
 import { ReadinessResponseSchema } from '@habit/shared';
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from './client';
+import { queryKeys } from './query-keys';
 
 export type ApiStatus =
   | { state: 'checking' }
@@ -11,48 +12,32 @@ export type ApiStatus =
 const POLL_INTERVAL_MS = 30_000;
 
 /**
- * Checks `/ready` (API + database) on mount, every 30 s, when the tab regains focus and when the
- * device comes back online. Phase 1 replaces this with TanStack Query and the sync indicator.
+ * Checks `/ready` (API + database): on mount, every 30 s, on focus and on reconnect.
+ * Not persisted, and it runs even offline, so "unreachable" shows instead of waiting.
  */
 export function useApiStatus(pollIntervalMs = POLL_INTERVAL_MS): {
   status: ApiStatus;
   refresh: () => void;
 } {
-  const [status, setStatus] = useState<ApiStatus>({ state: 'checking' });
-  const [attempt, setAttempt] = useState(0);
-  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+  const query = useQuery({
+    queryKey: queryKeys.readiness,
+    queryFn: ({ signal }) =>
+      apiRequest('/ready', ReadinessResponseSchema, { auth: false, acceptStatuses: [503], signal }),
+    refetchInterval: pollIntervalMs,
+    networkMode: 'always',
+    retry: false,
+    meta: { persist: false },
+  });
 
-  useEffect(() => {
-    const controller = new AbortController();
-    apiRequest('/ready', ReadinessResponseSchema, {
-      acceptStatuses: [503],
-      signal: controller.signal,
-    })
-      .then((readiness) => {
-        setStatus(
-          readiness.status === 'ok'
-            ? { state: 'healthy' }
-            : { state: 'degraded', failing: Object.keys(readiness.error ?? {}) },
-        );
-      })
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        console.warn('API status check failed', error);
-        setStatus({ state: 'unreachable' });
-      });
-    return () => controller.abort();
-  }, [attempt]);
+  let status: ApiStatus = { state: 'checking' };
+  if (query.isError) {
+    if (!query.isFetching) status = { state: 'unreachable' };
+  } else if (query.data) {
+    status =
+      query.data.status === 'ok'
+        ? { state: 'healthy' }
+        : { state: 'degraded', failing: Object.keys(query.data.error ?? {}) };
+  }
 
-  useEffect(() => {
-    const timer = window.setInterval(refresh, pollIntervalMs);
-    window.addEventListener('focus', refresh);
-    window.addEventListener('online', refresh);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('online', refresh);
-    };
-  }, [pollIntervalMs, refresh]);
-
-  return { status, refresh };
+  return { status, refresh: () => void query.refetch() };
 }
