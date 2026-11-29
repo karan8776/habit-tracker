@@ -7,9 +7,9 @@ A personal app for **designing habits, tracking them, planning for slip-ups and 
 
 ## Status
 
-🏗️ **Phase 2 (Habit Designer) is complete:** write identities, and design build or break habits with the Four Laws in a guided wizard with a live Habit Card, suggestions and an on-device draft. Pause, archive and restore; edits made on two devices at once ask before overwriting.
-Phase 1 (Accounts & sync) added accounts on every device, per-device sessions, synced preferences, an offline cache and a persisted queue for offline changes. Phase 0 (Foundation) laid the monorepo, NestJS API, React PWA shell, database, tests and CI.
-Next up: **Phase 3, Tracker**. We build **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
+★ **Phase 3 (Tracker) is complete: the MVP.** Check in on Today with one tap (or log the 2-minute version, a skip with a reason, a slip or a note), get a streak and an identity vote straight away, and see a gentle **never miss twice** nudge after a missed day. Each habit has consistency, recovery rate, streaks and a 12-week heatmap where past days can be edited. Check-ins work offline and sync between devices, and all data can be exported and imported as JSON.
+Phase 2 (Habit Designer) added identities and Four Laws habit design; Phase 1 (Accounts & sync) accounts on every device, synced preferences, an offline cache and a persisted queue for offline changes; Phase 0 (Foundation) the monorepo, NestJS API, React PWA shell, database, tests and CI.
+Next up: **Phase 4, Slip-up Planner**. We build **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
 
 ## Getting started
 

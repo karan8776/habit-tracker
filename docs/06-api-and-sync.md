@@ -81,9 +81,9 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 ### 2.5 Entries / check-ins (Module 2)
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/entries?from=&to=&habitId=` | Entries in a date range (default: the last 90 days) |
-| PUT | `/habits/:habitId/entries/:date` | **Upsert** the day's check-in `{ status, value?, note?, skipReason? }`. Idempotent, and the last write wins |
-| DELETE | `/habits/:habitId/entries/:date` | Undo |
+| GET | `/entries?from=&to=&habitId=` | `{ items }`: entries in a date range, oldest first (both ends inclusive; without `from`: the last 90 days; without `to`: up to today). `habitId` must be the user's (`404` otherwise) |
+| PUT | `/habits/:habitId/entries/:date` | **Upsert** the day's check-in `{ status, value?, note?, skipReason? }` → `200` with the entry. Idempotent, and the last write wins. It replaces the whole entry: fields left out are cleared. With a value, the server sets `done` or `minimum` from that day's target. `400` for a future day (later than today anywhere on Earth), a day before the habit started, a value on a yes / no habit, or `minimum` on a break habit. `409 ARCHIVED` (with the habit as `current`) for an archived habit |
+| DELETE | `/habits/:habitId/entries/:date` | Undo → `204`, also when there was no entry (idempotent). `409 ARCHIVED` for an archived habit |
 
 ### 2.6 Obstacle plans & slip-ups (Module 3)
 | Method | Path | Purpose |
@@ -106,8 +106,8 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 ### 2.8 Data portability
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/export` | All of the user's data as one JSON file |
-| POST | `/import?mode=merge\|replace` | Restore from an export (validated, transactional) |
+| GET | `/export` | All of the user's data as one JSON file: `{ format: "habit-tracker-export", version: 1, exportedAt, account: { email, name }, settings, identities, habits, entries }`, with every id, version and timestamp (`Content-Disposition: attachment`) |
+| POST | `/import?mode=merge\|replace` | Restore from an export (validated, transactional) → `{ mode, imported: { identities, habits, entries }, skipped: {…} }`. The whole file is checked first (`400` lists every issue): references inside the file, one entry per habit and day, the Designer's rules for every habit, no future or pre-start days. Then one transaction: **merge** (the default) adds what's missing and keeps what the account has (same id, or an entry for that habit and day); **replace** deletes the account's identities, habits and check-ins and restores the file exactly, preferences included. Ids taken by *another* account get new ones, and references follow (so a file can be imported into a second account). This route alone accepts up to **10 MB** (`413 PAYLOAD_TOO_LARGE` above); every other route keeps 100 kB |
 
 ### 2.9 Push notifications *(Phase 6)*
 | Method | Path | Purpose |
@@ -163,7 +163,7 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 | 8 | **`version` + `If-Match`** on habits, identities and review drafts | Edits from two devices at once don't silently overwrite each other. The client shows "Updated on another device. Reload or keep mine?" |
 | 9 | **Sync status indicator** | Shows ✓ Synced, ⟳ Syncing, or ☁︎✕ "Offline: 3 changes waiting" |
 
-**The outbox (persisted mutation queue, `apps/web/src/api/sync/`).** Offline-capable changes are registered operations (Phase 1: `settings.update`; Phase 2: `identity.create|update|status`, `habit.create|update|action|reorder`). Enqueuing a change applies it to the cache at once, saves it in IndexedDB, and sends it in order, one at a time. A transient failure (offline, network error, 5xx, 429) keeps it and retries with back-off or when the device is back online; an ended session keeps it until the same account logs in again; any other 4xx drops it, reports "… couldn't be saved" and refetches the server's version. A `409 VERSION_CONFLICT` on an edit that can be rebased (habits, identities) becomes a **conflict** instead: the dialog asks "Use the latest version" (keep the other device's) or "Keep my changes" (the same changes are queued again on top of the latest version). The optimistic updates use the same shared functions as the API, and an edit's optimistic version is `max(current, base + 1)`, so edits queued offline chain correctly and a refetch never counts one twice. Queued changes are re-applied on top of every refetch, so a background refresh never hides an unsent change. Only one tab sends at a time (Web Locks). Logging out deletes unsent changes after a warning; logging in as a different account drops the previous account's changes and cache.
+**The outbox (persisted mutation queue, `apps/web/src/api/sync/`).** Offline-capable changes are registered operations (Phase 1: `settings.update`; Phase 2: `identity.create|update|status`, `habit.create|update|action|reorder`; Phase 3: `entry.put|delete`). Enqueuing a change applies it to the cache at once, saves it in IndexedDB, and sends it in order, one at a time. A transient failure (offline, network error, 5xx, 429) keeps it and retries with back-off or when the device is back online; an ended session keeps it until the same account logs in again; any other 4xx drops it, reports "… couldn't be saved" and refetches the server's version. A `409 VERSION_CONFLICT` on an edit that can be rebased (habits, identities) becomes a **conflict** instead: the dialog asks "Use the latest version" (keep the other device's) or "Keep my changes" (the same changes are queued again on top of the latest version). The optimistic updates use the same shared functions as the API, and an edit's optimistic version is `max(current, base + 1)`, so edits queued offline chain correctly and a refetch never counts one twice. Queued changes are re-applied on top of every refetch, so a background refresh never hides an unsent change. Queued changes are also re-applied when the cache is restored at start-up (it is saved a moment after each change), so a change made just before closing the app still shows on reopening offline. Only one tab sends at a time (Web Locks). Logging out deletes unsent changes after a warning; logging in as a different account drops the previous account's changes and cache.
 
 **Conflict rules**
 
@@ -174,6 +174,8 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 | WeeklyReview draft | Same as above. A **completed** review is immutable |
 | Delete vs edit | Archive or soft delete wins. Editing an archived record returns `409` with the archived copy |
 
+**Check-ins on the device.** The web app keeps every check-in of the user in one cached query (`GET /entries?from=<the earliest habit start>`; about 2,000 a year for 5 habits), so streaks, stats and the heatmap are computed on the device with the shared rules, offline too. The refresh on focus and every 60 s is cheap: the API answers `304` when nothing changed (ETag). In-memory cached data is never garbage-collected while the app is open (`gcTime: Infinity`; timers can't hold 30 days), and the copy on the device expires after 30 days.
+
 **What does *not* work offline (v1):** signing up or logging in, completing a weekly review (it needs authoritative server stats), and import or export. The UI disables these with an "Available when online" hint.
 
 **Future upgrades (only if needed)**
@@ -182,10 +184,10 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 
 ## 6. Security checklist
 - [x] HTTPS only (the hosts terminate TLS). HSTS (helmet). CORS allows only the web app origin.
-- [x] Every repository query is scoped by `userId`, with a user-isolation test for each resource (Phase 1: sessions, profile, settings. Phase 2: identities, habits, including creates with another user's id and reorder). *Keep doing this in every phase.*
+- [x] Every repository query is scoped by `userId`, with a user-isolation test for each resource (Phase 1: sessions, profile, settings. Phase 2: identities, habits, including creates with another user's id and reorder. Phase 3: entries, export, and importing a file whose ids belong to another account). *Keep doing this in every phase.*
 - [x] Passwords hashed with argon2id. Refresh tokens stored hashed, rotated, with reuse detection.
 - [x] Rate limiting on auth. Generic login errors ("Email or password is incorrect").
-- [x] Input validated with Zod at the edge. Payload size limits (Express's 100 kB JSON default).
+- [x] Input validated with Zod at the edge. Payload size limits (Express's 100 kB JSON default; 10 MB for `POST /import` only).
 - [x] No secrets or personal data in logs (authorization, cookies and set-cookie are redacted; bodies aren't logged). Request IDs for tracing.
-- [ ] Account deletion removes all data *(done in Phase 1)*. Export gives the user all of their data *(Phase 3)*.
+- [x] Account deletion removes all data *(Phase 1)*. Export gives the user all of their data *(Phase 3)*.
 - [ ] Dependencies scanned in CI (for example `pnpm audit` / Dependabot).

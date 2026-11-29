@@ -106,10 +106,10 @@ habit-tracker/
 │        ├─ types.ts               # entity + DTO types
 │        ├─ schemas.ts             # Zod schemas (request/response validation)
 │        ├─ dates.ts               # LocalDate helpers, week ranges, time zones
-│        ├─ schedule.ts            # isDue, dueDatesInRange
-│        ├─ streaks.ts             # streaks, never-miss-twice
-│        ├─ stats.ts               # consistency, recovery rate, identity votes
-│        └─ review.ts              # week snapshot, Goldilocks suggestions
+│        ├─ designer/              # identity + habit schemas, habit changes, Habit Card text
+│        ├─ tracker/               # check-in schemas, isDue, periods, streaks, never-miss-twice,
+│        │                         # consistency, recovery, votes, Today list, export format
+│        └─ review/                # (Phase 5) week snapshot, Goldilocks suggestions
 ├─ e2e/                            # Playwright tests against the full stack
 ├─ docker-compose.yml              # local Postgres (+ api/web for e2e)
 ├─ docs/                           # this plan
