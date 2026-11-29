@@ -20,6 +20,8 @@ export class ApiError extends Error {
     message: string,
     readonly details: ErrorDetail[] = [],
     readonly requestId?: string,
+    /** On 409 VERSION_CONFLICT / ARCHIVED: the record as it is now on the server. */
+    readonly current?: unknown,
   ) {
     super(message);
   }
@@ -92,8 +94,8 @@ export async function parseResponse<TSchema extends z.ZodType>(
   if (!response.ok && !acceptStatuses.includes(response.status)) {
     const error = ApiErrorBodySchema.safeParse(body);
     if (error.success) {
-      const { code, message, details, requestId } = error.data.error;
-      throw new ApiError(response.status, code, message, details, requestId);
+      const { code, message, details, requestId, current } = error.data.error;
+      throw new ApiError(response.status, code, message, details, requestId, current);
     }
     throw new ApiError(response.status, 'UNKNOWN', `Request failed with status ${response.status}`);
   }

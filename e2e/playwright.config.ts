@@ -43,8 +43,10 @@ export default defineConfig({
         CORS_ORIGINS: `http://localhost:${WEB_PORT}`,
         LOG_LEVEL: 'warn',
         JWT_SECRET: 'e2e-only-jwt-secret-not-used-anywhere-else',
-        // Every test signs up from 127.0.0.1: the production limit (10/min) would block the suite.
+        // Every test (every simulated user and device) calls from 127.0.0.1: the production limits
+        // (10/min for auth, 300/min otherwise, per IP) would block the suite.
         RATE_LIMIT_AUTH_PER_MINUTE: '1000',
+        RATE_LIMIT_PER_MINUTE: '100000',
       },
       reuseExistingServer: !isCI,
       timeout: 60_000,

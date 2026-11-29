@@ -119,27 +119,38 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 
 ---
 
-## Phase 2 · Habit Designer  `size: L`
+## Phase 2 · Habit Designer  `size: L`  ✅ done
 **Goal:** create and manage identities and habits designed with the Four Laws, synced across devices.
 **Spec:** [Module 1: Habit Designer](modules/01-habit-designer.md)
 
 **Shared & backend**
-- [ ] Shared Zod schemas for Identity, Habit, FourLawsDesign, Schedule, Measure (build/break rules)
-- [ ] Prisma: `identities`, `habits` (JSONB design fields, `version`)
-- [ ] Endpoints in [06 §2.3–2.4](06-api-and-sync.md#23-identities-module-1): idempotent `PUT`, `PATCH` with `If-Match` (409), pause/resume (`pausePeriods`), archive/restore, reorder; schedule changes append to `scheduleHistory`
-- [ ] Integration tests: validation, user isolation, idempotent create, version conflict
+- [x] Shared Zod schemas for Identity, Habit, FourLawsDesign, Schedule, Measure (build/break rules in `habitDesignIssues()`), in `packages/shared/src/designer/`, with tests
+- [x] Shared pure functions for every change (`applyHabitChanges`, `withScheduleChange`, `withMeasureChange`, `pauseHabit`, `resumeHabit`, `archiveHabit`, `restoreHabit`, `reorderSortOrders`), used by the API **and** by the web app's optimistic updates, with tests
+- [x] Prisma: `identities`, `habits` (JSONB design fields, `version`), migration `20261129023553_identities_habits` with CHECK constraints
+- [x] Endpoints in [06 §2.3–2.4](06-api-and-sync.md#23-identities-module-1): idempotent `PUT` (201, or 200 for a retry), `PATCH` with `If-Match` (409 `VERSION_CONFLICT` with `current`, 428 without the header), pause/resume (`pausePeriods`), archive/restore ("archive wins": 409 `ARCHIVED`), reorder; schedule changes append to `scheduleHistory`, measure changes to `levelHistory`
+- [x] Integration tests: validation, user isolation, idempotent create, version conflict (plus history, pause/archive, reorder, account deletion)
 
 **Frontend**
-- [ ] Identity form and list
-- [ ] Designer wizard steps 0–6 and 8 (Identity → Basics → 4 Laws → Schedule & measure → Habit Card)
-- [ ] Build vs break mode (inverted prompts) + per-step validation
-- [ ] Suggestions library. `HabitCard` component + text generator (unit tested)
-- [ ] Habits list grouped by identity, with an Active / Paused / Archived filter
-- [ ] Edit (reuses the wizard), pause, archive, restore. Conflict dialog on 409
-- [ ] Wizard draft persistence (on the device)
-- [ ] *(Step 7 "Slip-up plans" is a placeholder until Phase 4)*
+- [x] Identity form and list (`/identities/new`, `/identities/:id`: edit, archive/restore, linked habits)
+- [x] Designer wizard steps 0–6 and 8 (Identity → Basics → 4 Laws → Schedule & measure → Habit Card), per-step validation with the shared schemas
+- [x] Build vs break mode (inverted prompts) + per-step validation
+- [x] Suggestions library (examples for every field, and 7 common-habit templates). `HabitCard` component + text generator (`habitCardText()` in shared, unit tested)
+- [x] Habits list grouped by identity, with an Active / Paused / Archived filter (and move up / down to reorder)
+- [x] Edit (reuses the wizard, sends only the changed fields), pause, archive, restore. Conflict dialog on 409 ("Use the latest version" / "Keep my changes")
+- [x] Wizard draft persistence (on the device, removed on save and on log out)
+- [x] *(Step 7 "Slip-up plans" is a placeholder until Phase 4)*
+- [x] Today lists the active habits with their cues (check-ins come in Phase 3)
+
+**E2E**
+- [x] Identity + build habit end to end, blocked save, break mode, draft after reload, pause/archive/restore (desktop + mobile)
+- [x] **Two devices:** a habit created on the phone appears on the laptop; editing on both at once shows the conflict prompt
 
 **Done when:** all [Module 1 acceptance criteria](modules/01-habit-designer.md#7-acceptance-criteria) pass (except slip-up plans).
+
+**Notes from Phase 2**
+- Habit and identity changes go through the outbox (so they work offline too). A `409 VERSION_CONFLICT` becomes a conflict the user resolves; other rejections are reported under the sync status.
+- `withLock()` now serialises calls within a tab when the Web Locks API is missing, so two changes queued at once can't overwrite each other in storage.
+- The e2e API also raises the general rate limit, because every simulated device calls from 127.0.0.1.
 
 ---
 

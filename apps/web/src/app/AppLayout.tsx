@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { useSettings } from '../api/account';
+import { ConflictDialog } from '../components/ConflictDialog';
 import { BrandMark } from '../components/icons';
 import { NAV_ITEMS } from './navigation';
 import { applyTheme } from './theme';
@@ -13,6 +14,7 @@ export function AppLayout() {
   return (
     <div className="min-h-dvh md:flex">
       <ThemeSync />
+      <ConflictDialog />
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2"

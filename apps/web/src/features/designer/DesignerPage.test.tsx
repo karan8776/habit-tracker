@@ -1,0 +1,333 @@
+import { MISSING_TWO_MINUTE_VERSION, toLocalDate } from '@habit/shared';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { signedInApi } from '../../test/mock-api';
+import { designerRoutes, testHabit, testIdentity } from '../../test/mock-designer-api';
+import { renderApp } from '../../test/render-app';
+
+const next = () => userEvent.click(screen.getByRole('button', { name: 'Next' }));
+const stepHeading = (name: string) => screen.findByRole('heading', { level: 2, name });
+const preview = () => screen.getByRole('region', { name: 'Habit Card preview' });
+
+async function openNewHabit(path = '/habits/new') {
+  const view = renderApp(path);
+  await stepHeading('Identity');
+  return view;
+}
+
+/** Fills in the minimum of a build habit, from Identity to the Habit Card step. */
+async function designBuildHabit() {
+  await userEvent.type(screen.getByLabelText('Identity statement'), 'I am a reader');
+  await next();
+  await stepHeading('Basics');
+  await userEvent.type(screen.getByLabelText('Habit name'), 'Read');
+  await next();
+  await stepHeading('Obvious');
+  await userEvent.type(screen.getByLabelText('I will…'), 'read 10 pages');
+  fireEvent.change(screen.getByLabelText('At'), { target: { value: '21:30' } });
+  await userEvent.type(screen.getByLabelText('In'), 'bed');
+  await next();
+  await stepHeading('Attractive');
+  await next();
+  await stepHeading('Easy');
+  await userEvent.type(screen.getByLabelText('2-minute version'), 'Read one page');
+  await next();
+  await stepHeading('Satisfying');
+  await next();
+  await stepHeading('Schedule');
+  await next();
+  await stepHeading('Slip-up plans');
+  await next();
+  await stepHeading('Habit Card');
+}
+
+describe('Designer: a new build habit', () => {
+  it('creates an identity and a habit end to end, then shows the saved habit', async () => {
+    const backend = designerRoutes();
+    const api = signedInApi(backend.routes);
+    const { router } = await openNewHabit();
+
+    await designBuildHabit();
+    const card = screen.getByRole('region', { name: 'Your Habit Card' });
+    expect(within(card).getByText('I will read 10 pages at 21:30 in bed.')).toBeInTheDocument();
+    expect(within(card).getByText('2-minute version: Read one page.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save habit' }));
+
+    expect(await screen.findByText(/Habit saved/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toMatch(/^\/habits\/[0-9a-f-]{36}$/);
+    await waitFor(() => expect(api.callsTo('PUT /habits/:id')).toHaveLength(1));
+    // In order: the identity first, then the habit that votes for it.
+    const identityCall = api.callsTo('PUT /identities/:id')[0]!;
+    const habitCall = api.callsTo('PUT /habits/:id')[0]!;
+    expect(api.calls.indexOf(identityCall)).toBeLessThan(api.calls.indexOf(habitCall));
+    expect(identityCall.body).toEqual({ statement: 'I am a reader', why: null, goal: null });
+    expect(habitCall.body).toMatchObject({
+      identityId: identityCall.params['id'],
+      kind: 'build',
+      name: 'Read',
+      design: {
+        obvious: {
+          implementationIntention: { behavior: 'read 10 pages', time: '21:30', location: 'bed' },
+        },
+        easy: { twoMinuteVersion: 'Read one page' },
+      },
+      startDate: toLocalDate(),
+    });
+    expect(backend.state.habits).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: 'Read' })).toBeInTheDocument();
+  });
+
+  it('won’t go past Obvious and Easy without the intention and the 2-minute version', async () => {
+    signedInApi();
+    await openNewHabit();
+    await userEvent.click(screen.getByRole('radio', { name: 'Skip for now' }));
+    await next();
+    await userEvent.type(await screen.findByLabelText('Habit name'), 'Read');
+    await next();
+    await stepHeading('Obvious');
+
+    await next();
+    expect(await screen.findByText('What will you do?')).toBeInTheDocument();
+    expect(screen.getByText('When will you do it?')).toBeInTheDocument();
+    expect(screen.getByText('Where will you do it?')).toBeInTheDocument();
+    expect(screen.getByLabelText('I will…')).toHaveFocus();
+    expect(screen.getByRole('heading', { level: 2, name: 'Obvious' })).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('I will…'), 'read');
+    fireEvent.change(screen.getByLabelText('At'), { target: { value: '07:00' } });
+    await userEvent.type(screen.getByLabelText('In'), 'bed');
+    await next();
+    await next();
+    await stepHeading('Easy');
+    await next();
+    expect(await screen.findByText(MISSING_TWO_MINUTE_VERSION)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Easy' })).toBeInTheDocument();
+  });
+
+  it('updates the Habit Card preview live', async () => {
+    signedInApi();
+    await openNewHabit();
+    await userEvent.type(screen.getByLabelText('Identity statement'), 'I am a runner');
+    expect(within(preview()).getByText('I am a runner')).toBeInTheDocument();
+    await next();
+    await userEvent.type(await screen.findByLabelText('Habit name'), 'Run');
+    expect(within(preview()).getByRole('heading', { name: 'Run' })).toBeInTheDocument();
+    await next();
+    await userEvent.type(await screen.findByLabelText('I will…'), 'run 2 km');
+    expect(within(preview()).getByText('I will run 2 km.')).toBeInTheDocument();
+  });
+
+  it('fills a field from an example, ready to edit', async () => {
+    signedInApi();
+    await openNewHabit();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Use example: I am someone who moves every day' }),
+    );
+    expect(screen.getByLabelText('Identity statement')).toHaveValue(
+      'I am someone who moves every day',
+    );
+    expect(screen.getByLabelText('Identity statement')).toHaveFocus();
+  });
+
+  it('starts from a common habit: its name, icon and examples', async () => {
+    signedInApi();
+    await openNewHabit();
+    await userEvent.click(screen.getByRole('radio', { name: 'Skip for now' }));
+    await next();
+    await userEvent.click(await screen.findByRole('button', { name: /Reading/ }));
+    expect(screen.getByLabelText('Habit name')).toHaveValue('Read');
+    expect(screen.getByRole('radio', { name: 'Icon 📖' })).toBeChecked();
+    await next();
+    expect(
+      await screen.findByRole('button', { name: 'Use example: read 10 pages' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('At')).toHaveValue('21:30');
+  });
+
+  it('links an existing identity, preselected from the identity page', async () => {
+    const runner = testIdentity();
+    const reader = testIdentity({
+      id: '5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f',
+      statement: 'I am a reader',
+    });
+    const api = signedInApi(designerRoutes({ identities: [runner, reader], habits: [] }).routes);
+    await openNewHabit(`/habits/new?identity=${reader.id}`);
+    expect(screen.getByRole('radio', { name: 'I am a reader' })).toBeChecked();
+    expect(within(preview()).getByText('I am a reader')).toBeInTheDocument();
+    expect(api.callsTo('PUT /identities/:id')).toHaveLength(0);
+  });
+});
+
+describe('Designer: a habit to break', () => {
+  it('switches every law to its inversion, and needs one strategy', async () => {
+    signedInApi();
+    await openNewHabit();
+    await userEvent.click(screen.getByRole('radio', { name: 'Skip for now' }));
+    await next();
+    await userEvent.click(await screen.findByRole('radio', { name: 'Break a habit' }));
+    expect(screen.getByLabelText('Habit to break')).toBeInTheDocument();
+    for (const law of ['Invisible', 'Unattractive', 'Difficult', 'Unsatisfying']) {
+      expect(screen.getByRole('button', { name: new RegExp(law) })).toBeInTheDocument();
+    }
+    await userEvent.type(screen.getByLabelText('Habit to break'), 'No phone in bed');
+    await next();
+
+    await stepHeading('Invisible');
+    expect(screen.getByText(/how will you remove or hide the cue/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText('I will…')).not.toBeInTheDocument();
+    await next();
+    await stepHeading('Unattractive');
+    expect(screen.getByLabelText('The real costs')).toBeInTheDocument();
+    await next();
+    await stepHeading('Difficult');
+    expect(screen.queryByLabelText('2-minute version')).not.toBeInTheDocument();
+    await next();
+    expect(await screen.findByText(/Add at least one way to break it/)).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Friction added 1'), 'Log out of social apps');
+    await next();
+    await stepHeading('Unsatisfying');
+    expect(screen.getByLabelText('Immediate cost')).toBeInTheDocument();
+    await next();
+    expect(await screen.findByText('Tracked as clean days.')).toBeInTheDocument();
+    expect(
+      within(preview()).getByText('Friction added: Log out of social apps.'),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('Designer: the draft', () => {
+  it('survives leaving the page (or a reload), and can be started over', async () => {
+    signedInApi();
+    const first = await openNewHabit();
+    await userEvent.type(screen.getByLabelText('Identity statement'), 'I am a writer');
+    await next();
+    await userEvent.type(await screen.findByLabelText('Habit name'), 'Journal');
+    first.unmount();
+
+    await act(async () => {
+      renderApp('/habits/new');
+      await Promise.resolve();
+    });
+    expect(await screen.findByText('We restored your unsaved draft.')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Habit name')).toHaveValue('Journal');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    expect(await screen.findByLabelText('Identity statement')).toHaveValue('');
+    expect(screen.queryByText('We restored your unsaved draft.')).not.toBeInTheDocument();
+  });
+
+  it('is deleted once the habit is saved', async () => {
+    signedInApi();
+    const first = await openNewHabit();
+    await designBuildHabit();
+    await userEvent.click(screen.getByRole('button', { name: 'Save habit' }));
+    await screen.findByText(/Habit saved/);
+    first.unmount();
+
+    renderApp('/habits/new');
+    await stepHeading('Identity');
+    expect(screen.queryByText('We restored your unsaved draft.')).not.toBeInTheDocument();
+  });
+});
+
+describe('Designer: editing', () => {
+  const started = testHabit(); // started 2026-11-01
+
+  it('sends only the changed fields with If-Match and today', async () => {
+    const api = signedInApi(designerRoutes({ identities: [], habits: [started] }).routes);
+    renderApp(`/habits/${started.id}/edit`);
+    await stepHeading('Basics');
+    expect(screen.getByRole('radio', { name: 'Build a habit' })).toBeDisabled();
+
+    const name = screen.getByLabelText('Habit name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Evening run');
+    await userEvent.click(screen.getByRole('button', { name: /Schedule/ }));
+    expect(await screen.findByLabelText('Start date')).toHaveAttribute('readonly');
+    await userEvent.click(screen.getByRole('radio', { name: 'Every day' }));
+    await userEvent.click(screen.getByRole('button', { name: /Habit Card/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByText(/Changes saved/)).toBeInTheDocument();
+    await waitFor(() => expect(api.callsTo('PATCH /habits/:id')).toHaveLength(1));
+    const call = api.callsTo('PATCH /habits/:id')[0]!;
+    expect(call.headers.get('If-Match')).toBe('1');
+    expect(call.body).toEqual({
+      name: 'Evening run',
+      schedule: { type: 'daily' },
+      today: toLocalDate(),
+    });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Evening run' }),
+    ).toBeInTheDocument();
+  });
+
+  it('opens on the step asked for (e.g. from a slip-up diagnostic)', async () => {
+    signedInApi(designerRoutes({ identities: [], habits: [started] }).routes);
+    renderApp(`/habits/${started.id}/edit?step=easy`);
+    expect(await stepHeading('Easy')).toBeInTheDocument();
+    expect(screen.getByLabelText('2-minute version')).toHaveValue('Put on running shoes');
+  });
+
+  it('shows the conflict prompt when another device saved first, and can keep my changes', async () => {
+    const backend = designerRoutes({ identities: [], habits: [started] });
+    const api = signedInApi(backend.routes);
+    renderApp(`/habits/${started.id}/edit`);
+    await stepHeading('Basics');
+
+    // Meanwhile, the phone renames it.
+    backend.state.habits = [{ ...started, name: 'Run on the phone', version: 2 }];
+
+    const name = screen.getByLabelText('Habit name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Run on the laptop');
+    await userEvent.click(screen.getByRole('button', { name: /Habit Card/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    const dialog = await screen.findByRole('alertdialog', { name: 'Updated on another device' });
+    expect(dialog).toHaveTextContent('“Morning run” was changed on another device');
+    expect(within(dialog).getByRole('button', { name: 'Use the latest version' })).toHaveFocus();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Keep my changes' }));
+
+    await waitFor(() => expect(api.callsTo('PATCH /habits/:id')).toHaveLength(2));
+    const [refused, kept] = api.callsTo('PATCH /habits/:id');
+    expect(refused!.headers.get('If-Match')).toBe('1');
+    expect(kept!.headers.get('If-Match')).toBe('2');
+    expect(kept!.body).toMatchObject({ name: 'Run on the laptop' });
+    await waitFor(() =>
+      expect(backend.state.habits[0]).toMatchObject({ name: 'Run on the laptop', version: 3 }),
+    );
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('"Use the latest version" keeps the other device’s change', async () => {
+    const backend = designerRoutes({ identities: [], habits: [started] });
+    const api = signedInApi(backend.routes);
+    renderApp(`/habits/${started.id}/edit`);
+    await stepHeading('Basics');
+    backend.state.habits = [{ ...started, name: 'Run on the phone', version: 2 }];
+
+    const name = screen.getByLabelText('Habit name');
+    await userEvent.clear(name);
+    await userEvent.type(name, 'Run on the laptop');
+    await userEvent.click(screen.getByRole('button', { name: /Habit Card/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Use the latest version' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Run on the phone' }),
+    ).toBeInTheDocument();
+    expect(api.callsTo('PATCH /habits/:id')).toHaveLength(1);
+  });
+
+  it('an archived habit must be restored before it can be edited', async () => {
+    signedInApi(
+      designerRoutes({ identities: [], habits: [{ ...started, status: 'archived' }] }).routes,
+    );
+    renderApp(`/habits/${started.id}/edit`);
+    expect(await screen.findByText(/This habit is archived/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+  });
+});

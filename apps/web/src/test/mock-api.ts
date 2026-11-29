@@ -1,5 +1,6 @@
 import type { AuthResponse, Session, Settings, User } from '@habit/shared';
 import { vi } from 'vitest';
+import { designerRoutes } from './mock-designer-api';
 
 export interface MockRequest {
   method: string;
@@ -7,6 +8,8 @@ export interface MockRequest {
   path: string;
   body: unknown;
   headers: Headers;
+  /** Values of `:name` segments when the route is a pattern, e.g. "PUT /habits/:id". */
+  params: Record<string, string>;
 }
 
 export interface MockResponse {
@@ -21,9 +24,36 @@ export type MockRoute =
 const json = (body: unknown, status: number) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
+/** Matches "PUT /habits/123" against "PUT /habits/:id". Exact routes win over patterns. */
+function findRoute(
+  routes: Record<string, MockRoute>,
+  method: string,
+  path: string,
+): { route: MockRoute; params: Record<string, string> } | undefined {
+  const exact = routes[`${method} ${path}`];
+  if (exact) return { route: exact, params: {} };
+  const segments = path.split('/');
+  for (const [key, route] of Object.entries(routes)) {
+    const [routeMethod, routePath = ''] = key.split(' ');
+    const pattern = routePath.split('/');
+    if (routeMethod !== method || pattern.length !== segments.length) continue;
+    const params: Record<string, string> = {};
+    const matches = pattern.every((part, i) => {
+      if (part.startsWith(':')) {
+        params[part.slice(1)] = decodeURIComponent(segments[i]!);
+        return true;
+      }
+      return part === segments[i];
+    });
+    if (matches) return { route, params };
+  }
+  return undefined;
+}
+
 /**
- * Replaces `fetch` with a tiny fake API: routes are keyed "METHOD /path" (after /api/v1).
- * Unknown routes answer 404 in the standard error format. Every call is recorded.
+ * Replaces `fetch` with a tiny fake API: routes are keyed "METHOD /path" (after /api/v1), and may
+ * use `:name` segments. Unknown routes answer 404 in the standard error format. Every call is
+ * recorded.
  */
 export function mockApi(initialRoutes: Record<string, MockRoute> = {}) {
   const routes = { ...initialRoutes };
@@ -32,15 +62,19 @@ export function mockApi(initialRoutes: Record<string, MockRoute> = {}) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const href = input instanceof Request ? input.url : input instanceof URL ? input.href : input;
     const url = new URL(href, 'http://localhost');
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const path = url.pathname.replace(/^\/api\/v1/, '');
+    const found = findRoute(routes, method, path);
     const request: MockRequest = {
-      method: (init?.method ?? 'GET').toUpperCase(),
-      path: url.pathname.replace(/^\/api\/v1/, ''),
+      method,
+      path,
       body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
       headers: new Headers(init?.headers),
+      params: found?.params ?? {},
     };
     calls.push(request);
 
-    const route = routes[`${request.method} ${request.path}`];
+    const route = found?.route;
     if (!route) {
       return json(
         { error: { code: 'NOT_FOUND', message: `No mock for ${request.method} ${request.path}` } },
@@ -62,9 +96,13 @@ export function mockApi(initialRoutes: Record<string, MockRoute> = {}) {
     on(route: string, response: MockRoute) {
       routes[route] = response;
     },
-    /** Calls to one route, e.g. `api.callsTo('PATCH /me/settings')`. */
+    /** Calls to one route, e.g. `api.callsTo('PATCH /me/settings')` or `'PUT /habits/:id'`. */
     callsTo(route: string) {
-      return calls.filter((call) => `${call.method} ${call.path}` === route);
+      return calls.filter(
+        (call) =>
+          `${call.method} ${call.path}` === route ||
+          findRoute({ [route]: {} }, call.method, call.path) !== undefined,
+      );
     },
   };
 }
@@ -134,11 +172,15 @@ export function accountRoutes(): Record<string, MockRoute> {
   };
 }
 
-/** The API as a signed-in user sees it (the refresh cookie is valid). */
+/**
+ * The API as a signed-in user sees it (the refresh cookie is valid), with no habits yet.
+ * Pass `designerRoutes(state).routes` in `overrides` to start with some.
+ */
 export function signedInApi(overrides: Record<string, MockRoute> = {}): MockApi {
   return mockApi({
     'POST /auth/refresh': { body: authResponse() },
     ...accountRoutes(),
+    ...designerRoutes().routes,
     ...overrides,
   });
 }

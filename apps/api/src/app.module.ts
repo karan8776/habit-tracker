@@ -10,7 +10,9 @@ import { genRequestId } from './common/http/request-id.js';
 import { throttlerOptions } from './common/rate-limit/throttler.config.js';
 import { type Env, validateEnv } from './config/env.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { HabitsModule } from './modules/habits/habits.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { IdentitiesModule } from './modules/identities/identities.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -45,7 +47,9 @@ import { PrismaModule } from './prisma/prisma.module.js';
     HealthModule,
     AuthModule,
     UsersModule,
-    // Feature modules (identities, habits, entries, …) are added here phase by phase.
+    IdentitiesModule,
+    HabitsModule,
+    // Feature modules (entries, slip-ups, reviews, …) are added here phase by phase.
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

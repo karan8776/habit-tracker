@@ -15,15 +15,20 @@ const CODE_BY_STATUS: Partial<Record<number, ErrorCode>> = {
   [HttpStatus.NOT_FOUND]: ErrorCode.NotFound,
   [HttpStatus.CONFLICT]: ErrorCode.Conflict,
   [HttpStatus.PAYLOAD_TOO_LARGE]: ErrorCode.PayloadTooLarge,
+  [HttpStatus.PRECONDITION_REQUIRED]: ErrorCode.PreconditionRequired,
   [HttpStatus.TOO_MANY_REQUESTS]: ErrorCode.RateLimited,
   [HttpStatus.SERVICE_UNAVAILABLE]: ErrorCode.ServiceUnavailable,
 };
 
-/** Shape services may pass to HttpExceptions: `new ConflictException({ code, message })`. */
+/**
+ * Shape services may pass to HttpExceptions: `new ConflictException({ code, message })`.
+ * A 409 may carry `current`: the record as it is now, so the client can resolve the conflict.
+ */
 const HttpExceptionPayloadSchema = z.looseObject({
   code: z.string().optional(),
   message: z.union([z.string(), z.array(z.string())]).optional(),
   details: z.array(ErrorDetailSchema).optional(),
+  current: z.unknown().optional(),
 });
 
 function codeForStatus(status: number): ErrorCode {
@@ -50,6 +55,8 @@ function fromHttpException(exception: HttpException): ErrorResponse {
         // Never echo internal details for server errors.
         message: status >= 500 ? 'Something went wrong. Please try again.' : message,
         ...(payload?.details && { details: payload.details }),
+        ...(status === (HttpStatus.CONFLICT as number) &&
+          payload?.current !== undefined && { current: payload.current }),
       },
     },
   };

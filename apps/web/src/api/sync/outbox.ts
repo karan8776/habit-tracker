@@ -1,3 +1,4 @@
+import { ErrorCode } from '@habit/shared';
 import { hashKey, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { tryWithLock, withLock } from '../../lib/locks';
 import { ApiError, AuthRequiredError, isTransientError } from '../http';
@@ -16,6 +17,7 @@ import { ApiError, AuthRequiredError, isTransientError } from '../http';
  * | success                            | removed, the affected queries are refetched             |
  * | offline / network error / 5xx / 429 | kept; retried with back-off, or when back online        |
  * | session ended (401 after refresh)  | kept; sent after logging in again                       |
+ * | 409 VERSION_CONFLICT, rebasable    | held as a conflict: the user keeps theirs or the latest |
  * | rejected (other 4xx)               | dropped and reported; the server's version is refetched |
  */
 
@@ -23,15 +25,30 @@ import { ApiError, AuthRequiredError, isTransientError } from '../http';
 export interface OutboxOperation<TVariables, TData = unknown> {
   /** Names the change if it is rejected: "Preferences". */
   label: string;
+  /** A more specific name for one change, e.g. the habit's name. Defaults to `label`. */
+  describe?(variables: TVariables): string;
   /** Sends the change. Must be idempotent. */
   send(variables: TVariables): Promise<unknown>;
   /** The cached query this change edits, and how. Applied at once and on top of every refetch. */
   optimistic?: { queryKey: QueryKey; apply(data: TData, variables: TVariables): TData };
   /** Queries to refetch after the change was sent or rejected (default: the optimistic one). */
   invalidates?(variables: TVariables): QueryKey[];
+  /**
+   * For edits sent with `If-Match`: on `409 VERSION_CONFLICT` (the record changed on another
+   * device), the same change on top of the latest version, for "Keep my changes". `latest` is the
+   * optimistic query's data once refetched, `current` the record the 409 carried. Return undefined
+   * if it can't be rebased: the change is then reported as rejected.
+   */
+  rebase?(
+    variables: TVariables,
+    sources: { latest: TData | undefined; current: unknown },
+  ): TVariables | undefined;
 }
 
-type AnyOperation = OutboxOperation<never>;
+/** Any operation, whatever its variables (they are only ever passed back to the same operation). */
+type AnyOperation = Omit<OutboxOperation<never>, 'rebase'> & {
+  rebase?(variables: never, sources: { latest: never; current: unknown }): unknown;
+};
 
 export interface OutboxEntry {
   id: string;
@@ -48,6 +65,17 @@ export interface RejectedChange {
   message: string;
 }
 
+/** A change refused because the record changed on another device. The user decides. */
+export interface OutboxConflict {
+  id: string;
+  kind: string;
+  label: string;
+  message: string;
+  variables: unknown;
+  /** The record as the server had it (from the 409). */
+  current: unknown;
+}
+
 /**
  * - `idle`: nothing to send · `sending`: a change is on its way
  * - `offline`: waiting for a connection · `retrying`: the server failed, trying again soon
@@ -60,6 +88,8 @@ export interface OutboxState {
   entries: readonly OutboxEntry[];
   phase: OutboxPhase;
   rejected: readonly RejectedChange[];
+  /** Edits that conflicted with a change from another device, waiting for the user's choice. */
+  conflicts: readonly OutboxConflict[];
 }
 
 /** Where entries are kept between app launches. */
@@ -84,7 +114,7 @@ const SENDER_LOCK = 'habit-tracker:outbox-sender';
 const DEFAULT_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000];
 
 export class Outbox {
-  private state: OutboxState = { entries: [], phase: 'idle', rejected: [] };
+  private state: OutboxState = { entries: [], phase: 'idle', rejected: [], conflicts: [] };
   private readonly listeners = new Set<() => void>();
   private readonly storage: OutboxStorage;
   private readonly queryClient: QueryClient;
@@ -227,7 +257,7 @@ export class Outbox {
     clearTimeout(this.retryTimer);
     this.unsaved = [];
     await this.updateStorage(() => []);
-    this.setState({ phase: 'idle', rejected: [] });
+    this.setState({ phase: 'idle', rejected: [], conflicts: [] });
   }
 
   /** Drops changes made by other accounts on this device (a different user logged in). */
@@ -238,6 +268,27 @@ export class Outbox {
 
   dismissRejected(): void {
     this.setState({ rejected: [] });
+  }
+
+  /**
+   * Resolves a conflict: `latest` keeps the other device's version (the refused change is already
+   * gone), `mine` sends the same change again on top of the latest version.
+   */
+  async resolveConflict(id: string, choice: 'latest' | 'mine'): Promise<void> {
+    const conflict = this.state.conflicts.find((c) => c.id === id);
+    if (!conflict) return;
+    this.setState({ conflicts: this.state.conflicts.filter((c) => c.id !== id) });
+    if (choice === 'latest') return;
+
+    const operation = this.operations[conflict.kind];
+    const latest = operation?.optimistic
+      ? this.queryClient.getQueryData(operation.optimistic.queryKey)
+      : undefined;
+    const variables = operation?.rebase?.(conflict.variables as never, {
+      latest: latest as never,
+      current: conflict.current,
+    });
+    if (variables !== undefined) await this.enqueue(conflict.kind, variables);
   }
 
   /* ---------- Internals ---------- */
@@ -283,19 +334,30 @@ export class Outbox {
             this.scheduleRetry();
             return;
           }
-          // Rejected by the server (validation, conflict…). Retrying can't help.
+          // Rejected by the server (validation, conflict…). Retrying as is can't help.
           await this.remove(entry.id);
-          this.setState({
-            rejected: [
-              ...this.state.rejected,
-              {
-                id: entry.id,
-                label: operation.label,
-                message:
-                  error instanceof ApiError ? error.message : 'The change could not be saved.',
-              },
-            ],
-          });
+          const label = operation.describe?.(entry.variables as never) ?? operation.label;
+          const message =
+            error instanceof ApiError ? error.message : 'The change could not be saved.';
+          const conflicted =
+            error instanceof ApiError &&
+            error.code === ErrorCode.VersionConflict &&
+            operation.rebase !== undefined;
+          if (conflicted) {
+            const conflict: OutboxConflict = {
+              id: entry.id,
+              kind: entry.kind,
+              label,
+              message,
+              variables: entry.variables,
+              current: error.current,
+            };
+            this.setState({ conflicts: [...this.state.conflicts, conflict] });
+          } else {
+            this.setState({
+              rejected: [...this.state.rejected, { id: entry.id, label, message }],
+            });
+          }
           this.invalidate(operation, entry);
           continue;
         }

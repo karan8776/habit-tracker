@@ -76,16 +76,25 @@ A static JSON list (`features/designer/suggestions.ts`) with examples for each l
 - `HabitCard` (also used on the Habit detail page)
 
 ## 7. Acceptance criteria
-- [ ] I can create an identity and a build habit end-to-end in under 3 minutes.
-- [ ] Save is blocked with a helpful message if the intention or 2-minute version is missing.
-- [ ] Choosing "break" switches every law's prompt to its inversion.
-- [ ] The Habit Card preview updates live and matches the saved habit.
-- [ ] Editing a schedule leaves past entries and past stats unchanged.
-- [ ] Pause, archive and restore work. Archived habits don't appear on Today.
-- [ ] The wizard draft survives a page reload.
-- [ ] A habit created on the phone appears on the laptop after opening the app there.
-- [ ] Editing the same habit on two devices at once shows the conflict prompt instead of silently overwriting.
-- [ ] Unit tests cover the Zod schemas and Habit Card text generation. API tests cover validation and user isolation.
+- [x] I can create an identity and a build habit end-to-end in under 3 minutes. *(e2e `designer.spec.ts`)*
+- [x] Save is blocked with a helpful message if the intention or 2-minute version is missing.
+- [x] Choosing "break" switches every law's prompt to its inversion.
+- [x] The Habit Card preview updates live and matches the saved habit.
+- [x] Editing a schedule leaves past entries and past stats unchanged. *(The change is added to `scheduleHistory` from today; Phase 3's stats read it.)*
+- [x] Pause, archive and restore work. Archived habits don't appear on Today.
+- [x] The wizard draft survives a page reload.
+- [x] A habit created on the phone appears on the laptop after opening the app there.
+- [x] Editing the same habit on two devices at once shows the conflict prompt instead of silently overwriting.
+- [x] Unit tests cover the Zod schemas and Habit Card text generation. API tests cover validation and user isolation.
+- [ ] *Slip-up plans in step 7: Phase 4.*
+
+### As implemented (Phase 2)
+- **Implementation intention time** is a clock time (`HH:MM`, 24-hour), so Today can sort by it and reminders (Phase 6) can use it. Situational cues ("after lunch") go in the habit stack.
+- **Break habits** are tracked as clean days: their measure is always `check`. They don't use the implementation intention, habit stack, 2-minute version or motivation ritual (the wizard hides them and doesn't save leftovers). Their inverted slots are: obvious → *hide the cue* (`environmentCue`); attractive → *the real costs* (`temptationBundle`), *the benefit of avoiding it* (`reframe`), `culture`; easy → *friction added* (`frictionReducers`), `commitmentDevice`; satisfying → *immediate cost* (`immediateReward`), `accountabilityPartner`.
+- **The kind can't change** after creation (past check-ins would change meaning).
+- **The start date** can move only while the habit hasn't started (start date ≥ today), and not into the past.
+- **Archiving** also opens a pause period, so restoring an archived habit doesn't turn the archived weeks into misses. Resuming an archived habit is refused: restore it instead.
+- **Drafts** are kept per account and per habit in `localStorage` (`src/lib/drafts.ts`), and removed on save and on log out.
 
 ## 8. Out of scope here (later)
 Habits Scorecard, Habit Contract, a library of habit templates.
