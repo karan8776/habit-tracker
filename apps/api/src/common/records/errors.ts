@@ -45,8 +45,16 @@ export const ruleViolation = (issues: readonly RuleIssue[]) =>
  * anywhere on Earth right now (UTC+14).
  */
 export function assertPlausibleToday(today: LocalDate, now = new Date()): void {
-  const latestToday = addDays(toLocalDate(now, 'UTC'), 1);
-  if (compareLocalDates(today, latestToday) > 0) {
-    throw ruleViolation([{ path: ['today'], message: 'today can’t be in the future' }]);
-  }
+  assertNotInFuture(today, { path: ['today'], message: 'today can’t be in the future' }, now);
+}
+
+/** The latest calendar day anywhere on Earth right now (UTC+14). */
+export const latestToday = (now = new Date()): LocalDate => addDays(toLocalDate(now, 'UTC'), 1);
+
+/**
+ * A day sent by a device (`today`, or a check-in's date) can't be later than the latest calendar
+ * day anywhere on Earth: the server doesn't know the device's time zone, only that bound.
+ */
+export function assertNotInFuture(date: LocalDate, issue: RuleIssue, now = new Date()): void {
+  if (compareLocalDates(date, latestToday(now)) > 0) throw ruleViolation([issue]);
 }
