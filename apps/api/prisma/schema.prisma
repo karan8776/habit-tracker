@@ -38,6 +38,7 @@ model User {
   settings   Settings?
   identities Identity[]
   habits     Habit[]
+  entries    HabitEntry[]
 
   @@map("users")
 }
@@ -144,7 +145,39 @@ model Habit {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  entries HabitEntry[]
+
   @@index([userId, status, sortOrder])
   @@index([identityId])
   @@map("habits")
+}
+
+// ---------- Phase 3: Tracker (docs/03-data-model.md §3.3) ----------
+
+/// One check-in per habit per day. Keyed by (habit, day), so a check-in from two devices, or a
+/// retry, lands on the same row: the last write wins.
+model HabitEntry {
+  /// Server-generated: the row is identified by (habitId, date).
+  id         String   @id @default(uuid(7)) @db.Uuid
+  /// Denormalised owner, so every query and index can filter by it directly.
+  userId     String   @map("user_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  habitId    String   @map("habit_id") @db.Uuid
+  habit      Habit    @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  /// The user's local calendar day (no time zone)
+  date       DateTime @db.Date
+  /// 'done' | 'minimum' | 'skipped' | 'missed' (CHECK constraint)
+  status     String
+  /// Count or minutes, for count and duration habits
+  value      Float?
+  note       String?
+  skipReason String?  @map("skip_reason")
+  /// +1 on every change (entries are last-write-wins, so it's informational)
+  version    Int      @default(1)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([habitId, date])
+  @@index([userId, date])
+  @@map("habit_entries")
 }

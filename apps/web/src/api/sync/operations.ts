@@ -1,5 +1,8 @@
 import {
   applyHabitChanges,
+  type EntryInput,
+  type HabitEntry,
+  HabitEntrySchema,
   type Habit,
   type HabitAction,
   habitActions,
@@ -18,13 +21,13 @@ import {
   SettingsSchema,
   type UpdateSettingsRequest,
 } from '@habit/shared';
-import { apiRequest } from '../client';
+import { apiRequest, NoContentSchema } from '../client';
 import { queryKeys } from '../query-keys';
 import type { OutboxOperation } from './outbox';
 
 /**
  * Every kind of change that goes through the outbox (works offline, survives restarts).
- * Later phases add check-ins… here. Kinds are stored on the device: never rename one.
+ * Kinds are stored on the device: never rename one.
  */
 export const OutboxKind = {
   UpdateSettings: 'settings.update',
@@ -35,6 +38,8 @@ export const OutboxKind = {
   UpdateHabit: 'habit.update',
   HabitAction: 'habit.action',
   ReorderHabits: 'habit.reorder',
+  PutEntry: 'entry.put',
+  DeleteEntry: 'entry.delete',
 } as const;
 
 const updateSettings: OutboxOperation<UpdateSettingsRequest, Settings> = {
@@ -278,6 +283,62 @@ const reorderHabits: OutboxOperation<ReorderHabitsVariables, Habit[]> = {
   },
 };
 
+/* ---------- Check-ins (Module 2) ---------- */
+
+export interface PutEntryVariables {
+  habitId: string;
+  date: LocalDate;
+  /** Already normalised with the shared rules (`normalizedCheckIn`), as the server will store it. */
+  input: EntryInput;
+  /** The habit's name, to name the check-in in messages. */
+  name: string;
+  /** Stands in for the server's id until the entry is refetched. */
+  id: string;
+  /** When the user checked in (the optimistic entry's timestamps). */
+  at: string;
+}
+
+/**
+ * The day's check-in, applied to the cached entries. Re-applying it (on top of a refetch that
+ * already has it) changes nothing, so a background refresh never doubles it.
+ */
+function withEntry(entries: HabitEntry[], { habitId, date, input, id, at }: PutEntryVariables) {
+  const existing = entries.find((e) => e.habitId === habitId && e.date === date);
+  if (!existing) {
+    return [...entries, { id, habitId, date, ...input, version: 1, createdAt: at, updatedAt: at }];
+  }
+  return entries.map((e) => (e === existing ? { ...e, ...input } : e));
+}
+
+const putEntry: OutboxOperation<PutEntryVariables, HabitEntry[]> = {
+  label: 'Check-in',
+  describe: ({ name }) => `Check-in for ${quoted(name)}`,
+  send: ({ habitId, date, input }) =>
+    apiRequest(path('/habits', habitId, 'entries', date), HabitEntrySchema, {
+      method: 'PUT',
+      json: input,
+    }),
+  optimistic: { queryKey: queryKeys.entries, apply: withEntry },
+};
+
+export interface DeleteEntryVariables {
+  habitId: string;
+  date: LocalDate;
+  name: string;
+}
+
+const deleteEntry: OutboxOperation<DeleteEntryVariables, HabitEntry[]> = {
+  label: 'Undo',
+  describe: ({ name }) => `Undoing the check-in for ${quoted(name)}`,
+  send: ({ habitId, date }) =>
+    apiRequest(path('/habits', habitId, 'entries', date), NoContentSchema, { method: 'DELETE' }),
+  optimistic: {
+    queryKey: queryKeys.entries,
+    apply: (entries, { habitId, date }) =>
+      entries.filter((e) => e.habitId !== habitId || e.date !== date),
+  },
+};
+
 export const outboxOperations = {
   [OutboxKind.UpdateSettings]: updateSettings,
   [OutboxKind.CreateIdentity]: createIdentity,
@@ -287,4 +348,6 @@ export const outboxOperations = {
   [OutboxKind.UpdateHabit]: updateHabit,
   [OutboxKind.HabitAction]: habitAction,
   [OutboxKind.ReorderHabits]: reorderHabits,
+  [OutboxKind.PutEntry]: putEntry,
+  [OutboxKind.DeleteEntry]: deleteEntry,
 };

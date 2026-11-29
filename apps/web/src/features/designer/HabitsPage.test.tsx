@@ -32,6 +32,7 @@ const phone: Habit = testHabit({
     satisfying: {},
   },
   schedule: { type: 'daily' },
+  scheduleHistory: [{ from: '2026-11-01', schedule: { type: 'daily' } }],
   measure: { type: 'check' },
   sortOrder: 2,
 });
@@ -154,9 +155,20 @@ describe('Habit page: pause, archive and restore', () => {
   });
 
   it('an archived habit disappears from Today, and comes back when restored', async () => {
-    const { backend } = setup();
+    const everyDay = { type: 'daily' } as const;
+    const { backend } = setup({
+      identities: [runner],
+      habits: [
+        {
+          ...run,
+          schedule: everyDay,
+          scheduleHistory: [{ from: run.startDate, schedule: everyDay }],
+        },
+        phone,
+      ],
+    });
     const { router } = renderApp('/');
-    const today = await screen.findByRole('list', { name: 'Active habits' });
+    const today = await screen.findByRole('list', { name: 'Today’s habits' });
     expect(within(today).getByRole('link', { name: /Morning run/ })).toBeInTheDocument();
 
     await router.navigate(`/habits/${run.id}`);
@@ -166,14 +178,14 @@ describe('Habit page: pause, archive and restore', () => {
     await waitFor(() => expect(backend.state.habits[0]?.status).toBe('archived'));
 
     await router.navigate('/');
-    const list = await screen.findByRole('list', { name: 'Active habits' });
+    const list = await screen.findByRole('list', { name: 'Today’s habits' });
     expect(within(list).queryByRole('link', { name: /Morning run/ })).not.toBeInTheDocument();
 
     await router.navigate(`/habits/${run.id}`);
     await userEvent.click(await screen.findByRole('button', { name: 'Restore' }));
     await router.navigate('/');
     expect(
-      within(await screen.findByRole('list', { name: 'Active habits' })).getByRole('link', {
+      within(await screen.findByRole('list', { name: 'Today’s habits' })).getByRole('link', {
         name: /Morning run/,
       }),
     ).toBeInTheDocument();

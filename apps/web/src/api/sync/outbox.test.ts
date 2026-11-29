@@ -165,6 +165,22 @@ describe('Outbox', () => {
     expect(second.send).toHaveBeenCalledExactlyOnceWith({ theme: 'dark' });
   });
 
+  it('shows unsent changes again on a cache restored without them (app closed right away)', async () => {
+    const storage = memoryOutboxStorage();
+    const first = setup({ storage, online: false });
+    first.outbox.setUser(ALICE);
+    await first.outbox.enqueue('prefs.update', { theme: 'dark' });
+
+    // The new instance's cache was saved before the change: it says "system".
+    const second = setup({ storage, online: false });
+    expect(prefs(second.queryClient)).toEqual({ theme: 'system', reviewDay: 0 });
+    await second.outbox.reapplyPendingChanges();
+    expect(prefs(second.queryClient)).toEqual({ theme: 'dark', reviewDay: 0 });
+    // Applying again (the cache already had it) changes nothing.
+    await second.outbox.reapplyPendingChanges();
+    expect(prefs(second.queryClient)).toEqual({ theme: 'dark', reviewDay: 0 });
+  });
+
   it('re-applies unsent changes on top of freshly fetched data', async () => {
     const { outbox } = setup({ online: false });
     outbox.setUser(ALICE);

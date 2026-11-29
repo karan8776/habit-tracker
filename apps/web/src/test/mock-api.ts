@@ -1,6 +1,7 @@
 import type { AuthResponse, Session, Settings, User } from '@habit/shared';
 import { vi } from 'vitest';
 import { designerRoutes } from './mock-designer-api';
+import { trackerRoutes } from './mock-tracker-api';
 
 export interface MockRequest {
   method: string;
@@ -10,6 +11,8 @@ export interface MockRequest {
   headers: Headers;
   /** Values of `:name` segments when the route is a pattern, e.g. "PUT /habits/:id". */
   params: Record<string, string>;
+  /** The query string, e.g. `from` in "GET /entries?from=2026-11-01". */
+  query: URLSearchParams;
 }
 
 export interface MockResponse {
@@ -71,6 +74,7 @@ export function mockApi(initialRoutes: Record<string, MockRoute> = {}) {
       body: typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : undefined,
       headers: new Headers(init?.headers),
       params: found?.params ?? {},
+      query: url.searchParams,
     };
     calls.push(request);
 
@@ -174,13 +178,15 @@ export function accountRoutes(): Record<string, MockRoute> {
 
 /**
  * The API as a signed-in user sees it (the refresh cookie is valid), with no habits yet.
- * Pass `designerRoutes(state).routes` in `overrides` to start with some.
+ * Pass `designerRoutes(state).routes` (or `trackerRoutes(state).routes`, which also has the
+ * check-ins) in `overrides` to start with some.
  */
 export function signedInApi(overrides: Record<string, MockRoute> = {}): MockApi {
   return mockApi({
     'POST /auth/refresh': { body: authResponse() },
     ...accountRoutes(),
     ...designerRoutes().routes,
+    ...trackerRoutes().routes,
     ...overrides,
   });
 }

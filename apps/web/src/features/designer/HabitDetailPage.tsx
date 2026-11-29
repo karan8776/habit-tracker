@@ -1,13 +1,20 @@
-import { habitCardText, type Weekday } from '@habit/shared';
+import { habitCardText, habitStats, type LocalDate, type Weekday } from '@habit/shared';
+import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useDesignerActions, useHabit, useHabits, useIdentities } from '../../api/designer';
+import { useEntries } from '../../api/tracker';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
-import { ComingSoon } from '../../components/ComingSoon';
+import { Card } from '../../components/Card';
 import { Notice } from '../../components/Notice';
 import { PageHeader } from '../../components/PageHeader';
 import { SyncStatus } from '../../components/SyncStatus';
+import { useToday } from '../../lib/useToday';
+import { CheckInSheet } from '../tracker/CheckInSheet';
+import { Heatmap } from '../tracker/Heatmap';
+import { StatsGrid } from '../tracker/StatsGrid';
+import { useCheckIn } from '../tracker/useCheckIn';
 import { HabitCard } from './HabitCard';
 import { LoadState } from './LoadState';
 
@@ -23,7 +30,10 @@ const STATUS_TEXT = {
   archived: 'Archived: hidden from Today, history kept',
 } as const;
 
-/** `/habits/:id`: the habit's design and status. Stats and the heatmap come in Phase 3. */
+/**
+ * `/habits/:id` (docs/04-ux-and-navigation.md §2.4): status actions, the stats, a 12-week heatmap
+ * (tap a day to edit or back-fill it) and the Habit Card.
+ */
 export function HabitDetailPage() {
   const { id } = useParams();
   const location = useLocation();
@@ -32,6 +42,10 @@ export function HabitDetailPage() {
   const identities = useIdentities();
   const weekStartsOn: Weekday = useSettings().data?.weekStartsOn ?? 1;
   const actions = useDesignerActions();
+  const entries = useEntries();
+  const today = useToday();
+  const checkIn = useCheckIn();
+  const [editing, setEditing] = useState<LocalDate | null>(null);
   const saved = (location.state as { saved?: string } | null)?.saved;
 
   const back = (
@@ -115,15 +129,54 @@ export function HabitDetailPage() {
           )}
         </div>
 
-        <HabitCard card={card} color={data.color} />
+        {entries.data ? (
+          <>
+            <Card title="Progress">
+              <StatsGrid
+                stats={habitStats(data, entries.data, { today, weekStartsOn })}
+                identity={identity?.statement}
+              />
+            </Card>
+            <Card
+              title="Last 12 weeks"
+              description={
+                data.status === 'archived'
+                  ? 'Restore the habit to edit its days.'
+                  : 'Tap a day to change it, or to log one you forgot.'
+              }
+            >
+              <Heatmap
+                habit={data}
+                entries={entries.data}
+                today={today}
+                weekStartsOn={weekStartsOn}
+                onSelectDay={data.status === 'archived' ? undefined : setEditing}
+              />
+              {!entries.data.some((entry) => entry.habitId === data.id) && (
+                <p className="mt-4 text-sm text-ink-muted">
+                  Habits often look like they’re doing nothing, then compound. Keep going: this is
+                  the Plateau of Latent Potential.
+                </p>
+              )}
+            </Card>
+          </>
+        ) : (
+          <LoadState error={entries.error} onRetry={() => void entries.refetch()} />
+        )}
 
-        <ComingSoon phase={3} title="Progress">
-          <p>
-            Streaks, consistency, recovery rate and a 12-week heatmap will show here, once you start
-            checking in.
-          </p>
-        </ComingSoon>
+        <HabitCard card={card} color={data.color} />
       </div>
+
+      {editing && (
+        <CheckInSheet
+          habit={data}
+          date={editing}
+          today={today}
+          entry={entries.data?.find((e) => e.habitId === data.id && e.date === editing)}
+          onSubmit={(request) => checkIn(data, editing, request)}
+          onClose={() => setEditing(null)}
+        />
+      )}
     </>
   );
 }

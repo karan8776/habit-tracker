@@ -3,6 +3,7 @@ import { Card } from '../../components/Card';
 import { PageHeader } from '../../components/PageHeader';
 import { SyncStatus } from '../../components/SyncStatus';
 import { AccountSection } from './AccountSection';
+import { BackupPanel } from './BackupPanel';
 import { DeleteAccountSection } from './DeleteAccountSection';
 import { DevicesSection } from './DevicesPage';
 import { PreferencesSection } from './PreferencesSection';
@@ -18,11 +19,7 @@ export function SettingsPage() {
         <PreferencesSection />
         <DevicesSection />
 
-        <Card title="Your data" description="Export and import arrive with the tracker (Phase 3).">
-          <p className="text-sm text-ink-muted">
-            Your data lives in your account and syncs to every device you log in on.
-          </p>
-        </Card>
+        <BackupPanel />
 
         <DeleteAccountSection />
 

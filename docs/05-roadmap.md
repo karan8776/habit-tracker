@@ -154,35 +154,44 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 
 ---
 
-## Phase 3 · Tracker  `size: L`  → ★ MVP
+## Phase 3 · Tracker  `size: L`  → ★ MVP  ✅ done
 **Goal:** daily check-ins, stats and never-miss-twice, working offline and syncing between phone and laptop.
 **Spec:** [Module 2: Tracker](modules/02-tracker.md) · [Data Model §5](03-data-model.md#5-derived-metrics-pure-functions-in-packagesshared)
 
 **Shared**
-- [ ] `isDue`, `dueDatesInRange`, `effectiveStatus`, `currentStreak`, `bestStreak`, `neverMissTwiceState`, `consistency`, `recoveryRate`, `identityVotes`, `weekProgress`, **all with edge-case tests** (DST, month and year boundaries, pause, `scheduleHistory`, `timesPerWeek`, break habits)
+- [x] `isDue`, `dueDatesInRange`, `effectiveStatus`, `currentStreak`, `bestStreak`, `neverMissTwiceState`, `consistency`, `recoveryRate`, `identityVotes`, `weekProgress`, **all with edge-case tests** (DST, month and year boundaries, pause, `scheduleHistory`, `timesPerWeek`, break habits), in `packages/shared/src/tracker/`. They share one primitive, `trackingPeriods()`, so they can never disagree
+- [x] Check-in rules shared by the API and the web app's optimistic update: `checkInIssues()`, `normalizedCheckIn()` (a value decides done or minimum against that day's target), plus the Today list (`habitsForToday`, `dayProgress`), milestones and the export file format (`exportFileIssues`)
 
 **Backend**
-- [ ] Prisma: `habit_entries` with `UNIQUE(habit_id, date)`
-- [ ] `GET /entries?from&to&habitId`, `PUT` and `DELETE /habits/:habitId/entries/:date`
-- [ ] `GET /export`, `POST /import?mode=merge|replace` (transactional)
-- [ ] Integration tests: upsert idempotency, date-range queries, user isolation, export → import round-trip
+- [x] Prisma: `habit_entries` with `UNIQUE(habit_id, date)`, `INDEX(user_id, date)` and CHECK constraints (migration `20261129071459_habit_entries`)
+- [x] `GET /entries?from&to&habitId`, `PUT` and `DELETE /habits/:habitId/entries/:date` (`EntriesModule`)
+- [x] `GET /export`, `POST /import?mode=merge|replace` (transactional) (`ExportModule`; the import route alone accepts up to 10 MB)
+- [x] Integration tests: upsert idempotency, date-range queries, user isolation, export → import round-trip (plus concurrent check-ins from two devices, ETag 304, archive wins, merge vs replace, importing into another account, and a failure part-way rolling back)
 
 **Frontend**
-- [ ] Today page: due habits with cue text, sorted by time, progress header + `SyncStatus`
-- [ ] Check-in: done, minimum, skip (reason), slipped (marks missed for now), undo, note, number pad
-- [ ] **Optimistic updates + offline queue** for check-ins
-- [ ] Immediate feedback: animation + toast (streak, identity vote), milestone celebrations
-- [ ] Never-miss-twice banner (missed-once / missed-twice)
-- [ ] Habit detail: stats grid, 12-week heatmap, tap a day to edit or back-fill
-- [ ] Midnight rollover when the app regains focus
-- [ ] Export / import in Settings
+- [x] Today page: due habits with cue text, sorted by time, progress header + `SyncStatus`
+- [x] Check-in: done, minimum, skip (reason), slipped (marks missed for now), undo, note, number pad
+- [x] **Optimistic updates + offline queue** for check-ins (outbox operations `entry.put` / `entry.delete`)
+- [x] Immediate feedback: animation + toast (streak, identity vote), milestone celebrations
+- [x] Never-miss-twice banner (missed-once / missed-twice)
+- [x] Habit detail: stats grid, 12-week heatmap, tap a day to edit or back-fill
+- [x] Midnight rollover when the app regains focus (and every 30 s while open)
+- [x] Export / import in Settings
 
 **E2E**
-- [ ] Create habit → check in → simulate a miss → see banner → recover
-- [ ] **Two devices:** check in on context A → visible on context B after focus
-- [ ] **Offline:** go offline → check in → reload → go online → synced once, no duplicates
+- [x] Create habit → check in → simulate a miss → see banner → recover (Playwright's clock moves the browser's day on)
+- [x] **Two devices:** check in on context A → visible on context B after focus
+- [x] **Offline:** go offline → check in → reload → go online → synced once, no duplicates
 
 **Done when:** all [Module 2 acceptance criteria](modules/02-tracker.md#7-acceptance-criteria) pass. Start using the app daily on both devices, because real data makes Phases 4 and 5 better.
+
+**Notes from Phase 3**
+- **Periods.** A due day for `daily` / `specificDays`, a calendar week for `timesPerWeek`. A partial week (started mid-week, paused, or days skipped) gets a pro-rated target, `ceil(times × eligible days / 7)`, so a 3×/week habit started on Saturday needs 1. Consistency counts a week's target as due, so 2 of 3 is partial credit. A break habit's week with unlogged days is neutral unless a slip was logged.
+- **The device keeps every check-in** in one cached query (about 2,000 a year for 5 habits), fetched from the earliest habit start, so all stats work offline. The 60 s refresh is cheap: `GET /entries` answers `304` when nothing changed. If this grows too big, Phase 8's cursor-based `/sync/pull` is the upgrade.
+- **The server normalises a check-in:** with a value, `done` or `minimum` follows from that day's target (`levelHistory`), whatever the client sent. An archived habit's days can't be changed (`409 ARCHIVED`); a paused one can still be back-filled.
+- **Bug fixed from Phase 1:** `gcTime` was the 30-day cache age, which overflows browser timers (more than 2³¹ − 1 ms), so unobserved queries, including the whole restored cache, were dropped at once and the app opened offline with nothing. It is `Infinity` now. Queued changes are also re-applied when the cache is restored.
+- The slip-up sheet comes in Phase 4: for now "I slipped" marks the day missed, and the missed-twice card links to the Designer.
+- Heatmap cells are 20–24 px, below the 44 px tap-target rule, so 12 weeks fit on a phone. Every day has a text label and is reachable by keyboard; bigger targets (e.g. a zoomed week view on phones) are for Phase 6's accessibility pass.
 
 ---
 

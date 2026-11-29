@@ -235,6 +235,26 @@ export class Outbox {
     }, data);
   }
 
+  /**
+   * Re-applies the queued changes to the cached data. Call it once the cache is restored from the
+   * device: the cache is saved a moment after a change, so an app closed right after a change
+   * offline would otherwise reopen without it on screen (the outbox still has it). Every
+   * operation's `apply` is idempotent, so data that already has a change keeps it once.
+   */
+  async reapplyPendingChanges(): Promise<void> {
+    await this.loaded;
+    const keys = new Map<string, QueryKey>();
+    for (const entry of this.state.entries) {
+      const queryKey = this.operations[entry.kind]?.optimistic?.queryKey;
+      if (queryKey) keys.set(hashKey(queryKey), queryKey);
+    }
+    for (const queryKey of keys.values()) {
+      this.queryClient.setQueryData(queryKey, (data: unknown) =>
+        data === undefined ? data : this.withPendingChanges(queryKey, data),
+      );
+    }
+  }
+
   /** Sends queued changes now, if possible. Safe to call any time. */
   flush(): Promise<void> {
     if (this.flushing) {

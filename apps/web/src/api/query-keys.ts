@@ -7,5 +7,7 @@ export const queryKeys = {
   identities: ['identities'],
   /** Every habit (all statuses), so pause / archive / restore never need another fetch. */
   habits: ['habits'],
+  /** Every check-in of every habit, so stats and streaks are computed on the device (offline too). */
+  entries: ['entries'],
   readiness: ['system', 'ready'],
 } as const;
