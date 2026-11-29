@@ -1,3 +1,5 @@
+import { differenceInDays, type LocalDate, localDateToUtcMidnight } from '@habit/shared';
+
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 24 * 60 * 60],
   ['month', 30 * 24 * 60 * 60],
@@ -32,4 +34,25 @@ export function weekdayNames(locale?: string): string[] {
   const format = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
   // 2026-11-29 is a Sunday.
   return Array.from({ length: 7 }, (_, day) => format.format(Date.UTC(2026, 10, 29 + day)));
+}
+
+/** A calendar day (`YYYY-MM-DD`), formatted: "Sunday, 29 November" by default. */
+export function formatDay(
+  date: LocalDate,
+  options: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long' },
+  locale?: string,
+): string {
+  // The day as UTC midnight, formatted in UTC: no time zone can move it to another day.
+  return new Intl.DateTimeFormat(locale, { ...options, timeZone: 'UTC' }).format(
+    localDateToUtcMidnight(date),
+  );
+}
+
+/** "today", "yesterday", "on Monday" (this past week) or "on 3 Nov". */
+export function relativeDay(date: LocalDate, today: LocalDate, locale?: string): string {
+  const days = differenceInDays(today, date);
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days > 1 && days < 7) return `on ${formatDay(date, { weekday: 'long' }, locale)}`;
+  return `on ${formatDay(date, { day: 'numeric', month: 'short' }, locale)}`;
 }

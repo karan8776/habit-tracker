@@ -1,65 +1,171 @@
-import type { Weekday } from '@habit/shared';
+import {
+  addDays,
+  currentStreak,
+  dayProgress,
+  dayStatus,
+  type Habit,
+  habitsForToday,
+  type LocalDate,
+  measureOn,
+  measureTarget,
+  neverMissTwiceState,
+  streakUnit,
+  type Weekday,
+  weekProgress,
+} from '@habit/shared';
+import { type ReactNode, useState } from 'react';
 import { useSettings } from '../../api/account';
 import { useHabits } from '../../api/designer';
+import { useEntries } from '../../api/tracker';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
-import { ComingSoon } from '../../components/ComingSoon';
 import { PageHeader } from '../../components/PageHeader';
 import { SyncStatus } from '../../components/SyncStatus';
-import { HabitSummary } from '../designer/HabitSummary';
+import { formatDay } from '../../lib/format';
+import { useToday } from '../../lib/useToday';
+import { LoadState } from '../designer/LoadState';
+import { CheckInSheet } from './CheckInSheet';
+import { HabitRow } from './HabitRow';
+import { quoteOfTheDay } from './quotes';
+import { RecoveryBanner } from './RecoveryBanner';
+import { useCheckIn } from './useCheckIn';
 
-const formatToday = () =>
-  new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(
-    new Date(),
-  );
+interface OpenSheet {
+  habitId: string;
+  view: 'menu' | 'value';
+}
 
 /**
- * Today. Phase 2 lists the active habits with their cues (paused and archived ones never show);
- * Phase 3 turns this into the daily check-in.
+ * Today (docs/modules/02-tracker.md §3.1): the habits due today with their cues, ordered by time,
+ * one tap to check in, and the never-miss-twice banners on top. "Today" follows the device's
+ * calendar and rolls over at midnight.
  */
 export function TodayPage() {
+  const today = useToday();
   const habits = useHabits();
+  const entries = useEntries();
   const weekStartsOn: Weekday = useSettings().data?.weekStartsOn ?? 1;
-  const active = habits.data?.filter((habit) => habit.status === 'active') ?? [];
+  const checkIn = useCheckIn();
+  const [sheet, setSheet] = useState<OpenSheet | null>(null);
+
+  const header = (aside?: ReactNode) => (
+    <PageHeader title="Today" eyebrow={formatDay(today)} aside={<SyncStatus />}>
+      {aside}
+      <blockquote className="mt-2 italic">“{quoteOfTheDay(today)}”</blockquote>
+    </PageHeader>
+  );
+
+  if (!habits.data || !entries.data) {
+    const error = habits.error ?? entries.error;
+    return (
+      <>
+        {header()}
+        <LoadState
+          error={error}
+          onRetry={() => void Promise.all([habits.refetch(), entries.refetch()])}
+        />
+      </>
+    );
+  }
+
+  const all = habits.data;
+  const log = entries.data;
+  const options = { today, weekStartsOn };
+  const due = habitsForToday(all, log, options);
+  const active = all.filter((habit) => habit.status === 'active');
+  const progress = dayProgress(due, log, today);
+  const entryOf = (habit: Habit, date: LocalDate = today) =>
+    log.find((entry) => entry.habitId === habit.id && entry.date === date);
+  const yesterday = addDays(today, -1);
+
+  const banners = due
+    .map((habit) => ({ habit, state: neverMissTwiceState(habit, log, options) }))
+    .filter(({ state }) => state.state !== 'on-track');
+
+  const takesValue = (habit: Habit) => measureTarget(measureOn(habit, today)) !== undefined;
+  const check = (habit: Habit) => {
+    const entry = entryOf(habit);
+    if (entry && (entry.status === 'done' || entry.status === 'minimum')) {
+      checkIn(habit, today, null); // tapping again undoes it
+    } else if (takesValue(habit)) {
+      setSheet({ habitId: habit.id, view: 'value' });
+    } else {
+      checkIn(habit, today, { status: 'done' });
+    }
+  };
+  const open = sheet && all.find((habit) => habit.id === sheet.habitId);
 
   return (
     <>
-      <PageHeader title="Today" eyebrow={formatToday()} aside={<SyncStatus />}>
-        <blockquote className="italic">
-          “Every action you take is a vote for the type of person you wish to become.”
-        </blockquote>
-      </PageHeader>
-
-      <div className="space-y-6">
-        {habits.data && (
-          <Card
-            title="Your habits"
-            description="Each one with its cue: when, where and after what."
-          >
-            {active.length === 0 ? (
-              <div className="flex flex-col items-start gap-3 text-sm text-ink-muted">
-                <p>No active habits yet. Start small: one habit, designed on purpose.</p>
-                <ButtonLink to="/habits/new">Design a habit</ButtonLink>
-              </div>
-            ) : (
-              <ul aria-label="Active habits" className="divide-y divide-line">
-                {active.map((habit) => (
-                  <li key={habit.id}>
-                    <HabitSummary habit={habit} habits={habits.data} weekStartsOn={weekStartsOn} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        )}
-
-        <ComingSoon phase={3} title="Check-ins">
-          <p>
-            One tap to check in. Log the <strong>2-minute version</strong> on hard days. Missed one?
-            You will see a gentle <strong>never miss twice</strong> reminder the next day.
+      {header(
+        due.length > 0 && (
+          <p className="font-medium text-ink">
+            {progress.completed === progress.due && progress.due > 0
+              ? `All ${progress.due} done today. That’s a vote for who you’re becoming.`
+              : `${progress.completed} of ${progress.due} done today`}
           </p>
-        </ComingSoon>
+        ),
+      )}
+
+      <div className="space-y-4">
+        {banners.map(({ habit, state }) => (
+          <RecoveryBanner
+            key={habit.id}
+            habit={habit}
+            state={state}
+            today={today}
+            onDoIt={() => checkIn(habit, today, { status: 'minimum' })}
+          />
+        ))}
+
+        <Card title="Due today" description="Each with its cue: when, where and after what.">
+          {active.length === 0 ? (
+            <div className="flex flex-col items-start gap-3 text-sm text-ink-muted">
+              <p>No active habits yet. Start small: one habit, designed on purpose.</p>
+              <ButtonLink to="/habits/new">Design a habit</ButtonLink>
+            </div>
+          ) : due.length === 0 ? (
+            <p className="text-sm text-ink-muted">
+              Nothing is due today. Rest is part of the plan: see you tomorrow.
+            </p>
+          ) : (
+            <ul aria-label="Today’s habits" className="divide-y divide-line">
+              {due.map((habit) => (
+                <li key={habit.id}>
+                  <HabitRow
+                    habit={habit}
+                    habits={all}
+                    today={today}
+                    entry={entryOf(habit)}
+                    streak={currentStreak(habit, log, options)}
+                    streakUnit={streakUnit(habit, today)}
+                    week={weekProgress(habit, log, today, options)}
+                    askAboutYesterday={
+                      habit.kind === 'break' &&
+                      dayStatus(habit, log, yesterday, today) === 'unlogged'
+                    }
+                    onCheck={() => check(habit)}
+                    onMore={() => setSheet({ habitId: habit.id, view: 'menu' })}
+                    onLogYesterday={(status) => checkIn(habit, yesterday, { status })}
+                  />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
+
+      {open && sheet && (
+        <CheckInSheet
+          habit={open}
+          date={today}
+          today={today}
+          entry={entryOf(open)}
+          initialView={sheet.view}
+          onSubmit={(request) => checkIn(open, today, request)}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </>
   );
 }

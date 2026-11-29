@@ -113,6 +113,23 @@
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
+/* Motion: the check-in "pop" (Law 4: make it satisfying). Used with motion-safe: only. */
+@theme {
+  --animate-pop: pop 320ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+
+  @keyframes pop {
+    0% {
+      transform: scale(0.85);
+    }
+    60% {
+      transform: scale(1.12);
+    }
+    100% {
+      transform: scale(1);
+    }
+  }
+}
+
 @layer base {
   body {
     @apply bg-canvas text-ink font-sans antialiased;
