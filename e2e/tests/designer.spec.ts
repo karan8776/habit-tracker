@@ -98,6 +98,11 @@ test.describe('Habit Designer', () => {
     await expect(page.getByText(/Paused: no days are due/)).toBeVisible();
     await page.getByRole('button', { name: 'Resume' }).click();
     await page.getByRole('button', { name: 'Archive' }).click();
+    // Archiving asks first.
+    await page
+      .getByRole('dialog', { name: /^Archive “/ })
+      .getByRole('button', { name: 'Archive habit' })
+      .click();
     await expect(page.getByText(/Archived: hidden from Today/)).toBeVisible();
     await expect(syncStatus(page, 'Synced')).toBeVisible();
 

@@ -9,9 +9,12 @@ import { gzipSync } from 'node:zlib';
 
 /**
  * Gzipped kB (1000 bytes, as Vite reports them). Before UX-1, with one bundle for every screen,
- * the JavaScript was 212 kB.
+ * the JavaScript was 212 kB. UX-1 and UX-2 kept it under 190 kB; from UX-3 the JavaScript
+ * baseline is 1 MB (a project decision), so Motion can animate the first screen's sheets,
+ * toasts and (UX-4, UX-5) check-ins directly. The report still prints the real size: keep an eye
+ * on it.
  */
-const BUDGET_KB = { js: 190, css: 10 };
+const BUDGET_KB = { js: 1000, css: 10 };
 
 const dist = new URL('../dist/', import.meta.url);
 const html = await readFile(new URL('index.html', dist), 'utf8');

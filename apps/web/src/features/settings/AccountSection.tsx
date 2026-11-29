@@ -7,6 +7,7 @@ import {
   type UpdateProfileRequest,
   UpdateProfileRequestSchema,
 } from '@habit/shared';
+import { AnimatePresence } from 'motion/react';
 import { useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -16,8 +17,10 @@ import { ApiError } from '../../api/client';
 import { useOnline } from '../../api/online';
 import { useOutboxState } from '../../api/sync/outbox-context';
 import { useAuth, useCurrentAccount } from '../../app/auth/auth-context';
+import { ActionSheet } from '../../components/ActionSheet';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { LogOutIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { TextField } from '../../components/TextField';
 import { PasswordStrengthMeter } from '../auth/PasswordStrengthMeter';
@@ -81,39 +84,42 @@ function LogoutButton() {
   const { entries } = useOutboxState();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const waiting = entries.length;
 
   const run = async () => {
+    setConfirming(false);
     setBusy(true);
     await logout();
   };
 
-  if (confirming) {
-    return (
-      <div className="flex w-full flex-col gap-2">
-        <Notice tone="warning">
-          {entries.length === 1 ? '1 change hasn’t' : `${entries.length} changes haven’t`} synced
-          yet. Logging out deletes {entries.length === 1 ? 'it' : 'them'} from this device.
-        </Notice>
-        <div className="flex gap-2">
-          <Button variant="danger" busy={busy} onClick={() => void run()}>
-            Log out anyway
-          </Button>
-          <Button variant="ghost" onClick={() => setConfirming(false)}>
-            Cancel
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <Button
-      variant="ghost"
-      busy={busy}
-      onClick={() => (entries.length > 0 ? setConfirming(true) : void run())}
-    >
-      Log out
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        busy={busy}
+        onClick={() => (waiting > 0 ? setConfirming(true) : void run())}
+      >
+        Log out
+      </Button>
+      <AnimatePresence>
+        {confirming && (
+          <ActionSheet
+            key="log-out"
+            title="Log out?"
+            description={`${waiting === 1 ? '1 change hasn’t' : `${waiting} changes haven’t`} synced yet. Logging out deletes ${waiting === 1 ? 'it' : 'them'} from this device.`}
+            actions={[
+              {
+                label: 'Log out anyway',
+                icon: <LogOutIcon />,
+                destructive: true,
+                onSelect: () => void run(),
+              },
+            ]}
+            onClose={() => setConfirming(false)}
+          />
+        )}
+      </AnimatePresence>
+    </>
   );
 }
 

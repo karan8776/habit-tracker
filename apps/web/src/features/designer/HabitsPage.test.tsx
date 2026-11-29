@@ -172,7 +172,19 @@ describe('Habit page: pause, archive and restore', () => {
     expect(within(today).getByRole('link', { name: /Morning run/ })).toBeInTheDocument();
 
     await router.navigate(`/habits/${run.id}`);
+    // Archiving asks first; Cancel leaves the habit as it was.
     await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    const confirm = screen.getByRole('dialog', { name: 'Archive “Morning run”?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(/· Active/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Archive “Morning run”?' })).getByRole('button', {
+        name: 'Archive habit',
+      }),
+    );
     expect(await screen.findByText(/Archived: hidden from Today/)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Edit design' })).not.toBeInTheDocument();
     await waitFor(() => expect(backend.state.habits[0]?.status).toBe('archived'));
@@ -256,6 +268,12 @@ describe('Identities', () => {
     expect(patch.body).toEqual({ statement: 'I am a marathon runner' });
 
     await userEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Archive “I am a marathon runner”?' })).getByRole(
+        'button',
+        { name: 'Archive identity' },
+      ),
+    );
     expect(await screen.findByText('Archived')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
     expect(await screen.findByRole('button', { name: 'Archive' })).toBeInTheDocument();

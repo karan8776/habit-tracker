@@ -8,12 +8,15 @@ import {
   type LocalDate,
   type Weekday,
 } from '@habit/shared';
+import { AnimatePresence } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type FieldErrors, FormProvider, type Resolver, useForm, useWatch } from 'react-hook-form';
 import { deviceToday, useDesignerActions } from '../../api/designer';
 import { useHabitPlans, usePlannerActions } from '../../api/slip-ups';
-import { Button } from '../../components/Button';
 import { ActionBar } from '../../components/ActionBar';
+import { ActionSheet } from '../../components/ActionSheet';
+import { Button } from '../../components/Button';
+import { TrashIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { useAppNavigate } from '../../lib/useAppNavigate';
 import {
@@ -142,6 +145,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
   const [step, setStep] = useState<StepId>(props.initialStep ?? draft.step);
   const [reached, setReached] = useState(draft.reached);
   const [showRestored, setShowRestored] = useState(restored);
+  const [confirmStartOver, setConfirmStartOver] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string>();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
@@ -311,7 +315,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
               </span>
               <button
                 type="button"
-                onClick={startOver}
+                onClick={() => setConfirmStartOver(true)}
                 className="press font-medium text-brand underline underline-offset-4"
               >
                 Start over
@@ -428,6 +432,28 @@ export function DesignerWizard(props: DesignerWizardProps) {
           </div>
         )}
       </div>
+
+      <AnimatePresence>
+        {confirmStartOver && (
+          <ActionSheet
+            key="start-over"
+            title="Start over?"
+            description="The changes in your unsaved draft are discarded, and the design starts again."
+            actions={[
+              {
+                label: 'Discard draft',
+                icon: <TrashIcon />,
+                destructive: true,
+                onSelect: () => {
+                  setConfirmStartOver(false);
+                  startOver();
+                },
+              },
+            ]}
+            onClose={() => setConfirmStartOver(false)}
+          />
+        )}
+      </AnimatePresence>
     </FormProvider>
   );
 }
