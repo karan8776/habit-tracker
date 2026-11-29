@@ -93,6 +93,12 @@ export const ChevronLeftIcon = (props: IconProps) => (
 );
 
 /** The app mark: same as the favicon and PWA icons. */
+export const ChevronDownIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="m5 9 7 7 7-7" />
+  </Icon>
+);
+
 export const BrandMark = (props: IconProps) => (
   <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" {...props}>
     <rect width="64" height="64" rx="14" className="fill-brand" />

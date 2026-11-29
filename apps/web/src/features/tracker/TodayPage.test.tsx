@@ -281,6 +281,10 @@ describe('Never miss twice', () => {
     setup({ entries: [testEntry(run.id, '2026-11-07', 'done')] });
     renderApp('/');
     const card = await screen.findByRole('region', { name: 'Restart small: Morning run' });
+    // Push-ups needs a card too: with two, each is one line until it's opened (UX-4).
+    await userEvent.click(
+      within(card).getByRole('button', { name: 'Restart small · Morning run' }),
+    );
     expect(card).toHaveTextContent('Missing twice is the start of a new habit.');
     expect(within(card).getByRole('link', { name: 'Redesign the habit' })).toHaveAttribute(
       'href',
@@ -300,6 +304,138 @@ describe('Never miss twice', () => {
       ),
     );
     expect(screen.queryByText('Log yesterday?')).not.toBeInTheDocument();
+  });
+});
+
+describe('Layout (docs/08-mobile-app-experience.md §4.2)', () => {
+  it('the header: a greeting, the day’s progress and this week, a day at a time', async () => {
+    setup();
+    renderApp('/');
+    await todayList();
+    expect(screen.getByText('Good morning, Karan')).toBeInTheDocument();
+    const week = screen.getByRole('list', { name: 'This week' });
+    const days = within(week).getAllByRole('listitem');
+    // Weeks start on Monday. On Monday 9 the run and the break habit were done; Push-ups and the
+    // Mon/Wed/Fri swim weren't.
+    expect(days.map((day) => day.textContent)).toEqual([
+      'MMonday: 2 of 4 done',
+      'TTuesday: 0 of 3 done',
+      'WWednesday: to come',
+      'TThursday: to come',
+      'FFriday: to come',
+      'SSaturday: to come',
+      'SSunday: to come',
+    ]);
+    expect(days[1]).toHaveAttribute('aria-current', 'date');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Mark Morning run done' }));
+    expect(screen.getByText('1 of 3 done today')).toBeInTheDocument();
+    expect(days[1]).toHaveTextContent('Tuesday: 1 of 3 done');
+  });
+
+  it('the quote of the day is one line until it’s tapped', async () => {
+    setup();
+    renderApp('/');
+    await todayList();
+    const quote = screen.getByRole('button', { name: /^“.+”$/ });
+    expect(quote).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(quote);
+    expect(quote).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('habits are in sections by the time of day, each heading with its first habit', async () => {
+    const lunch = habit('66666666-6666-4666-8666-666666666666', 'Walk after lunch', {
+      time: '12:30',
+    });
+    setup({ habits: [run, pushUps, phone, lunch] });
+    renderApp('/');
+    const items = within(await todayList()).getAllByRole('listitem');
+    expect(
+      items.map((item) => [
+        within(item).queryByRole('heading', { level: 2 })?.textContent,
+        within(item).getAllByRole('link')[0]!.textContent,
+      ]),
+    ).toEqual([
+      ['Morning', 'Morning run'],
+      ['Afternoon', 'Walk after lunch'],
+      ['Evening', 'Push-ups'],
+      ['Anytime', 'No phone in bed'],
+    ]);
+  });
+
+  it('a timesPerWeek habit shows its week as dots', async () => {
+    const strength = habit('77777777-7777-4777-8777-777777777777', 'Strength', {
+      schedule: { type: 'timesPerWeek', times: 3 },
+    });
+    setup({ habits: [strength], entries: [testEntry(strength.id, '2026-11-09', 'done')] });
+    renderApp('/');
+    const card = within(await todayList()).getByRole('listitem');
+    expect(card).toHaveTextContent('1 / 3 this week');
+  });
+
+  it('two never-miss-twice cards are one line each, with “Do it”; one opens on tap', async () => {
+    setup({ entries: [testEntry(run.id, '2026-11-08', 'done')] });
+    renderApp('/');
+    const runCard = await screen.findByRole('region', { name: 'Never miss twice: Morning run' });
+    const pushUpsCard = screen.getByRole('region', { name: 'Restart small: Push-ups' });
+    for (const card of [runCard, pushUpsCard]) {
+      expect(within(card).getByRole('button', { name: /^Do the 2-minute version/ })).toBeVisible();
+      expect(within(card).queryByRole('button', { name: /What got in the way/ })).toBeNull();
+    }
+    const toggle = within(runCard).getByRole('button', { name: 'Never miss twice · Morning run' });
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      within(runCard).getByRole('button', { name: 'What got in the way of Morning run?' }),
+    ).toBeVisible();
+    await userEvent.click(toggle);
+    expect(within(runCard).queryByRole('button', { name: /What got in the way/ })).toBeNull();
+  });
+
+  it('a single card starts open, with its message and actions', async () => {
+    // Only Push-ups (never logged) needs a card.
+    setup();
+    renderApp('/');
+    const card = await screen.findByRole('region', { name: 'Restart small: Push-ups' });
+    expect(within(card).getByText(/Missing twice is the start of a new habit/)).toBeVisible();
+    expect(within(card).getByRole('link', { name: 'Redesign the habit' })).toBeVisible();
+  });
+
+  it('three or more never-miss-twice cards collapse into “3 habits need you”', async () => {
+    const stretch = habit('66666666-6666-4666-8666-666666666666', 'Stretch', { time: '07:30' });
+    setup({ habits: [run, stretch, pushUps], entries: [] });
+    renderApp('/');
+    const group = await screen.findByRole('region', { name: '3 habits need you' });
+    expect(screen.queryByRole('region', { name: /Morning run/ })).not.toBeInTheDocument();
+    await userEvent.click(within(group).getByRole('button', { name: /3 habits need you/ }));
+    for (const name of ['Morning run', 'Stretch', 'Push-ups']) {
+      const card = within(group).getByRole('region', { name: `Restart small: ${name}` });
+      expect(
+        within(card).getByRole('button', { name: `Do the 2-minute version of ${name}` }),
+      ).toBeVisible();
+    }
+  });
+
+  it('all done: the ring is full and a card says it’s a vote for who you’re becoming', async () => {
+    setup({
+      entries: [
+        ...recent,
+        testEntry(run.id, '2026-11-10', 'done'),
+        testEntry(pushUps.id, '2026-11-10', 'done', { value: 20 }),
+        testEntry(phone.id, '2026-11-10', 'done'),
+      ],
+    });
+    renderApp('/');
+    await todayList();
+    expect(screen.getByText('All 3 done today')).toBeInTheDocument();
+    expect(screen.getByText(/That’s a vote for who you’re becoming/)).toBeInTheDocument();
+  });
+
+  it('nothing due today: a calm card', async () => {
+    setup({ habits: [monWedFri] });
+    renderApp('/');
+    expect(await screen.findByText('Nothing is due today.')).toBeInTheDocument();
+    expect(screen.getByText('Rest is part of the plan: see you tomorrow.')).toBeInTheDocument();
   });
 });
 

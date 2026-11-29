@@ -285,11 +285,11 @@ UX-1 Foundation ─► UX-2 App shell ─► UX-3 Sheets & toasts ─► UX-4 To
 **Done when:** every sheet can be dragged closed on a phone and closed with Escape or the × on a laptop, screen readers announce sheets and toasts as before, and the check-in / slip-up flows behave as before.
 
 ### UX-4 · Today layout  `size: M`
-- [ ] Header: greeting, daily `ProgressRing` (due vs completed, from `dayProgress`), and a read-only week strip of mini rings (completion per day from the cached entries, using the shared rules)
-- [ ] Compact never-miss-twice cards (one line, tap to expand, "Do it" always visible). Three or more collapse into one group card
-- [ ] `HabitCard` for Today: tinted in the habit's colour when done, 56 px check button, cue line, streak chip, dots for `timesPerWeek`, a value ring for count and duration habits
-- [ ] Sections by intention time (Morning before 12:00, Afternoon before 17:00, Evening, Anytime), still sorted by time inside each
-- [ ] Quote of the day as one muted line. "All done today" card. Nothing-due and no-habits empty states restyled
+- [x] Header: greeting, daily `ProgressRing` (due vs completed, from `dayProgress`), and a read-only week strip of mini rings (completion per day from the cached entries, using the shared rules)
+- [x] Compact never-miss-twice cards (one line, tap to expand, "Do it" always visible). Three or more collapse into one group card
+- [x] `TodayHabitCard`: tinted in the habit's colour when done, 56 px check button, cue line, streak chip, dots for `timesPerWeek`, a value ring for count and duration habits
+- [x] Sections by intention time (Morning before 12:00, Afternoon before 17:00, Evening, Anytime), still sorted by time inside each
+- [x] Quote of the day as one muted line. "All done today" card. Nothing-due and no-habits empty states restyled
 
 **Done when:** on a 393 × 852 screen with two banners, the first habit is visible without scrolling. All [Module 2 acceptance criteria](modules/02-tracker.md#7-acceptance-criteria) still pass.
 

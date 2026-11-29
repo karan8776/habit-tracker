@@ -83,7 +83,7 @@ Must-test edge cases: month and year boundaries, DST changes, leap day, `specifi
 ## 6. Components & API
 **API** ([06 §2.5](../06-api-and-sync.md#25-entries--check-ins-module-2)): `GET /entries?from&to&habitId`, `PUT /habits/:habitId/entries/:date`, `DELETE /habits/:habitId/entries/:date`, plus `GET /export` and `POST /import`. Prisma table: `habit_entries` (`UNIQUE(habit_id, date)`).
 
-**Components:** `TodayPage`, `HabitRow`, `CheckInSheet`, `NumberPad`, `RecoveryBanner`, `Toast`, `SyncStatus`, `HabitDetailPage`, `StatsGrid`, `Heatmap`, `DayEditSheet`, `BackupPanel`.
+**Components:** `TodayPage`, `TodaySummary` (greeting, progress ring, week strip), `TodayHabitCard`, `CheckInSheet`, `NumberPad`, `RecoveryBanner`, `Toast`, `SyncStatus`, `HabitDetailPage`, `StatsGrid`, `Heatmap`, `DayEditSheet`, `BackupPanel`.
 
 ## 7. Acceptance criteria
 - [x] Today shows exactly the habits due today, with their cue text. *(`TodayPage.test.tsx`; the rules: `today.test.ts`)*

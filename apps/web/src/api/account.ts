@@ -18,10 +18,15 @@ import { OutboxKind } from './sync/operations';
 
 /* ---------- Profile ---------- */
 
-export function useProfile() {
+/**
+ * The signed-in user's profile. With `fetch: false` it only reads what is cached (Settings loads
+ * and updates it), so a screen can show the name without a request of its own.
+ */
+export function useProfile({ fetch = true }: { fetch?: boolean } = {}) {
   return useQuery({
     queryKey: queryKeys.me,
     queryFn: ({ signal }) => apiRequest('/me', UserSchema, { signal }),
+    enabled: fetch,
   });
 }
 
