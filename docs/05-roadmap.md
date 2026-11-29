@@ -11,6 +11,8 @@ Phase 2  Habit Designer ──► Phase 3  Tracker ──► ★ MVP (usable dai
                                  │
                                  ├──► Phase 4  Slip-up Planner
                                  │          │
+                                 │   Phase 4.5  Mobile app experience (UX-1 … UX-9)
+                                 │          │
                                  └──────────┴──► Phase 5  Weekly Review ──► ★ v1.0
                                                           │
                                    Phase 6  Polish, onboarding, push reminders
@@ -226,6 +228,30 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 - **Designer step 7:** a new habit's plans are drafted with it (in the draft, too) and created right after it; editing a habit changes its saved plans directly. `?step=` now wins over a restored draft's step, so the diagnostic's link always lands on the right law.
 - `GET /plans` (every live plan, optionally `?habitId=`) was added next to `GET /habits/:habitId/plans`, so the device can cache all plans in one query.
 - Exports now include `obstaclePlans` and `slipUps` (still `version: 1`: files from before Phase 4 import as before).
+
+---
+
+## Phase 4.5 · Mobile app experience  `size: L`, split into 9 stories
+**Goal:** on a phone, the app looks and feels like a modern native app: content-first screens, smooth transitions, bottom sheets you can swipe, satisfying animated check-ins, and gestures, all accessible and with reduced motion respected. Behaviour, data and sync stay the same.
+**Spec:** [08 · Mobile App Experience](08-mobile-app-experience.md) (audit, research, principles, wireframes, and each story's checklist and "done when")
+
+Each story is **one branch and one PR** (an exception to "one PR per phase": they are small enough to review, and each leaves the app working). Tick the story here when its PR merges, and its detailed boxes in [08 §6](08-mobile-app-experience.md#6-stories).
+
+**Recommended order:** UX-1 → UX-2 → UX-3 → UX-4 → UX-5 → UX-8 → *Phase 5* → UX-6 → UX-7 → UX-9.
+
+- [ ] **UX-1 · Foundation** `M`: design tokens, Motion (`LazyMotion`), pressed states, native-feel CSS, haptics helper, route code-splitting + bundle budget, test setup for animations
+- [ ] **UX-2 · App shell & navigation** `M`: large collapsing titles (no brand bar), animated tab bar, page transitions with view transitions (tab / push / pop, shared element), `FlowLayout` for focused flows, theme-color follows the theme
+- [ ] **UX-3 · Sheets, action sheets & toasts** `M`: drag-to-dismiss sheets with springs, `ActionSheet`, stacked swipeable toasts
+- [ ] **UX-4 · Today layout** `M`: progress ring + week strip, compact never-miss-twice cards, colour-tinted habit cards with a 56 px check, time-of-day sections
+- [ ] **UX-5 · Check-in delight & gestures** `L`: check animation + haptic, animated numbers, swipe to complete / for options, quick number sheet, all-done and milestone celebrations, pull to refresh
+- [ ] **UX-6 · Habits list** `M`: mini heatmap + consistency + never-miss-twice per card (UX §2.2), segmented filter, drag to reorder, "+" menu
+- [ ] **UX-7 · Habit & identity detail** `M`: colour hero (shared element), "⋯" actions, segmented sections, animated stats, week sheet with 44 px days
+- [ ] **UX-8 · Focused flows** `L`: Designer, identity form and slip-up flow full screen with step transitions, sticky action bar above the keyboard, preview peek, pickers as sheets, reusable `StepFlow` for Phase 5
+- [ ] **UX-9 · Settings, sign-in, install & loading** `M`: grouped settings with sub-pages and switches, polished auth screens, install card + iOS splash screens + manifest shortcuts, skeletons and illustrated empty states
+
+**Done when:** every story's "done when" in [08 §6](08-mobile-app-experience.md#6-stories) holds on an iPhone and an Android phone (browser and installed), light and dark, with reduced motion on and off, and the laptop layout still works.
+
+**Overlap with Phase 6:** Phase 4.5 builds the visuals (empty-state components, install card, larger heatmap targets). Phase 6 still owns onboarding, the educational copy, the full accessibility audit and install instructions in the README, and builds them on these components.
 
 ---
 

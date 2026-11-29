@@ -140,3 +140,4 @@ On the review day, the banner opens the review. Stats are pre-filled. The user w
 - Light and dark themes. The palette uses design tokens (Tailwind theme).
 - Never rely on colour alone. Heatmap cells also differ in fill pattern, and every state has a text label for screen readers.
 - Tap targets ≥ 44 px. Everything is reachable by keyboard. Focus is visible.
+- How it looks, moves and feels on a phone (motion, gestures, sheets, transitions) is specified in [08 · Mobile App Experience](08-mobile-app-experience.md).
