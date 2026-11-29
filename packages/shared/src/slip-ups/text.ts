@@ -111,17 +111,25 @@ export function recoveryActionSuggestion(
   return clip(`${when}: ${parts.filter(Boolean).join(' ')}`, RECOVERY_ACTION_MAX);
 }
 
+/** What the default "then" reads (a saved habit, or the Designer's draft). */
+export interface ThenSource {
+  kind: Habit['kind'];
+  design: {
+    obvious: { environmentCue?: string };
+    easy: { twoMinuteVersion?: string; frictionReducers: readonly string[] };
+  };
+}
+
 /**
  * The if-then form's default "then I will…" (§3.1): the habit's 2-minute version, so even a bad
  * day has a way to show up. A break habit suggests its first bit of friction, if any.
  */
-export function suggestedThenResponse(habit: Pick<Habit, 'kind' | 'design'>): string {
+export function suggestedThenResponse(habit: ThenSource): string {
   const { obvious, easy } = habit.design;
   if (habit.kind === 'break') {
-    const defence = easy.frictionReducers[0] ?? obvious.environmentCue;
-    return defence ? lowerFirst(defence) : '';
+    const defence = easy.frictionReducers.find((item) => item.trim()) ?? obvious.environmentCue;
+    return defence?.trim() ? lowerFirst(defence.trim()) : '';
   }
-  return easy.twoMinuteVersion
-    ? `do the 2-minute version: ${lowerFirst(easy.twoMinuteVersion)}`
-    : '';
+  const twoMinute = easy.twoMinuteVersion?.trim();
+  return twoMinute ? `do the 2-minute version: ${lowerFirst(twoMinute)}` : '';
 }

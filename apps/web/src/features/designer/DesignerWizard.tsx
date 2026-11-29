@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { type FieldErrors, FormProvider, type Resolver, useForm, useWatch } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 import { deviceToday, useDesignerActions } from '../../api/designer';
+import { useHabitPlans, usePlannerActions } from '../../api/slip-ups';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import {
@@ -121,6 +122,8 @@ export function DesignerWizard(props: DesignerWizardProps) {
   const mode = habit ? 'edit' : 'new';
   const navigate = useNavigate();
   const actions = useDesignerActions();
+  const planner = usePlannerActions();
+  const savedPlans = useHabitPlans(habit?.id).data;
   const today = useMemo(() => deviceToday(), []);
   const draftKey = designerDraftKey(userId, habit?.id);
   const [fresh] = useState(() => freshDraft(props, today));
@@ -134,7 +137,8 @@ export function DesignerWizard(props: DesignerWizardProps) {
     original: draft.original ?? habit,
     newIdentityId: draft.newIdentityId,
   });
-  const [step, setStep] = useState<StepId>(draft.step);
+  // A link to a step (`?step=easy`, e.g. from the slip-up diagnostic) wins over the draft's.
+  const [step, setStep] = useState<StepId>(props.initialStep ?? draft.step);
   const [reached, setReached] = useState(draft.reached);
   const [showRestored, setShowRestored] = useState(restored);
   const [saveProblem, setSaveProblem] = useState<string>();
@@ -256,6 +260,10 @@ export function DesignerWizard(props: DesignerWizardProps) {
 
     if (!habit) {
       const id = actions.createHabit(result.input);
+      // Queued after the habit, so they're sent once it exists.
+      for (const { id: planId, ...plan } of current.plans) {
+        planner.createPlan({ habitId: id, ...plan, active: true }, planId);
+      }
       void navigate(`/habits/${id}`, { state: { saved: 'created' } });
       return;
     }
@@ -280,7 +288,12 @@ export function DesignerWizard(props: DesignerWizardProps) {
   );
   const card = habitCardText(
     { ...(toHabitInput(values, null) as HabitCardSource), level: habit?.level ?? 1 },
-    { identityStatement, stackedAfterName: stackedAfter?.name, weekStartsOn },
+    {
+      identityStatement,
+      stackedAfterName: stackedAfter?.name,
+      weekStartsOn,
+      plans: habit ? (savedPlans ?? []) : values.plans,
+    },
   );
   const versionMoved =
     showRestored && habit && meta.baseVersion !== undefined && meta.baseVersion !== habit.version;
@@ -369,6 +382,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
             <StepContent
               step={step}
               mode={mode}
+              habit={habit}
               identities={identities}
               stackable={stackable}
               weekStartsOn={weekStartsOn}

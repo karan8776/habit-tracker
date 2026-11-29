@@ -5,6 +5,7 @@ import {
   dayStatus,
   type Habit,
   habitsForToday,
+  latestRecovery,
   type LocalDate,
   measureOn,
   measureTarget,
@@ -16,6 +17,7 @@ import {
 import { type ReactNode, useState } from 'react';
 import { useSettings } from '../../api/account';
 import { useHabits } from '../../api/designer';
+import { useSlipUps } from '../../api/slip-ups';
 import { useEntries } from '../../api/tracker';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
@@ -24,6 +26,7 @@ import { SyncStatus } from '../../components/SyncStatus';
 import { formatDay } from '../../lib/format';
 import { useToday } from '../../lib/useToday';
 import { LoadState } from '../designer/LoadState';
+import { SlipUpSheet } from '../slip-ups/SlipUpSheet';
 import { CheckInSheet } from './CheckInSheet';
 import { HabitRow } from './HabitRow';
 import { quoteOfTheDay } from './quotes';
@@ -35,6 +38,11 @@ interface OpenSheet {
   view: 'menu' | 'value';
 }
 
+interface OpenSlip {
+  habitId: string;
+  date: LocalDate;
+}
+
 /**
  * Today (docs/modules/02-tracker.md §3.1): the habits due today with their cues, ordered by time,
  * one tap to check in, and the never-miss-twice banners on top. "Today" follows the device's
@@ -44,9 +52,11 @@ export function TodayPage() {
   const today = useToday();
   const habits = useHabits();
   const entries = useEntries();
+  const slipUps = useSlipUps().data ?? [];
   const weekStartsOn: Weekday = useSettings().data?.weekStartsOn ?? 1;
   const checkIn = useCheckIn();
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
+  const [slip, setSlip] = useState<OpenSlip | null>(null);
 
   const header = (aside?: ReactNode) => (
     <PageHeader title="Today" eyebrow={formatDay(today)} aside={<SyncStatus />}>
@@ -79,7 +89,13 @@ export function TodayPage() {
   const yesterday = addDays(today, -1);
 
   const banners = due
-    .map((habit) => ({ habit, state: neverMissTwiceState(habit, log, options) }))
+    .map((habit) => {
+      const state = neverMissTwiceState(habit, log, options);
+      // A slip logged for the missed period: show its next step instead of the generic one.
+      const recovery =
+        state.lastMissed && latestRecovery(slipUps, habit.id, state.lastMissed.start);
+      return { habit, state, recovery };
+    })
     .filter(({ state }) => state.state !== 'on-track');
 
   const takesValue = (habit: Habit) => measureTarget(measureOn(habit, today)) !== undefined;
@@ -94,6 +110,7 @@ export function TodayPage() {
     }
   };
   const open = sheet && all.find((habit) => habit.id === sheet.habitId);
+  const slipping = slip && all.find((habit) => habit.id === slip.habitId);
 
   return (
     <>
@@ -108,13 +125,19 @@ export function TodayPage() {
       )}
 
       <div className="space-y-4">
-        {banners.map(({ habit, state }) => (
+        {banners.map(({ habit, state, recovery }) => (
           <RecoveryBanner
             key={habit.id}
             habit={habit}
             state={state}
             today={today}
+            recoveryAction={recovery?.recoveryAction}
             onDoIt={() => checkIn(habit, today, { status: 'minimum' })}
+            onWhatGotInTheWay={
+              recovery || !state.lastMissed
+                ? undefined
+                : () => setSlip({ habitId: habit.id, date: state.lastMissed!.end })
+            }
           />
         ))}
 
@@ -146,7 +169,11 @@ export function TodayPage() {
                     }
                     onCheck={() => check(habit)}
                     onMore={() => setSheet({ habitId: habit.id, view: 'menu' })}
-                    onLogYesterday={(status) => checkIn(habit, yesterday, { status })}
+                    onLogYesterday={(status) => {
+                      if (checkIn(habit, yesterday, { status }) && status === 'missed') {
+                        setSlip({ habitId: habit.id, date: yesterday });
+                      }
+                    }}
                   />
                 </li>
               ))}
@@ -164,6 +191,16 @@ export function TodayPage() {
           initialView={sheet.view}
           onSubmit={(request) => checkIn(open, today, request)}
           onClose={() => setSheet(null)}
+          onSlipped={() => setSlip({ habitId: open.id, date: today })}
+        />
+      )}
+
+      {slipping && slip && (
+        <SlipUpSheet
+          habit={slipping}
+          date={slip.date}
+          today={today}
+          onClose={() => setSlip(null)}
         />
       )}
     </>

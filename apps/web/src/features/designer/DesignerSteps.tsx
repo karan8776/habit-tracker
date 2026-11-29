@@ -1,8 +1,19 @@
-import type { Habit, HabitKind, Identity, Weekday } from '@habit/shared';
+import {
+  type Habit,
+  type HabitKind,
+  type Identity,
+  ifThenSentence,
+  suggestedThenResponse,
+  type Weekday,
+} from '@habit/shared';
+import { useState } from 'react';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
+import { Button } from '../../components/Button';
 import { ChoiceGroup } from '../../components/ChoiceGroup';
-import { ComingSoon } from '../../components/ComingSoon';
 import { TextField } from '../../components/TextField';
+import { ObstaclePlanForm } from '../slip-ups/ObstaclePlanForm';
+import { ObstaclePlanList } from '../slip-ups/ObstaclePlanList';
+import { CATEGORY_LABELS } from '../slip-ups/planner-text';
 import type { DesignerValues, StepId } from './designer-form';
 import {
   ColorPicker,
@@ -19,6 +30,8 @@ import { templatesFor } from './suggestions';
 interface StepContentProps {
   step: StepId;
   mode: 'new' | 'edit';
+  /** The habit being edited (its plans are changed directly). */
+  habit?: Habit;
   identities: readonly Identity[];
   /** Habits this one can be stacked after (active, not itself). */
   stackable: readonly Habit[];
@@ -183,13 +196,15 @@ export function StepContent(props: StepContentProps) {
         />
       );
     case 'plans':
-      return (
-        <ComingSoon phase={4} title="If-then plans">
-          <p>
-            Soon you can add 1–3 plans here: <em>“If it rains → a 10-minute indoor workout.”</em>{' '}
-            For now, continue to your Habit Card.
+      return props.habit ? (
+        <>
+          <p className="text-sm text-ink-muted">
+            Changes to plans save straight away, even if you leave the rest of the design as it is.
           </p>
-        </ComingSoon>
+          <ObstaclePlanList habit={props.habit} />
+        </>
+      ) : (
+        <DraftPlans kind={kind} />
       );
     case 'review':
       return null;
@@ -404,5 +419,82 @@ function ScheduleStep({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Step 7 for a new habit (docs/modules/01-habit-designer.md §3): 1–3 if-then plans, drafted with
+ * the habit and created right after it.
+ */
+function DraftPlans({ kind }: { kind: HabitKind }) {
+  const { control, setValue, getValues } = useFormContext<DesignerValues>();
+  const [plans, twoMinuteVersion, environmentCue, friction] = useWatch({
+    control,
+    name: ['plans', 'twoMinuteVersion', 'environmentCue', 'frictionReducers'],
+  });
+  const [adding, setAdding] = useState(false);
+  const suggestedThen = suggestedThenResponse({
+    kind,
+    design: {
+      obvious: { environmentCue },
+      easy: { twoMinuteVersion, frictionReducers: friction.map((item) => item.value) },
+    },
+  });
+  const showForm = adding || plans.length === 0;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <p className="text-sm text-ink-muted">
+        Optional, but it helps: people who plan for obstacles follow through far more often. One to
+        three plans is plenty.
+      </p>
+      {plans.length > 0 && (
+        <ul aria-label="Your if-then plans" className="divide-y divide-line">
+          {plans.map((plan) => (
+            <li key={plan.id} className="flex items-start justify-between gap-3 py-3 first:pt-0">
+              <div>
+                <p className="font-medium">{ifThenSentence(plan)}</p>
+                <p className="text-xs text-ink-muted">{CATEGORY_LABELS[plan.category]}</p>
+              </div>
+              <Button
+                variant="ghost"
+                aria-label={`Remove: ${ifThenSentence(plan)}`}
+                onClick={() =>
+                  setValue(
+                    'plans',
+                    getValues('plans').filter((p) => p.id !== plan.id),
+                    { shouldDirty: true },
+                  )
+                }
+              >
+                Remove
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {showForm ? (
+        <ObstaclePlanForm
+          // A fresh form for each plan.
+          key={plans.length}
+          kind={kind}
+          suggestedThen={suggestedThen}
+          submitLabel="Add plan"
+          onSubmit={(draft) => {
+            setValue('plans', [...getValues('plans'), { id: crypto.randomUUID(), ...draft }], {
+              shouldDirty: true,
+            });
+            setAdding(false);
+          }}
+          onCancel={plans.length > 0 ? () => setAdding(false) : undefined}
+        />
+      ) : (
+        <div>
+          <Button variant="secondary" onClick={() => setAdding(true)}>
+            Add another plan
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

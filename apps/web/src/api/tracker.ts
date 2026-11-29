@@ -31,7 +31,7 @@ import { type DeleteEntryVariables, OutboxKind, type PutEntryVariables } from '.
  */
 
 /** The earliest start date: no habit has check-ins before its start. */
-const earliestStart = (habits: readonly Habit[]) =>
+export const earliestStart = (habits: readonly Habit[]) =>
   habits
     .map((habit) => habit.startDate)
     .reduce<LocalDate | undefined>(

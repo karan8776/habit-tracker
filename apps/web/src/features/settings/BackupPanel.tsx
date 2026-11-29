@@ -26,9 +26,26 @@ const MODES: { value: ImportMode; label: string }[] = [
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
-function summary({ identities, habits, entries }: ImportResult['imported']): string {
-  return `${plural(habits, 'habit')}, ${plural(identities, 'identity', 'identities')} and ${plural(entries, 'check-in')}`;
+/** "1 habit, 1 identity and 2 check-ins" (plans and slip-ups only when there are some). */
+function summary({
+  identities,
+  habits,
+  entries,
+  obstaclePlans,
+  slipUps,
+}: ImportResult['imported']): string {
+  const parts = [
+    plural(habits, 'habit'),
+    plural(identities, 'identity', 'identities'),
+    plural(entries, 'check-in'),
+    ...(obstaclePlans > 0 ? [plural(obstaclePlans, 'if-then plan')] : []),
+    ...(slipUps > 0 ? [plural(slipUps, 'slip-up')] : []),
+  ];
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
+
+const total = (counts: ImportResult['imported']) =>
+  Object.values(counts).reduce((sum, count) => sum + count, 0);
 
 /** Reads a chosen file as an export, or says what's wrong with it. */
 async function readExport(file: File): Promise<ExportFile> {
@@ -109,7 +126,7 @@ export function BackupPanel() {
         {result && (
           <Notice tone="success">
             Imported {summary(result.imported)}.
-            {result.skipped.entries + result.skipped.habits + result.skipped.identities > 0 &&
+            {total(result.skipped) > 0 &&
               ` ${summary(result.skipped)} were already here and kept as they are.`}
           </Notice>
         )}
@@ -124,7 +141,8 @@ export function BackupPanel() {
             Export data
           </Button>
           <p className="mt-2 text-sm text-ink-muted">
-            One JSON file with your identities, habits, check-ins and preferences.
+            One JSON file with your identities, habits, check-ins, if-then plans, slip-ups and
+            preferences.
           </p>
         </div>
 
@@ -150,6 +168,8 @@ export function BackupPanel() {
                   habits: file.data.habits.length,
                   identities: file.data.identities.length,
                   entries: file.data.entries.length,
+                  obstaclePlans: file.data.obstaclePlans.length,
+                  slipUps: file.data.slipUps.length,
                 })}
                 .
               </p>
@@ -162,7 +182,7 @@ export function BackupPanel() {
               <p className="text-sm text-ink-muted">
                 {mode === 'merge'
                   ? 'Adds habits and check-ins you don’t have. Nothing already here changes.'
-                  : 'Deletes the identities, habits and check-ins in this account, then restores the file exactly, preferences included. This can’t be undone.'}
+                  : 'Deletes the identities, habits, check-ins, plans and slip-ups in this account, then restores the file exactly, preferences included. This can’t be undone.'}
               </p>
               <div>
                 <Button

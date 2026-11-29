@@ -378,3 +378,67 @@ describe('indexedDbOutboxStorage', () => {
     expect(await indexedDbOutboxStorage().load()).toEqual([entry]);
   });
 });
+
+describe('Outbox: one change that edits several cached queries', () => {
+  const LOG = ['log'] as const;
+  const DAYS = ['days'] as const;
+
+  function setupMulti() {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData<string[]>(LOG, []);
+    queryClient.setQueryData<Record<string, string>>(DAYS, { mon: 'done' });
+    const send = vi.fn<(slip: { id: string; day: string }) => Promise<unknown>>(() =>
+      Promise.resolve(),
+    );
+    // Like a slip-up: it adds to a log AND marks the day missed. Both parts are idempotent.
+    const operation: OutboxOperation<{ id: string; day: string }, string[]> = {
+      label: 'Slip-up',
+      send,
+      optimistic: {
+        queryKey: LOG,
+        apply: (log, { id }) => (log.includes(id) ? log : [...log, id]),
+      },
+      alsoUpdates: [
+        {
+          queryKey: DAYS,
+          apply: (days: Record<string, string>, { day }: { id: string; day: string }) =>
+            days[day] === 'missed' ? days : { ...days, [day]: 'missed' },
+        },
+      ],
+    };
+    const network = { online: false };
+    const outbox = new Outbox({
+      storage: memoryOutboxStorage(),
+      queryClient,
+      operations: { 'slip.log': operation },
+      isOnline: () => network.online,
+      retryDelaysMs: [20],
+      channelName: null,
+    });
+    outbox.setUser(ALICE);
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    return { outbox, queryClient, send, network, invalidate };
+  }
+
+  it('applies every part at once, on top of refetches, and refetches every query once sent', async () => {
+    const { outbox, queryClient, send, network, invalidate } = setupMulti();
+    await outbox.enqueue('slip.log', { id: 's1', day: 'mon' });
+    expect(queryClient.getQueryData(LOG)).toEqual(['s1']);
+    expect(queryClient.getQueryData(DAYS)).toEqual({ mon: 'missed' });
+
+    // A refetch of either query (the change isn't sent yet) keeps it on screen, once.
+    expect(outbox.withPendingChanges(DAYS, { mon: 'done', tue: 'done' })).toEqual({
+      mon: 'missed',
+      tue: 'done',
+    });
+    expect(outbox.withPendingChanges(LOG, ['s1'])).toEqual(['s1']);
+    await outbox.reapplyPendingChanges();
+    expect(queryClient.getQueryData(LOG)).toEqual(['s1']);
+
+    network.online = true;
+    await outbox.flush();
+    expect(send).toHaveBeenCalledExactlyOnceWith({ id: 's1', day: 'mon' });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: LOG });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: DAYS });
+  });
+});

@@ -11,6 +11,7 @@ import {
   IdentityInputSchema,
   LAW_TITLES,
   type LocalDate,
+  SLIP_CATEGORIES,
   type Measure,
   type Schedule,
   sameValue,
@@ -72,6 +73,20 @@ export const DesignerValuesSchema = z.object({
   durationMinutes: text,
   startDate: text,
   fullVersion: text,
+  /**
+   * If-then plans drafted for a NEW habit (step 7), created right after it. Editing a habit
+   * changes its saved plans directly instead.
+   */
+  plans: z
+    .array(
+      z.object({
+        id: z.string(),
+        category: z.enum(SLIP_CATEGORIES),
+        ifTrigger: text,
+        thenResponse: text,
+      }),
+    )
+    .catch([]),
 });
 
 export type DesignerValues = z.infer<typeof DesignerValuesSchema>;
@@ -128,7 +143,7 @@ const STEP_FIELDS: Record<StepId, readonly DesignerField[]> = {
     'startDate',
     'fullVersion',
   ],
-  plans: [],
+  plans: ['plans'],
   review: [],
 };
 
