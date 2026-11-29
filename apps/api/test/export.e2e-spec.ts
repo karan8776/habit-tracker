@@ -191,11 +191,19 @@ describe('Export / import', () => {
       expect(new Set(bobs.entries.map((e) => e.habitId))).toEqual(
         new Set(bobs.habits.map((h) => h.id)),
       );
-      // Same content otherwise.
+      // Same content otherwise. (Entries are compared by habit name: the new ids order differently.)
       expect(bobs.habits.map((h) => h.name)).toEqual(alicesFile.habits.map((h) => h.name));
-      expect(bobs.entries.map((e) => [e.date, e.status, e.value, e.note])).toEqual(
-        alicesFile.entries.map((e) => [e.date, e.status, e.value, e.note]),
-      );
+      const content = (file: ExportFile) =>
+        file.entries
+          .map((e) => [
+            file.habits.find((h) => h.id === e.habitId)!.name,
+            e.date,
+            e.status,
+            e.value,
+            e.note,
+          ])
+          .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+      expect(content(bobs)).toEqual(content(alicesFile));
     });
 
     it('a stacked-after habit missing from the file is unlinked; the anchor text stays', async () => {

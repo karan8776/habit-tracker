@@ -188,11 +188,11 @@ describe('Entries (check-ins)', () => {
       await checkIn(app, device, read.id, daysAgo(3));
 
       const range = await listEntries(app, device, `?from=${daysAgo(4)}&to=${daysAgo(3)}`);
-      expect(range.map((e) => [e.date, e.habitId === run.id ? 'run' : 'read'])).toEqual([
-        [daysAgo(4), 'run'],
-        [daysAgo(3), 'run'],
-        [daysAgo(3), 'read'],
-      ]);
+      // Oldest day first (the order of two habits on the same day isn't part of the contract).
+      expect(range.map((e) => e.date)).toEqual([daysAgo(4), daysAgo(3), daysAgo(3)]);
+      expect(range.map((e) => `${e.date} ${e.habitId === run.id ? 'run' : 'read'}`).sort()).toEqual(
+        [`${daysAgo(3)} read`, `${daysAgo(3)} run`, `${daysAgo(4)} run`].sort(),
+      );
       const onlyRead = await listEntries(app, device, `?habitId=${read.id}&from=${daysAgo(10)}`);
       expect(onlyRead.map((e) => e.date)).toEqual([daysAgo(3)]);
     });
