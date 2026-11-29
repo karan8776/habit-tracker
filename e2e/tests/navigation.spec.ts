@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { createBuildHabit, mainNav, openSettings, signUp } from './helpers.js';
+import { createBuildHabit, mainNav, openSettings, scrollPageTo, signUp } from './helpers.js';
 
 /**
  * The app shell (docs/08-mobile-app-experience.md, UX-2): page transitions, the tab bar, focused
@@ -149,8 +149,7 @@ test.describe('Phone shell', () => {
   }) => {
     await signUp(page);
     await openSettings(page);
-    await page.evaluate(() => window.scrollTo(0, 400));
-    await expect.poll(() => scrollY(page)).toBe(400);
+    await scrollPageTo(page, 400);
 
     await mainNav(page).getByRole('link', { name: 'Today' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
@@ -173,7 +172,7 @@ test.describe('Phone shell', () => {
     await expect(smallTitle).toHaveText('Settings');
     await expect(smallTitle).toHaveCSS('opacity', '0');
 
-    await page.evaluate(() => window.scrollTo(0, 300));
+    await scrollPageTo(page, 300);
     await expect(bar).toHaveAttribute('data-collapsed');
     await expect(smallTitle).toHaveCSS('opacity', '1');
     await expect(bar).toBeInViewport();

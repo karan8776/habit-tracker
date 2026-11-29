@@ -50,6 +50,21 @@ export async function returnToTab(page: Page): Promise<void> {
   );
 }
 
+/**
+ * Scrolls the page to `y`, again until it gets there: a screen still loading its data can be too
+ * short at first, and the browser stops at the bottom.
+ */
+export async function scrollPageTo(page: Page, y: number): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((top) => {
+        window.scrollTo(0, top);
+        return Math.round(window.scrollY);
+      }, y),
+    )
+    .toBe(y);
+}
+
 export async function openSettings(page: Page): Promise<void> {
   await mainNav(page).getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();

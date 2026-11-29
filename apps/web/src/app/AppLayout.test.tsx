@@ -147,12 +147,19 @@ describe('the screen header', () => {
       this.targets.push(target);
     }
     disconnect() {}
-    /** The browser reporting that `target` is (or isn't) in view, with its top at `top`. */
-    static report(target: Element, isIntersecting: boolean, top: number) {
+    /**
+     * The browser reporting that `target` is (or isn't) in view, with its top at `top`. Several
+     * states in one call are delivered together, oldest first, as browsers do.
+     */
+    static report(target: Element, ...states: [isIntersecting: boolean, top: number][]) {
       const observer = this.all.findLast((item) => item.targets.includes(target))!;
-      const entry = { target, isIntersecting, boundingClientRect: { top } };
+      const entries = states.map(([isIntersecting, top]) => ({
+        target,
+        isIntersecting,
+        boundingClientRect: { top },
+      }));
       act(() =>
-        observer.callback([entry as unknown as IntersectionObserverEntry], observer as never),
+        observer.callback(entries as unknown as IntersectionObserverEntry[], observer as never),
       );
     }
   }
@@ -167,20 +174,35 @@ describe('the screen header', () => {
     await waitFor(() => expect(FakeIntersectionObserver.all.length).toBeGreaterThan(0));
     expect(within(status).getByText('Synced')).toBeInTheDocument();
 
-    FakeIntersectionObserver.report(line, false, -12);
+    FakeIntersectionObserver.report(line, [false, -12]);
     expect(bar).toHaveAttribute('data-scrolled');
     expect(bar).not.toHaveAttribute('data-collapsed');
 
-    FakeIntersectionObserver.report(title, false, -30);
+    FakeIntersectionObserver.report(title, [false, -30]);
     expect(bar).toHaveAttribute('data-collapsed');
     // Only the icon now; screen readers still hear the full status.
     expect(within(status).queryByText('Synced')).not.toBeInTheDocument();
     expect(status).toHaveAccessibleName('Sync status: Synced');
 
-    FakeIntersectionObserver.report(line, true, 0);
-    FakeIntersectionObserver.report(title, true, 60);
+    FakeIntersectionObserver.report(line, [true, 0]);
+    FakeIntersectionObserver.report(title, [true, 60]);
     expect(bar).not.toHaveAttribute('data-scrolled');
     expect(bar).not.toHaveAttribute('data-collapsed');
+  });
+
+  it('opens collapsed when the screen comes back scrolled (the latest of several reports wins)', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+    setup('/');
+    const title = await screen.findByRole('heading', { level: 1, name: 'Today' });
+    const status = await screen.findByRole('status', { name: 'Sync status: Synced' });
+    const bar = status.closest<HTMLElement>('[class*="sticky"]')!;
+    await waitFor(() => expect(FakeIntersectionObserver.all.length).toBeGreaterThan(0));
+
+    // The first look at the top of the page, then the restored scroll position, in one callback.
+    FakeIntersectionObserver.report(bar.previousElementSibling!, [true, 0], [false, -400]);
+    FakeIntersectionObserver.report(title, [true, 49], [false, -351]);
+    expect(bar).toHaveAttribute('data-scrolled');
+    expect(bar).toHaveAttribute('data-collapsed');
   });
 
   it('has a back button to the screen it belongs to', async () => {

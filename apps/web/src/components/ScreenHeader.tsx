@@ -133,11 +133,16 @@ function useCollapsingHeader(
     // The bar's height includes the status-bar area (safe-area-inset-top) on iPhones.
     const barHeight = Math.round(bar.current?.getBoundingClientRect().height ?? 44);
 
-    const onLine = new IntersectionObserver(([entry]) => {
+    // One callback can carry several entries for the same element, oldest first (e.g. the first
+    // look at the top of the page, then the scroll position restored right after it): the last
+    // one is how things are now.
+    const onLine = new IntersectionObserver((entries) => {
+      const entry = entries.at(-1);
       if (entry) setScrolled(!entry.isIntersecting && entry.boundingClientRect.top < 0);
     });
     const onTitle = new IntersectionObserver(
-      ([entry]) => {
+      (entries) => {
+        const entry = entries.at(-1);
         if (entry) setCollapsed(!entry.isIntersecting && entry.boundingClientRect.top < barHeight);
       },
       { rootMargin: `-${barHeight}px 0px 0px 0px` },
