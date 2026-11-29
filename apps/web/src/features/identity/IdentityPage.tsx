@@ -1,37 +1,35 @@
 import { type Identity, type Weekday } from '@habit/shared';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useDesignerActions, useHabits, useIdentities } from '../../api/designer';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
+import { FlowLayout } from '../../components/FlowLayout';
 import { Notice } from '../../components/Notice';
-import { PageHeader } from '../../components/PageHeader';
-import { SyncStatus } from '../../components/SyncStatus';
+import { ScreenHeader } from '../../components/ScreenHeader';
+import { useAppNavigate } from '../../lib/useAppNavigate';
 import { HabitSummary } from '../designer/HabitSummary';
 import { LoadState } from '../designer/LoadState';
 import { IdentityForm } from './IdentityForm';
 
-const back = (
-  <Link to="/habits" className="press text-brand underline-offset-4 hover:underline">
-    ← Habits
-  </Link>
-);
+const back = { to: '/habits', label: 'Habits' };
 
-/** `/identities/new`. */
+/** `/identities/new`: a full-screen flow, with Save in reach above the keyboard. */
 export function NewIdentityPage() {
   const actions = useDesignerActions();
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
   return (
-    <>
-      <PageHeader title="New identity" eyebrow={back}>
-        <p>
-          “Every action you take is a vote for the type of person you wish to become.” Start with
-          who, then design the habits that vote for it.
-        </p>
-      </PageHeader>
-      <Card title="Who do you want to become?">
+    <FlowLayout title="New identity" closeTo="/habits">
+      <p className="text-ink-muted">
+        “Every action you take is a vote for the type of person you wish to become.” Start with who,
+        then design the habits that vote for it.
+      </p>
+      <section aria-labelledby="new-identity-heading" className="space-y-4">
+        <h2 id="new-identity-heading" className="text-lg font-semibold">
+          Who do you want to become?
+        </h2>
         <IdentityForm
           submitLabel="Save identity"
           onSubmit={(input) => {
@@ -39,8 +37,8 @@ export function NewIdentityPage() {
             void navigate(`/identities/${id}`, { state: { saved: true } });
           }}
         />
-      </Card>
-    </>
+      </section>
+    </FlowLayout>
   );
 }
 
@@ -57,7 +55,7 @@ export function IdentityPage() {
   if (!identities.data || !habits.data) {
     return (
       <>
-        <PageHeader title="Identity" eyebrow={back} />
+        <ScreenHeader title="Identity" back={back} />
         <LoadState
           error={identities.error ?? habits.error}
           onRetry={() => void Promise.all([identities.refetch(), habits.refetch()])}
@@ -70,7 +68,7 @@ export function IdentityPage() {
   if (!identity) {
     return (
       <>
-        <PageHeader title="Identity not found" eyebrow={back} />
+        <ScreenHeader title="Identity not found" back={back} />
         <Notice tone="info">This identity doesn’t exist, or belongs to another account.</Notice>
       </>
     );
@@ -81,11 +79,11 @@ export function IdentityPage() {
 
   return (
     <>
-      <PageHeader title={identity.statement} eyebrow={back} aside={<SyncStatus />}>
+      <ScreenHeader title={identity.statement} back={back} sync>
         {identity.why && <p>{identity.why}</p>}
         {identity.goal && <p className="mt-1 text-sm">Goal: {identity.goal}</p>}
         {archived && <p className="mt-1 text-sm font-medium">Archived</p>}
-      </PageHeader>
+      </ScreenHeader>
 
       <div className="space-y-6">
         {editing ? (

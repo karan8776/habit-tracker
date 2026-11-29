@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
 import { BrandMark } from '../../components/icons';
+import { usePageTransitions } from '../page-transitions';
 import { useAuth } from './auth-context';
 import { loginPathFor, safeNextPath } from './next-path';
 
@@ -29,6 +30,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 export function GuestOnly() {
   const { state } = useAuth();
   const [params] = useSearchParams();
+  usePageTransitions();
 
   if (state.status === 'loading') return <SplashScreen />;
   if (state.status === 'authenticated') {

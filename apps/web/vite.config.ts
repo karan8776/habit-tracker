@@ -26,7 +26,8 @@ export default defineConfig(({ mode }) => {
           short_name: 'Habits',
           description:
             'Design habits, track them, plan for slip-ups and review every week, based on Atomic Habits.',
-          theme_color: '#0f766e',
+          // The app's background (--canvas): no brand-coloured strip above the screen.
+          theme_color: '#f6f8f7',
           background_color: '#f6f8f7',
           display: 'standalone',
           start_url: '/',

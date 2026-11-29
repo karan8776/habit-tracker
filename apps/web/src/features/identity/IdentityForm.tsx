@@ -3,6 +3,7 @@ import { type IdentityInput, IdentityInputSchema } from '@habit/shared';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { Button } from '../../components/Button';
+import { ActionBar } from '../../components/ActionBar';
 import { TextAreaField } from '../../components/TextAreaField';
 import { TextField } from '../../components/TextField';
 import { Suggestions } from '../designer/fields';
@@ -72,14 +73,16 @@ export function IdentityForm({ initial, submitLabel, onSubmit, onCancel }: Ident
         error={errors.goal?.message}
         {...register('goal')}
       />
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit">{submitLabel}</Button>
+      <ActionBar>
         {onCancel && (
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
         )}
-      </div>
+        <Button type="submit" className="ml-auto">
+          {submitLabel}
+        </Button>
+      </ActionBar>
     </form>
   );
 }

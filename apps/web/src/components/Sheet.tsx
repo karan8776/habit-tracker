@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { FlowContext } from './flow-context';
 import { CloseIcon } from './icons';
 
 const FOCUSABLE =
@@ -86,7 +87,8 @@ export function Sheet({ title, description, onClose, children }: SheetProps) {
             <CloseIcon className="size-5" />
           </button>
         </div>
-        {children}
+        {/* A sheet's buttons stay in the sheet, even over a full-screen flow. */}
+        <FlowContext value={false}>{children}</FlowContext>
       </div>
     </div>
   );

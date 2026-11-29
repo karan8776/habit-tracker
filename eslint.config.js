@@ -65,7 +65,25 @@ export default defineConfig(
     rules: {
       ...reactHooks.configs.recommended.rules,
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+      // Every navigation gets a page transition (docs/08-mobile-app-experience.md §4.1).
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'react-router',
+              importNames: ['Link', 'NavLink', 'useNavigate'],
+              message:
+                'Use Link / NavLink from components/Link and useAppNavigate() from lib/useAppNavigate: they animate the page transition.',
+            },
+          ],
+        },
+      ],
     },
+  },
+  {
+    files: ['apps/web/src/components/Link.tsx', 'apps/web/src/lib/useAppNavigate.ts'],
+    rules: { 'no-restricted-imports': 'off' },
   },
 
   // Tests: allow a bit more flexibility

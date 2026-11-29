@@ -1,12 +1,12 @@
 import { ComingSoon } from '../../components/ComingSoon';
-import { PageHeader } from '../../components/PageHeader';
+import { ScreenHeader } from '../../components/ScreenHeader';
 
 export function ReviewPage() {
   return (
     <>
-      <PageHeader title="Weekly review">
+      <ScreenHeader title="Weekly review">
         <p>Ten minutes a week to keep improving the system.</p>
-      </PageHeader>
+      </ScreenHeader>
 
       <ComingSoon phase={5} title="Your weekly review">
         <p>

@@ -223,10 +223,11 @@ Durations, easings and springs live as tokens (CSS custom properties plus `motio
 |------|----------|
 | `styles/index.css` | New tokens: radii, elevation (shadows), type scale, motion durations and easings, soft habit colours (`--habit-teal-soft`…), view-transition CSS |
 | `components/motion/` | `MotionProvider` (`LazyMotion` with features loaded async, `MotionConfig reducedMotion="user"`), `transitions.ts` (springs and durations), `AnimatedNumber`, `ProgressRing`, `Confetti` |
-| `components/` | `ScreenHeader` (large title), `TabBar`, `FlowLayout` + `ActionBar`, `Sheet` v2, `ActionSheet`, `SegmentedControl`, `Skeleton`, `ListRow` / `ListGroup`, `Switch`, `Fab` |
-| `lib/` | `haptics.ts`, `useSwipeAction` (with a pure `swipeOutcome(offset, velocity)` that is unit tested), `usePullToRefresh`, `useKeyboardInset` (VisualViewport), `useAppNavigate` (sets the push / pop / tab direction for transitions) |
+| `components/` | `ScreenHeader` (large title), `Link` / `NavLink` (animated), `FlowLayout` + `ActionBar`, `Sheet` v2, `ActionSheet`, `SegmentedControl`, `Skeleton`, `ListRow` / `ListGroup`, `Switch`, `Fab` |
+| `app/` | `MainNav.tsx` (`TabBar`, `SidebarNav`), `navigation.ts` (tabs, screen kinds, `navDirection()`), `page-transitions.ts` |
+| `lib/` | `haptics.ts`, `useSwipeAction` (with a pure `swipeOutcome(offset, velocity)` that is unit tested), `usePullToRefresh`, `useKeyboardInset` (VisualViewport, with a pure `keyboardInset()`), `useAppNavigate` (`navigate()` with a page transition) |
 
-**Page transitions.** `viewTransition` on `NavLink` / `Link` / `navigate()`. The direction (push / pop / tab) is set on `<html data-nav="…">` by `useAppNavigate`, and `::view-transition-old(root)` / `::view-transition-new(root)` styles read it. A browser back swipe that already animates (Safari's own back gesture) skips ours where `NavigateEvent.hasUAVisualTransition` is available, so it doesn't animate twice.
+**Page transitions** (built in UX-2). Every route says what kind of screen it is in its `handle` (`app/routes.tsx`): a tab's first screen (`tab`), a screen opened from one (`detail`), or a focused task (`flow`), and which tab it belongs to. The pure `navDirection(from, to, move)` (`app/navigation.ts`, unit tested) turns two screens into a direction: between tabs `tab`, deeper `push`, back up or out of a flow `pop`, and for browser back / forward the sign of the history move (React Router numbers its entries). `usePageTransitions()` (in `AppLayout` and `GuestOnly`) puts it on `<html data-nav="…">` while React Router renders the new screen inside `document.startViewTransition()`, and the `::view-transition-*` styles in `index.css` read it. So call sites never pass a direction: `Link` / `NavLink` from `components/Link` and `useAppNavigate()` only ask React Router for a view transition (ESLint forbids the plain ones), and React Router replays it for back and forward between the same screens. A back swipe the browser already animated (`PopStateEvent.hasUAVisualTransition`, Safari and Chrome on Android) sets `none`, so it doesn't animate twice. The tab bar, sidebar and toasts have their own `view-transition-name`, so only the screen moves.
 
 **Bundle.** Lazy-load routes with React Router's `lazy` (Designer, Habit detail, Settings, auth screens). This should take the initial bundle well below 212 kB gzip and leave room for Motion. CI gets a **bundle budget** check (a small script that fails the build if the initial JS goes over the budget).
 
@@ -267,11 +268,11 @@ UX-1 Foundation ─► UX-2 App shell ─► UX-3 Sheets & toasts ─► UX-4 To
 **Done when:** every control responds to touch, reduced motion is respected everywhere, the initial JS is smaller than before, and no screen changes behaviour.
 
 ### UX-2 · App shell & navigation  `size: M`
-- [ ] Remove the brand bar on phones. `ScreenHeader`: large title + eyebrow + sync pill, collapsing into a compact blurred bar on scroll (IntersectionObserver; scroll-driven CSS where supported)
-- [ ] `TabBar`: filled icon and sliding pill on the active tab, tap the active tab to scroll to top, scroll position kept per tab
-- [ ] Page transitions with view transitions: tab crossfade, push / pop slides, a shared-element morph from Today card / Habits card to the Habit detail header. `useAppNavigate()` sets the direction
-- [ ] `FlowLayout`: full screen without the tab bar, top bar with × / ‹, and a sticky `ActionBar` that stays above the keyboard (`useKeyboardInset`). Used by the Designer, identity form and slip-up page
-- [ ] `theme-color` follows the in-app theme. `apple-mobile-web-app-status-bar-style`. `display-mode: standalone` tweaks
+- [x] Remove the brand bar on phones. `ScreenHeader`: large title + eyebrow + sync pill, collapsing into a compact blurred bar on scroll (IntersectionObserver; scroll-driven CSS where supported)
+- [x] `TabBar`: filled icon and sliding pill on the active tab, tap the active tab to scroll to top, scroll position kept per tab
+- [x] Page transitions with view transitions: tab crossfade, push / pop slides, a shared-element morph from Today card / Habits card to the Habit detail header. The direction comes from the routes' screen kinds (`navDirection()`), not from each call site
+- [x] `FlowLayout`: full screen without the tab bar, top bar with × / ‹, and an `ActionBar` pinned above the keyboard (`useKeyboardInset`). Used by the Designer, identity form and slip-up page
+- [x] `theme-color` follows the in-app theme. `apple-mobile-web-app-status-bar-style`. `display-mode: standalone` tweaks
 
 **Done when:** moving between every screen animates in the right direction (or fades with reduced motion), the back button and browser history behave as before, focused flows hide the tab bar, and the action bar is never hidden by the keyboard on iPhone or Android.
 

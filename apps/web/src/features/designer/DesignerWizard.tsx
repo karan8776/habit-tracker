@@ -10,11 +10,12 @@ import {
 } from '@habit/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type FieldErrors, FormProvider, type Resolver, useForm, useWatch } from 'react-hook-form';
-import { useNavigate } from 'react-router';
 import { deviceToday, useDesignerActions } from '../../api/designer';
 import { useHabitPlans, usePlannerActions } from '../../api/slip-ups';
 import { Button } from '../../components/Button';
+import { ActionBar } from '../../components/ActionBar';
 import { Notice } from '../../components/Notice';
+import { useAppNavigate } from '../../lib/useAppNavigate';
 import {
   chosenIdentityId,
   type DesignerValues,
@@ -120,7 +121,7 @@ const draftContent = (draft: Pick<DesignerDraft, 'step' | 'values'>) =>
 export function DesignerWizard(props: DesignerWizardProps) {
   const { habit, identities, habits, weekStartsOn, userId } = props;
   const mode = habit ? 'edit' : 'new';
-  const navigate = useNavigate();
+  const navigate = useAppNavigate();
   const actions = useDesignerActions();
   const planner = usePlannerActions();
   const savedPlans = useHabitPlans(habit?.id).data;
@@ -401,7 +402,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
 
           {saveProblem && <Notice tone="warning">{saveProblem}</Notice>}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <ActionBar>
             <Button
               variant="ghost"
               disabled={index === 0}
@@ -412,7 +413,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
             <Button type="submit">
               {step === 'review' ? (habit ? 'Save changes' : 'Save habit') : 'Next'}
             </Button>
-          </div>
+          </ActionBar>
         </form>
 
         {step !== 'review' && (

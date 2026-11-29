@@ -223,7 +223,176 @@
   }
 }
 
+/*
+ * The large title on every screen (components/ScreenHeader.tsx) shrinks and fades as it scrolls
+ * under the top bar, following the scroll, where the browser has scroll-driven animations.
+ * Elsewhere, and with reduced motion, it scrolls away as it is and the bar's small title appears.
+ */
+@utility large-title-collapse {
+  transform-origin: left bottom;
+
+  /* The exact timeline is tested: a browser that can't read it must not get the animation, or
+     the title would sit at its end state (invisible). */
+  @supports (animation-timeline: view(block 2.75rem 0px)) {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: large-title-collapse linear both;
+      /* Measured against the area below the 44 px top bar. */
+      animation-timeline: view(block 2.75rem 0px);
+      animation-range: exit 0% exit 100%;
+    }
+  }
+}
+
+@keyframes large-title-collapse {
+  to {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+
+/*
+ * Page transitions (docs/08-mobile-app-experience.md §4.1, §4.9), with the View Transitions API.
+ * app/page-transitions.ts sets <html data-nav>: `tab` crossfades, `push` slides the new screen in
+ * from the right over the old one (which moves a little left: parallax), `pop` is the reverse.
+ * Only the screen moves: the tab bar, sidebar and toasts are captured on their own and stay put.
+ * With reduced motion, push and pop fade and tab switches are instant.
+ */
+:root::view-transition {
+  /* Behind screens that are fading: the app's background, never a white flash in dark mode. */
+  background-color: var(--canvas);
+  /* Nothing waits for an animation: a tap during one goes to the new screen. */
+  pointer-events: none;
+}
+
+::view-transition-group(*) {
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-standard);
+}
+
+:root[data-nav='tab']::view-transition-old(root),
+:root[data-nav='tab']::view-transition-new(root) {
+  animation-duration: var(--duration-fast);
+}
+
+:root[data-nav='push']::view-transition-old(root),
+:root[data-nav='push']::view-transition-old(tab-bar):only-child {
+  animation: var(--duration-base) var(--ease-standard) both vt-push-out;
+}
+:root[data-nav='push']::view-transition-new(root) {
+  animation: var(--duration-base) var(--ease-enter) both vt-push-in;
+}
+:root[data-nav='pop']::view-transition-old(root) {
+  animation: var(--duration-base) var(--ease-standard) both vt-pop-out;
+}
+:root[data-nav='pop']::view-transition-new(root),
+:root[data-nav='pop']::view-transition-new(tab-bar):only-child {
+  animation: var(--duration-base) var(--ease-enter) both vt-pop-in;
+}
+:root:is([data-nav='push'], [data-nav='pop'])::view-transition-old(root),
+:root:is([data-nav='push'], [data-nav='pop'])::view-transition-new(root) {
+  mix-blend-mode: normal;
+}
+
+/* The chrome doesn't move, except the tab bar leaving or coming back with a full-screen flow. */
+::view-transition-old(tab-bar),
+::view-transition-old(sidebar),
+::view-transition-old(toasts) {
+  display: none;
+}
+::view-transition-new(tab-bar),
+::view-transition-new(sidebar),
+::view-transition-new(toasts) {
+  animation: none;
+}
+:root[data-nav='push']::view-transition-old(tab-bar):only-child {
+  display: block;
+}
+
+/* A habit's name moves from its card into the title of its page, and back. */
+::view-transition-group(*.habit-title) {
+  animation-duration: var(--duration-slow);
+}
+::view-transition-old(*.habit-title),
+::view-transition-new(*.habit-title) {
+  /* Scale with the text's height, so the name grows from card size to title size. */
+  block-size: 100%;
+  inline-size: auto;
+}
+
+:root[data-nav='none']::view-transition-group(*),
+:root[data-nav='none']::view-transition-old(*),
+:root[data-nav='none']::view-transition-new(*) {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:is([data-nav='push'], [data-nav='pop'])::view-transition-old(root),
+  :root[data-nav='push']::view-transition-old(tab-bar):only-child {
+    animation: var(--duration-fast) var(--ease-standard) both vt-fade-out;
+  }
+  :root:is([data-nav='push'], [data-nav='pop'])::view-transition-new(root),
+  :root[data-nav='pop']::view-transition-new(tab-bar):only-child {
+    animation: var(--duration-fast) var(--ease-standard) both vt-fade-in;
+  }
+  :root[data-nav='tab']::view-transition-group(*),
+  :root[data-nav='tab']::view-transition-old(*),
+  :root[data-nav='tab']::view-transition-new(*),
+  ::view-transition-group(*.habit-title),
+  ::view-transition-new(*.habit-title) {
+    animation: none;
+  }
+  ::view-transition-old(*.habit-title) {
+    display: none;
+  }
+}
+
+@keyframes vt-push-in {
+  from {
+    opacity: 0;
+    transform: translateX(30%);
+  }
+}
+@keyframes vt-push-out {
+  to {
+    opacity: 0;
+    transform: translateX(-10%);
+  }
+}
+@keyframes vt-pop-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10%);
+  }
+}
+@keyframes vt-pop-out {
+  to {
+    opacity: 0;
+    transform: translateX(30%);
+  }
+}
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes vt-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
 @layer base {
+  /*
+   * Scrolling to a field or an anchor keeps it clear of the sticky top bar, and in a focused flow
+   * of the action bar pinned at the bottom (and the keyboard under it).
+   */
+  :root {
+    scroll-padding-top: calc(2.75rem + env(safe-area-inset-top));
+  }
+  :root:has([data-action-bar]) {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom) + var(--keyboard-inset, 0px));
+  }
+
   body {
     @apply bg-canvas text-ink font-sans antialiased;
   }
@@ -251,5 +420,16 @@
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
+  }
+
+  /*
+   * Installed app (display-mode: standalone): there's no browser around it, so long-pressing an
+   * in-app link doesn't offer a website's link preview ("Open in Safari"). In a browser tab,
+   * links keep the browser's menu.
+   */
+  @media (display-mode: standalone) {
+    a {
+      -webkit-touch-callout: none;
+    }
   }
 }
