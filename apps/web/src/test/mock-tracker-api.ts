@@ -9,16 +9,16 @@ import {
   normalizedCheckIn,
 } from '@habit/shared';
 import type { MockResponse, MockRoute } from './mock-api';
-import { type DesignerState, designerRoutes } from './mock-designer-api';
+import { designerRoutes } from './mock-designer-api';
+import { type PlannerState, plannerRoutes } from './mock-planner-api';
 
 /*
  * A fake of the Tracker API (check-ins, export / import) for component tests, on the same shared
  * rules as the real one: validation, value → done / minimum, archive wins, upsert per day.
  */
 
-export interface TrackerState extends DesignerState {
-  entries: HabitEntry[];
-}
+/** Identities, habits and check-ins, plus (optionally) if-then plans and slip-ups. */
+export type TrackerState = PlannerState;
 
 const error = (status: number, code: string, message: string, extra: object = {}) => ({
   status,
@@ -52,7 +52,7 @@ export function testEntry(
   };
 }
 
-/** Routes for identities, habits AND check-ins, sharing one state. */
+/** Routes for identities, habits, check-ins, plans AND slip-ups, sharing one state. */
 export function trackerRoutes(state: TrackerState = { identities: [], habits: [], entries: [] }) {
   const designer = designerRoutes(state);
   const findHabit = (id: string | undefined) => state.habits.find((h) => h.id === id);
@@ -60,6 +60,7 @@ export function trackerRoutes(state: TrackerState = { identities: [], habits: []
 
   const routes: Record<string, MockRoute> = {
     ...designer.routes,
+    ...plannerRoutes(state),
     'GET /entries': ({ query }) => {
       const from = query.get('from');
       const to = query.get('to');
@@ -117,6 +118,11 @@ export function trackerRoutes(state: TrackerState = { identities: [], habits: []
         identities: state.identities,
         habits: state.habits,
         entries: state.entries,
+        obstaclePlans: (state.plans ?? []).map(({ deleted, ...plan }) => ({
+          ...plan,
+          deletedAt: deleted ? plan.updatedAt : null,
+        })),
+        slipUps: state.slipUps ?? [],
       } satisfies ExportFile,
     }),
     'POST /import': ({ query, body }) => {
@@ -131,7 +137,7 @@ export function trackerRoutes(state: TrackerState = { identities: [], habits: []
         state.habits = file.habits;
         state.entries = file.entries;
       }
-      const count = { identities: 0, habits: 0, entries: 0 };
+      const count = { identities: 0, habits: 0, entries: 0, obstaclePlans: 0, slipUps: 0 };
       return {
         body: {
           mode,
@@ -139,6 +145,8 @@ export function trackerRoutes(state: TrackerState = { identities: [], habits: []
             identities: file.identities.length,
             habits: file.habits.length,
             entries: file.entries.length,
+            obstaclePlans: file.obstaclePlans.length,
+            slipUps: file.slipUps.length,
           },
           skipped: count,
         },

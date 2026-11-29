@@ -9,6 +9,7 @@ import {
   IdentitySchema,
   type RuleIssue,
 } from '../designer/schemas.js';
+import { ObstaclePlanSchema, SlipUpSchema } from '../slip-ups/schemas.js';
 import { HabitEntrySchema } from './schemas.js';
 
 /*
@@ -20,11 +21,26 @@ export const EXPORT_FORMAT = 'habit-tracker-export';
 export const EXPORT_VERSION = 1;
 
 /** Generous upper bounds, so a malformed file can't make the server work forever. */
-export const EXPORT_LIMITS = { identities: 1_000, habits: 1_000, entries: 250_000 } as const;
+export const EXPORT_LIMITS = {
+  identities: 1_000,
+  habits: 1_000,
+  entries: 250_000,
+  obstaclePlans: 10_000,
+  slipUps: 50_000,
+} as const;
 
 /** The preferences in an export (the timestamp isn't part of the data). */
 export const ExportSettingsSchema = SettingsSchema.omit({ updatedAt: true });
 export type ExportSettings = z.infer<typeof ExportSettingsSchema>;
+
+/**
+ * An if-then plan in an export: deleted plans are included (with `deletedAt`), because the
+ * slip-ups that used them keep pointing at them.
+ */
+export const ExportedPlanSchema = ObstaclePlanSchema.extend({
+  deletedAt: z.iso.datetime().nullable().default(null),
+});
+export type ExportedPlan = z.infer<typeof ExportedPlanSchema>;
 
 export const ExportFileSchema = z.object({
   format: z.literal(EXPORT_FORMAT, { error: 'This isn’t a Habit Tracker export file' }),
@@ -36,14 +52,19 @@ export const ExportFileSchema = z.object({
   identities: z.array(IdentitySchema).max(EXPORT_LIMITS.identities),
   habits: z.array(HabitSchema).max(EXPORT_LIMITS.habits),
   entries: z.array(HabitEntrySchema).max(EXPORT_LIMITS.entries),
+  /** Added in Phase 4: files exported before then have none. */
+  obstaclePlans: z.array(ExportedPlanSchema).max(EXPORT_LIMITS.obstaclePlans).default([]),
+  slipUps: z.array(SlipUpSchema).max(EXPORT_LIMITS.slipUps).default([]),
 });
 export type ExportFile = z.infer<typeof ExportFileSchema>;
+/** An export file as written (the Phase 4 arrays may be missing). */
+export type ExportFileInput = z.input<typeof ExportFileSchema>;
 
 /**
  * - `merge`: adds what's missing. Records already in the account (same id, or an entry for the
  *   same habit and day) are kept as they are, and preferences don't change.
- * - `replace`: deletes the account's identities, habits and check-ins first, then restores the
- *   file exactly, preferences included.
+ * - `replace`: deletes the account's identities, habits, check-ins, plans and slip-ups first, then
+ *   restores the file exactly, preferences included.
  */
 export const IMPORT_MODES = ['merge', 'replace'] as const;
 export const ImportModeSchema = z.enum(IMPORT_MODES, { error: 'Choose merge or replace' });
@@ -56,6 +77,8 @@ const CountsSchema = z.object({
   identities: z.number().int().nonnegative(),
   habits: z.number().int().nonnegative(),
   entries: z.number().int().nonnegative(),
+  obstaclePlans: z.number().int().nonnegative(),
+  slipUps: z.number().int().nonnegative(),
 });
 export type ImportCounts = z.infer<typeof CountsSchema>;
 
@@ -77,9 +100,10 @@ function duplicates(values: readonly string[]): Set<string> {
 
 /**
  * Checks that an export holds together before it's imported: unique ids, every reference points
- * inside the file, each habit passes the Designer's rules, and each check-in is on or after its
- * habit's start date with at most one per habit and day. A stacked-after habit that isn't in the
- * file is only unlinked (the anchor text stays), so it's not an issue.
+ * inside the file, each habit passes the Designer's rules, and each check-in (and slip-up) is on or
+ * after its habit's start date, with at most one check-in per habit and day. A slip-up's plan must
+ * be one of the same habit's. A stacked-after habit that isn't in the file is only unlinked (the
+ * anchor text stays), so it's not an issue.
  */
 export function exportFileIssues(file: ExportFile): RuleIssue[] {
   const issues: RuleIssue[] = [];
@@ -127,6 +151,48 @@ export function exportFileIssues(file: ExportFile): RuleIssue[] {
     }
     if (compareLocalDates(entry.date, habit.startDate) < 0) {
       issues.push({ path: path('date'), message: 'This check-in is before its habit started' });
+    }
+  });
+
+  const plans = new Map(file.obstaclePlans.map((plan) => [plan.id, plan]));
+  const repeatedPlans = duplicates(file.obstaclePlans.map((plan) => plan.id));
+  file.obstaclePlans.forEach((plan, index) => {
+    if (repeatedPlans.has(plan.id)) {
+      issues.push({
+        path: ['obstaclePlans', index, 'id'],
+        message: 'This id appears more than once',
+      });
+    }
+    if (!habits.has(plan.habitId)) {
+      issues.push({
+        path: ['obstaclePlans', index, 'habitId'],
+        message: 'Its habit isn’t in the file',
+      });
+    }
+  });
+
+  const repeatedSlips = duplicates(file.slipUps.map((slip) => slip.id));
+  file.slipUps.forEach((slip, index) => {
+    const path = (field: string) => ['slipUps', index, field];
+    if (repeatedSlips.has(slip.id)) {
+      issues.push({ path: path('id'), message: 'This id appears more than once' });
+    }
+    const habit = habits.get(slip.habitId);
+    if (!habit) {
+      issues.push({ path: path('habitId'), message: 'Its habit isn’t in the file' });
+      return;
+    }
+    if (compareLocalDates(slip.date, habit.startDate) < 0) {
+      issues.push({ path: path('date'), message: 'This slip-up is before its habit started' });
+    }
+    for (const field of ['obstaclePlanId', 'newPlanCreated'] as const) {
+      const planId = slip[field];
+      if (planId !== null && plans.get(planId)?.habitId !== slip.habitId) {
+        issues.push({
+          path: path(field),
+          message: 'Its plan isn’t one of the habit’s in the file',
+        });
+      }
     }
   });
   return issues;

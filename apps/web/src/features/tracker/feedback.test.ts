@@ -55,6 +55,20 @@ describe('recoveryText', () => {
     );
   });
 
+  it('a slip-up’s saved recovery action replaces the generic 2-minute text (Module 3 §3.3)', () => {
+    const action = 'Today at lunch: shoes on, 5-minute walk';
+    expect(recoveryText(build, missed('2026-11-09'), '2026-11-10', action)).toEqual({
+      title: 'Never miss twice',
+      message: `You missed “Morning run” yesterday. Your next step: ${action}`,
+    });
+    expect(
+      recoveryText(build, { ...missed('2026-11-09'), state: 'missed-twice' }, '2026-11-10', action),
+    ).toEqual({
+      title: 'Restart small',
+      message: `Missing twice is the start of a new habit, so restart small. Your next step: ${action}`,
+    });
+  });
+
   it('break habits: “stay clean today”; twice: restart small', () => {
     expect(recoveryText(breakHabit, missed('2026-11-09'), '2026-11-10').message).toMatch(
       /You slipped on “No phone in bed” yesterday\. .* stay clean today\./,

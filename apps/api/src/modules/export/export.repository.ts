@@ -12,7 +12,9 @@ import type {
   HabitEntry as HabitEntryRow,
   Habit as HabitRow,
   Identity as IdentityRow,
+  ObstaclePlan as PlanRow,
   Settings as SettingsRow,
+  SlipUp as SlipUpRow,
   User as UserRow,
 } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -24,6 +26,9 @@ export interface AccountSnapshot {
   identities: IdentityRow[];
   habits: HabitRow[];
   entries: HabitEntryRow[];
+  /** Deleted plans too: slip-ups that used them still point at them. */
+  obstaclePlans: PlanRow[];
+  slipUps: SlipUpRow[];
 }
 
 export interface ImportOutcome {
@@ -45,23 +50,32 @@ export class ExportRepository {
 
   /** Everything the user owns, read in one transaction so the export is consistent. */
   async snapshot(userId: string): Promise<AccountSnapshot | null> {
-    const [user, settings, identities, habits, entries] = await this.prisma.$transaction([
-      this.prisma.user.findUnique({ where: { id: userId } }),
-      this.prisma.settings.findUnique({ where: { userId } }),
-      this.prisma.identity.findMany({
-        where: { userId },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      }),
-      this.prisma.habit.findMany({
-        where: { userId },
-        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
-      }),
-      this.prisma.habitEntry.findMany({
-        where: { userId },
-        orderBy: [{ date: 'asc' }, { habitId: 'asc' }, { id: 'asc' }],
-      }),
-    ]);
-    return user && { user, settings, identities, habits, entries };
+    const [user, settings, identities, habits, entries, obstaclePlans, slipUps] =
+      await this.prisma.$transaction([
+        this.prisma.user.findUnique({ where: { id: userId } }),
+        this.prisma.settings.findUnique({ where: { userId } }),
+        this.prisma.identity.findMany({
+          where: { userId },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        }),
+        this.prisma.habit.findMany({
+          where: { userId },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        }),
+        this.prisma.habitEntry.findMany({
+          where: { userId },
+          orderBy: [{ date: 'asc' }, { habitId: 'asc' }, { id: 'asc' }],
+        }),
+        this.prisma.obstaclePlan.findMany({
+          where: { userId },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        }),
+        this.prisma.slipUp.findMany({
+          where: { userId },
+          orderBy: [{ date: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+        }),
+      ]);
+    return user && { user, settings, identities, habits, entries, obstaclePlans, slipUps };
   }
 
   /**
@@ -76,6 +90,8 @@ export class ExportRepository {
     return this.prisma.$transaction(
       async (tx) => {
         if (mode === 'replace') {
+          await tx.slipUp.deleteMany({ where: { userId } });
+          await tx.obstaclePlan.deleteMany({ where: { userId } });
           await tx.habitEntry.deleteMany({ where: { userId } });
           await tx.habit.deleteMany({ where: { userId } });
           await tx.identity.deleteMany({ where: { userId } });
@@ -107,6 +123,18 @@ export class ExportRepository {
         const entries = claim(
           await tx.habitEntry.findMany({
             where: { id: { in: file.entries.map((e) => e.id) } },
+            ...ownersOf,
+          }),
+        );
+        const plans = claim(
+          await tx.obstaclePlan.findMany({
+            where: { id: { in: file.obstaclePlans.map((p) => p.id) } },
+            ...ownersOf,
+          }),
+        );
+        const slipUps = claim(
+          await tx.slipUp.findMany({
+            where: { id: { in: file.slipUps.map((s) => s.id) } },
             ...ownersOf,
           }),
         );
@@ -171,6 +199,47 @@ export class ExportRepository {
           })),
         });
 
+        // Plans before slip-ups (a slip-up points at its plans). A merge adds a plan to a habit the
+        // account already had, too: the plan id is new, so it's the file's to add.
+        const newPlans = file.obstaclePlans.filter((plan) => !plans.own.has(plan.id));
+        await tx.obstaclePlan.createMany({
+          data: newPlans.map((plan) => ({
+            id: plans.newId(plan.id),
+            userId,
+            habitId: habits.newId(plan.habitId),
+            category: plan.category,
+            ifTrigger: plan.ifTrigger,
+            thenResponse: plan.thenResponse,
+            timesUsed: plan.timesUsed,
+            active: plan.active,
+            version: plan.version,
+            createdAt: plan.createdAt,
+            updatedAt: plan.updatedAt,
+            deletedAt: plan.deletedAt,
+          })),
+        });
+
+        const newSlipUps = file.slipUps.filter((slip) => !slipUps.own.has(slip.id));
+        const planRef = (id: string | null) => (id === null ? null : plans.newId(id));
+        await tx.slipUp.createMany({
+          data: newSlipUps.map((slip) => ({
+            id: slipUps.newId(slip.id),
+            userId,
+            habitId: habits.newId(slip.habitId),
+            date: localDateToUtcMidnight(slip.date),
+            category: slip.category,
+            whatHappened: slip.whatHappened,
+            obstaclePlanId: planRef(slip.obstaclePlanId),
+            planOutcome: slip.planOutcome,
+            lawToStrengthen: slip.lawToStrengthen,
+            recoveryAction: slip.recoveryAction,
+            newPlanCreated: planRef(slip.newPlanCreated),
+            version: slip.version,
+            createdAt: slip.createdAt,
+            updatedAt: slip.updatedAt,
+          })),
+        });
+
         if (mode === 'replace' && file.settings) await restoreSettings(tx, userId, file.settings);
 
         return {
@@ -178,11 +247,15 @@ export class ExportRepository {
             identities: newIdentities.length,
             habits: newHabits.length,
             entries: newEntries.length,
+            obstaclePlans: newPlans.length,
+            slipUps: newSlipUps.length,
           },
           skipped: {
             identities: file.identities.length - newIdentities.length,
             habits: file.habits.length - newHabits.length,
             entries: file.entries.length - newEntries.length,
+            obstaclePlans: file.obstaclePlans.length - newPlans.length,
+            slipUps: file.slipUps.length - newSlipUps.length,
           },
         };
       },

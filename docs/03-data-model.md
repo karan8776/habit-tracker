@@ -4,7 +4,7 @@
 |------|-------|
 | TypeScript types + Zod schemas (shared by web and API) | `packages/shared/src/types.ts`, `schemas.ts` |
 | Database tables & migrations (source of truth) | `apps/api/prisma/schema.prisma` |
-| Derived-metric functions (§5) | `packages/shared/src/tracker/` (`schedule.ts`, `periods.ts`, `streaks.ts`, `stats.ts`, `today.ts`); `review.ts` comes in Phase 5 |
+| Derived-metric functions (§5) | `packages/shared/src/tracker/` (`schedule.ts`, `periods.ts`, `streaks.ts`, `stats.ts`, `today.ts`); slip patterns in `packages/shared/src/slip-ups/patterns.ts`; `review.ts` comes in Phase 5 |
 
 ## 1. Entity overview
 
@@ -190,6 +190,12 @@ interface SlipUp extends RecordMeta {
 }
 ```
 
+**As implemented in Phase 4** (`packages/shared/src/slip-ups/`: `schemas.ts`, `rules.ts`, `patterns.ts`, `text.ts`)
+- **Plans are soft-deleted** (`deletedAt`, never sent in API responses, kept in exports), so a slip-up's `obstaclePlanId` keeps pointing at the plan it used. `timesUsed` is a server-kept counter: it doesn't bump `version`.
+- **`planOutcome`** defaults to `no-plan`. `used-worked`, `used-failed` and `not-used` name a plan of the same habit (`not-used`: a plan covered it, but it wasn't used); only the two "used" outcomes count in `timesUsed` and in plan effectiveness. Optional fields are `null` in responses.
+- **Logging a slip** sets the day's entry to `missed` unless it already is, keeping its note (`slipUpCheckIn`). Slip-ups are written once (v1 has no edit), on a day from the habit's start to today.
+- Text is trimmed: `ifTrigger`, `thenResponse`, `whatHappened` and `recoveryAction` up to 200 characters each.
+
 ### 3.6 WeeklyReview
 ```ts
 type HabitDecision = 'keep' | 'level-up' | 'scale-down' | 'redesign' | 'pause' | 'archive';
@@ -290,8 +296,8 @@ Defined in Prisma (`apps/api/prisma/schema.prisma`). Columns are `snake_case`. N
 | `identities` | `id`, `user_id`, `statement`, `why`, `goal`, `status`, `version` | `INDEX(user_id, status)`, `CHECK` on `status` and `version ≥ 1` |
 | `habits` | `id`, `user_id`, `identity_id → identities` (`ON DELETE SET NULL`), `kind`, `name`, `icon`, `color`, `full_version`, `status`, `level`, `sort_order`, `start_date date`, `version`; **JSONB**: `design`, `schedule`, `schedule_history`, `measure`, `level_history`, `pause_periods` | `INDEX(user_id, status, sort_order)`, `INDEX(identity_id)`, `CHECK` on `kind`, `status`, `level`, `version` and the JSON value types |
 | `habit_entries` | `id`, `user_id`, `habit_id → habits` (`ON DELETE CASCADE`), `date date`, `status`, `value double`, `note`, `skip_reason`, `version` | **`UNIQUE(habit_id, date)`**, `INDEX(user_id, date)`, `CHECK` on `status`, `value ≥ 0` and `version` |
-| `obstacle_plans` | `id`, `user_id`, `habit_id`, `category`, `if_trigger`, `then_response`, `times_used`, `active`, `version` | `INDEX(habit_id)` |
-| `slip_ups` | `id`, `user_id`, `habit_id`, `date`, `category`, `obstacle_plan_id`, `plan_outcome`, `law_to_strengthen`, `recovery_action` | `INDEX(user_id, date)`, `INDEX(habit_id, date)` |
+| `obstacle_plans` | `id`, `user_id`, `habit_id → habits` (`ON DELETE CASCADE`), `category`, `if_trigger`, `then_response`, `times_used`, `active`, `version`, `deleted_at` | `INDEX(user_id, habit_id)`, `CHECK` on `category`, `times_used ≥ 0` and `version` |
+| `slip_ups` | `id`, `user_id`, `habit_id → habits` (`ON DELETE CASCADE`), `date date`, `category`, `what_happened`, `obstacle_plan_id → obstacle_plans`, `plan_outcome`, `law_to_strengthen`, `recovery_action`, `new_plan_created → obstacle_plans` (both `ON DELETE SET NULL`), `version` | `INDEX(user_id, date)`, `INDEX(habit_id, date)`, `CHECK` on `category`, `plan_outcome`, `law_to_strengthen`, `version`, and "no plan names no plan" |
 | `weekly_reviews` | `id`, `user_id`, `week_start date`, `status`, `version`; **JSONB**: `habit_stats`, `identity_votes`, `reflection`, `decisions` | **`UNIQUE(user_id, week_start)`** |
 | `push_subscriptions` *(Phase 6)* | `id`, `user_id`, `endpoint`, keys | `UNIQUE(endpoint)` |
 
@@ -352,7 +358,7 @@ The number of completions across all habits linked to an identity. For break hab
 | Consistency < 60% | **Scale down**: smaller target or fewer days, plus a Four-Laws diagnostic |
 | 3 or more slip-ups with the same category | **Add or improve an if-then plan** for that category |
 
-Thresholds are constants in `domain/review.ts` so they're easy to tune.
+Thresholds are constants in `domain/review.ts` so they're easy to tune. The slip-up counts come from `slipPatterns()` (Phase 4).
 
 ### 5.9 As implemented in Phase 3 (`packages/shared/src/tracker/`)
 - **One primitive.** `trackingPeriods(habit, entries, { today, weekStartsOn })` lists the periods the user is asked to show up for: each due day for `daily` / `specificDays`, each calendar week (aligned to `weekStartsOn`) for `timesPerWeek`. Streaks, never miss twice, consistency and recovery are all computed from it, so they never disagree. Each day uses the schedule that applied then, and paused (or archived) days are left out.

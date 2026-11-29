@@ -1,8 +1,9 @@
 import { habitCardText, habitStats, type LocalDate, type Weekday } from '@habit/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useDesignerActions, useHabit, useHabits, useIdentities } from '../../api/designer';
+import { useHabitPlans, useSlipUps } from '../../api/slip-ups';
 import { useEntries } from '../../api/tracker';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
@@ -11,6 +12,10 @@ import { Notice } from '../../components/Notice';
 import { PageHeader } from '../../components/PageHeader';
 import { SyncStatus } from '../../components/SyncStatus';
 import { useToday } from '../../lib/useToday';
+import { ObstaclePlanList } from '../slip-ups/ObstaclePlanList';
+import { SlipPatternsCard } from '../slip-ups/SlipPatternsCard';
+import { SlipUpLog } from '../slip-ups/SlipUpLog';
+import { SlipUpSheet } from '../slip-ups/SlipUpSheet';
 import { CheckInSheet } from '../tracker/CheckInSheet';
 import { Heatmap } from '../tracker/Heatmap';
 import { StatsGrid } from '../tracker/StatsGrid';
@@ -32,7 +37,7 @@ const STATUS_TEXT = {
 
 /**
  * `/habits/:id` (docs/04-ux-and-navigation.md §2.4): status actions, the stats, a 12-week heatmap
- * (tap a day to edit or back-fill it) and the Habit Card.
+ * (tap a day to edit or back-fill it), the Habit Card, the if-then plans and the slip-up log.
  */
 export function HabitDetailPage() {
   const { id } = useParams();
@@ -45,8 +50,19 @@ export function HabitDetailPage() {
   const entries = useEntries();
   const today = useToday();
   const checkIn = useCheckIn();
+  const plans = useHabitPlans(id);
+  const slipUps = useSlipUps();
   const [editing, setEditing] = useState<LocalDate | null>(null);
+  const [slipDate, setSlipDate] = useState<LocalDate | null>(null);
   const saved = (location.state as { saved?: string } | null)?.saved;
+  const loaded = Boolean(habit.data);
+
+  // "Add an if-then plan" (the restart-small card) links to #plans.
+  useEffect(() => {
+    if (loaded && location.hash === '#plans') {
+      document.getElementById('plans')?.scrollIntoView?.({ block: 'start' });
+    }
+  }, [loaded, location.hash]);
 
   const back = (
     <Link to="/habits" className="text-brand underline-offset-4 hover:underline">
@@ -81,7 +97,9 @@ export function HabitDetailPage() {
     identityStatement: identity?.statement,
     stackedAfterName: stackedAfter?.name,
     weekStartsOn,
+    plans: plans.data ?? [],
   });
+  const habitSlips = slipUps.data?.filter((slip) => slip.habitId === data.id);
 
   return (
     <>
@@ -165,6 +183,41 @@ export function HabitDetailPage() {
         )}
 
         <HabitCard card={card} color={data.color} />
+
+        <div id="plans" className="scroll-mt-4">
+          <Card
+            title="If-then plans"
+            description="Plan for obstacles before they happen: “If X, then I will Y.”"
+          >
+            <ObstaclePlanList habit={data} />
+          </Card>
+        </div>
+
+        <Card
+          title="Slip-ups"
+          description="Facts, not blame. Every slip ends with a next step."
+          action={
+            data.status !== 'archived' && (
+              <Button variant="secondary" onClick={() => setSlipDate(today)}>
+                Log a slip-up
+              </Button>
+            )
+          }
+        >
+          {!habitSlips ? (
+            <LoadState error={slipUps.error} onRetry={() => void slipUps.refetch()} />
+          ) : habitSlips.length === 0 ? (
+            <p className="text-sm text-ink-muted">
+              No slip-ups logged. When one happens, log it here or with “I slipped” on Today. The
+              first mistake is never the one that ruins you: never miss twice.
+            </p>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <SlipPatternsCard kind={data.kind} slipUps={habitSlips} />
+              <SlipUpLog habit={data} slipUps={habitSlips} plans={plans.data ?? []} />
+            </div>
+          )}
+        </Card>
       </div>
 
       {editing && (
@@ -175,7 +228,12 @@ export function HabitDetailPage() {
           entry={entries.data?.find((e) => e.habitId === data.id && e.date === editing)}
           onSubmit={(request) => checkIn(data, editing, request)}
           onClose={() => setEditing(null)}
+          onSlipped={() => setSlipDate(editing)}
         />
+      )}
+
+      {slipDate && (
+        <SlipUpSheet habit={data} date={slipDate} today={today} onClose={() => setSlipDate(null)} />
       )}
     </>
   );

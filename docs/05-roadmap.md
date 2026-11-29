@@ -195,24 +195,37 @@ shared types and domain logic + unit tests → Prisma migration → API endpoint
 
 ---
 
-## Phase 4 · Slip-up Planner  `size: M`
+## Phase 4 · Slip-up Planner  `size: M`  ✅ done
 **Goal:** plan for obstacles with if-then plans and turn slips into system improvements.
 **Spec:** [Module 3: Slip-up Planner](modules/03-slip-up-planner.md)
 
 **Shared & backend**
-- [ ] `slipPatterns()` in shared, with tests
-- [ ] Prisma: `obstacle_plans`, `slip_ups`
-- [ ] Endpoints in [06 §2.6](06-api-and-sync.md#26-obstacle-plans--slip-ups-module-3). `PUT /slip-ups/:id` runs as **one transaction** (entry → missed, plan `timesUsed`, optional new plan)
-- [ ] Integration tests: transaction behaviour, patterns, user isolation
+- [x] `slipPatterns()` in shared, with tests (plus `topCategories`, `weakestLaw`, `planUsage`), in `packages/shared/src/slip-ups/`. The rules both sides run: `slipUpIssues()`, `slipUpCheckIn()`, `newObstaclePlan()`, `newSlipUp()`, `planFromSlip()`, `applyPlanChanges()`, `latestRecovery()`, and the suggested texts (`recoveryActionSuggestion()`, `suggestedThenResponse()`, `ifThenSentence()`)
+- [x] Prisma: `obstacle_plans` (soft delete), `slip_ups`, with CHECK constraints (migration `20261129084039_slip_up_planner`)
+- [x] Endpoints in [06 §2.6](06-api-and-sync.md#26-obstacle-plans--slip-ups-module-3) (`PlansModule`, `SlipUpsModule`). `PUT /slip-ups/:id` runs as **one transaction** (new plan, slip-up, entry → missed, plan `timesUsed`); plan edits use `If-Match`
+- [x] Integration tests: transaction behaviour (a failure in the last step rolls everything back), patterns, user isolation (plus idempotent retries, two devices racing, deleted plans, archive wins, export → import with plans and slip-ups)
 
 **Frontend**
-- [ ] If-then plan form with category chips and starter examples. Plans list on Habit detail. Enable Designer step 7
-- [ ] Slip-up sheet (4 steps): what happened → plan applied? → weakest law → recovery action (+ "save as plan")
-- [ ] Hook "I slipped" (Today) and "What got in the way?" (banner) into the sheet
-- [ ] Never-miss-twice banner shows the saved recovery action
-- [ ] Slip-up log on Habit detail. The law diagnostic deep-links to the right Designer step
+- [x] If-then plan form with category chips and starter examples (the "then" starts as the 2-minute version). Plans list on Habit detail. Designer step 7
+- [x] Slip-up sheet (4 steps): what happened → plan applied? → weakest law → recovery action (+ "save as plan")
+- [x] Hook "I slipped" (Today, and the day editor) and "What got in the way?" (banner) into the sheet. Also `/slip/:habitId?date=`
+- [x] Never-miss-twice banner shows the saved recovery action
+- [x] Slip-up log (and slip patterns) on Habit detail. The law diagnostic deep-links to the right Designer step
+
+**E2E**
+- [x] Plan in the Designer → miss a day → "What got in the way?" → slip logged with a new plan → the banner shows the next step → the log, the plans and the Designer link (desktop + mobile)
+- [x] **Offline:** "I slipped" + the slip-up queued, survive a reload, sync once in order
 
 **Done when:** all [Module 3 acceptance criteria](modules/03-slip-up-planner.md#6-acceptance-criteria) pass.
+
+**Notes from Phase 4**
+- **Plans are soft-deleted** (`deleted_at`), so a slip-up keeps pointing at the plan it used (the log says "a deleted plan"), and a slip that waited offline while another device deleted its plan still lands. Deleted plans aren't listed, can't be edited (`404`), and are kept in exports.
+- **`timesUsed` is a counter, not an edit:** it doesn't bump the plan's `version`, so logging a slip never makes an edit of the plan conflict. The web app shows a plan's use ("Used 3 times · helped 2") from the slip-ups it holds, because an optimistic `+1` can't be told apart from the server's count.
+- **A slip is a log entry:** written once with the client's id (`201`, `200` for a retry, which changes nothing), never edited in v1. Logging one sets the day's check-in to `missed` (keeping its note), so it also counts as a miss for never miss twice. An archived habit can't get one (`409 ARCHIVED`); a paused one can.
+- **The outbox can edit several cached queries with one change** (`alsoUpdates`): a slip-up updates the log, the day's check-in and the plans at once, offline too. Plans and slip-ups are cached on the device (all of them: the lists are short), like check-ins.
+- **Designer step 7:** a new habit's plans are drafted with it (in the draft, too) and created right after it; editing a habit changes its saved plans directly. `?step=` now wins over a restored draft's step, so the diagnostic's link always lands on the right law.
+- `GET /plans` (every live plan, optionally `?habitId=`) was added next to `GET /habits/:habitId/plans`, so the device can cache all plans in one query.
+- Exports now include `obstaclePlans` and `slipUps` (still `version: 1`: files from before Phase 4 import as before).
 
 ---
 

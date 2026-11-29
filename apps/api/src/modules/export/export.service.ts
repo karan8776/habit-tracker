@@ -14,6 +14,8 @@ import { latestToday, recordNotFound, ruleViolation } from '../../common/records
 import { toEntryResponse } from '../entries/entries.mapper.js';
 import { toHabitResponse } from '../habits/habits.mapper.js';
 import { toIdentityResponse } from '../identities/identities.mapper.js';
+import { toExportedPlan } from '../plans/plans.mapper.js';
+import { toSlipUpResponse } from '../slip-ups/slip-ups.mapper.js';
 import { toSettingsResponse } from '../users/users.mapper.js';
 import { ExportRepository } from './export.repository.js';
 
@@ -29,7 +31,7 @@ export class ExportService {
   async exportFile(userId: string, now = new Date()): Promise<ExportFile> {
     const snapshot = await this.data.snapshot(userId);
     if (!snapshot) throw recordNotFound('Account');
-    const { user, settings, identities, habits, entries } = snapshot;
+    const { user, settings, identities, habits, entries, obstaclePlans, slipUps } = snapshot;
     return {
       format: EXPORT_FORMAT,
       version: EXPORT_VERSION,
@@ -39,6 +41,8 @@ export class ExportService {
       identities: identities.map(toIdentityResponse),
       habits: habits.map(toHabitResponse),
       entries: entries.map(toEntryResponse),
+      obstaclePlans: obstaclePlans.map(toExportedPlan),
+      slipUps: slipUps.map(toSlipUpResponse),
     };
   }
 
@@ -59,11 +63,14 @@ function withoutTimestamp<T extends { updatedAt: string }>({ updatedAt: _, ...re
   return rest;
 }
 
+/** Check-ins and slip-ups can't be on a day that hasn't started anywhere yet. */
 function futureEntries(file: ExportFile, now: Date): RuleIssue[] {
   const latest = latestToday(now);
-  return file.entries.flatMap((entry, index) =>
-    compareLocalDates(entry.date, latest) > 0
-      ? [{ path: ['entries', index, 'date'], message: CHECK_IN_IN_FUTURE }]
-      : [],
-  );
+  const future = (list: 'entries' | 'slipUps', records: readonly { date: string }[]) =>
+    records.flatMap((record, index) =>
+      compareLocalDates(record.date, latest) > 0
+        ? [{ path: [list, index, 'date'], message: CHECK_IN_IN_FUTURE }]
+        : [],
+    );
+  return [...future('entries', file.entries), ...future('slipUps', file.slipUps)];
 }

@@ -224,6 +224,9 @@ describe('Today', () => {
     await userEvent.click(screen.getByRole('button', { name: /I slipped/ }));
     expect(await screen.findByText('Missed')).toBeInTheDocument();
     expect(within(toasts()).getByText(/Missing once is an accident/)).toBeInTheDocument();
+    // Then the slip-up flow opens (Module 3); it can be left for later.
+    const slipSheet = await screen.findByRole('dialog', { name: 'What got in the way?' });
+    await userEvent.click(within(slipSheet).getByRole('button', { name: 'Cancel' }));
 
     await more();
     await userEvent.click(screen.getByRole('button', { name: /Add note/ }));

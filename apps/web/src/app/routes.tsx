@@ -8,6 +8,7 @@ import { IdentityPage, NewIdentityPage } from '../features/identity/IdentityPage
 import { ReviewPage } from '../features/review/ReviewPage';
 import { DevicesPage } from '../features/settings/DevicesPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { SlipUpPage } from '../features/slip-ups/SlipUpPage';
 import { TodayPage } from '../features/tracker/TodayPage';
 import { AppLayout } from './AppLayout';
 import { GuestOnly, RequireAuth } from './auth/RequireAuth';
@@ -42,6 +43,7 @@ export const routes: RouteObject[] = [
       { path: 'habits/:id/edit', element: <DesignerPage /> },
       { path: 'identities/new', element: <NewIdentityPage /> },
       { path: 'identities/:id', element: <IdentityPage /> },
+      { path: 'slip/:habitId', element: <SlipUpPage /> },
       { path: 'review', element: <ReviewPage /> },
       { path: 'settings', element: <SettingsPage /> },
       { path: 'settings/devices', element: <DevicesPage /> },

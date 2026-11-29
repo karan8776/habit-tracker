@@ -19,6 +19,7 @@ import {
   daysAgo,
   today,
 } from './helpers/designer.js';
+import { createPlan, logSlip } from './helpers/slip-ups.js';
 import { checkIn, listEntries } from './helpers/tracker.js';
 
 const errorBody = (res: request.Response) => ApiErrorBodySchema.parse(res.body).error;
@@ -42,7 +43,10 @@ describe('Export / import', () => {
       (await as(device).post(`/import?mode=${mode}`).send(file).expect(200)).body,
     );
 
-  /** An account with a bit of everything: preferences, identity, habits (stacked, paused), check-ins. */
+  /**
+   * An account with a bit of everything: preferences, identity, habits (stacked, paused),
+   * check-ins, if-then plans (one deleted after a slip used it) and a slip-up that created a plan.
+   */
   async function seededUser(): Promise<TestDevice> {
     const device = await registerUser(app);
     await as(device).patch('/me/settings').send({ theme: 'dark', weekStartsOn: 0 }).expect(200);
@@ -75,6 +79,21 @@ describe('Export / import', () => {
     await checkIn(app, device, run.id, daysAgo(1), { status: 'done', value: 1 });
     await checkIn(app, device, stretch.id, daysAgo(1), { status: 'missed' });
     await checkIn(app, device, phone.id, daysAgo(4), { status: 'done' });
+    await createPlan(app, device, stretch.id, { ifTrigger: 'I wake up late' });
+    const oldPlan = await createPlan(app, device, stretch.id, { category: 'energy' });
+    await logSlip(app, device, stretch.id, {
+      date: daysAgo(1), // already missed: the entry stays as it is
+      obstaclePlanId: oldPlan.id,
+      planOutcome: 'used-failed',
+      lawToStrengthen: 'easy',
+      newPlan: {
+        id: randomUUID(),
+        category: 'energy',
+        ifTrigger: 'I’m stiff after the run',
+        thenResponse: 'stretch for one minute',
+      },
+    });
+    await as(device).delete(`/plans/${oldPlan.id}`).expect(204);
     return device;
   }
 
@@ -107,6 +126,14 @@ describe('Export / import', () => {
         'No phone in bed',
       ]);
       expect(file.entries).toHaveLength(5);
+      expect(file.obstaclePlans.map((plan) => [plan.ifTrigger, plan.deletedAt !== null])).toEqual([
+        ['I wake up late', false],
+        ['I’m running late in the morning', true], // deleted, kept for the slip that used it
+        ['I’m stiff after the run', false],
+      ]);
+      expect(file.slipUps).toMatchObject([
+        { obstaclePlanId: file.obstaclePlans[1]!.id, newPlanCreated: file.obstaclePlans[2]!.id },
+      ]);
       expect(file.entries.map((entry) => entry.date)).toEqual(
         [...file.entries.map((e) => e.date)].sort(),
       );
@@ -123,8 +150,8 @@ describe('Export / import', () => {
       const result = await importInto(fresh, before, 'replace');
       expect(result).toEqual({
         mode: 'replace',
-        imported: { identities: 1, habits: 3, entries: 5 },
-        skipped: { identities: 0, habits: 0, entries: 0 },
+        imported: { identities: 1, habits: 3, entries: 5, obstaclePlans: 3, slipUps: 1 },
+        skipped: { identities: 0, habits: 0, entries: 0, obstaclePlans: 0, slipUps: 0 },
       });
       expect(data(await exportOf(fresh))).toEqual(data(before));
     });
@@ -156,8 +183,8 @@ describe('Export / import', () => {
       const res = await as(device).post('/import').send(before).expect(200);
       expect(ImportResultSchema.parse(res.body)).toEqual({
         mode: 'merge',
-        imported: { identities: 0, habits: 0, entries: 1 },
-        skipped: { identities: 1, habits: 3, entries: 4 },
+        imported: { identities: 0, habits: 0, entries: 1, obstaclePlans: 0, slipUps: 0 },
+        skipped: { identities: 1, habits: 3, entries: 4, obstaclePlans: 3, slipUps: 1 },
       });
       const entries = await listEntries(app, device, `?habitId=${run.id}&from=${daysAgo(10)}`);
       expect(entries.map((entry) => [entry.date, entry.status])).toEqual([
@@ -179,12 +206,24 @@ describe('Export / import', () => {
       expect(data(await exportOf(alice))).toEqual(data(alicesFile));
 
       const bobs = await exportOf(bob);
-      const aliceIds = new Set(
-        [...alicesFile.identities, ...alicesFile.habits, ...alicesFile.entries].map((r) => r.id),
+      const records = (file: ExportFile) => [
+        ...file.identities,
+        ...file.habits,
+        ...file.entries,
+        ...file.obstaclePlans,
+        ...file.slipUps,
+      ];
+      const aliceIds = new Set(records(alicesFile).map((r) => r.id));
+      expect(records(bobs).some((r) => aliceIds.has(r.id))).toBe(false);
+      const [bobsSlip] = bobs.slipUps;
+      expect(bobsSlip).toMatchObject({
+        habitId: bobs.habits[1]!.id,
+        obstaclePlanId: bobs.obstaclePlans[1]!.id,
+        newPlanCreated: bobs.obstaclePlans[2]!.id,
+      });
+      expect(new Set(bobs.obstaclePlans.map((p) => p.habitId))).toEqual(
+        new Set([bobs.habits[1]!.id]),
       );
-      expect(
-        [...bobs.identities, ...bobs.habits, ...bobs.entries].some((r) => aliceIds.has(r.id)),
-      ).toBe(false);
       const [run, stretch] = bobs.habits;
       expect(run!.identityId).toBe(bobs.identities[0]!.id);
       expect(stretch!.design.obvious.habitStack?.afterHabitId).toBe(run!.id);
@@ -210,7 +249,11 @@ describe('Export / import', () => {
       const device = await seededUser();
       const file = await exportOf(device);
       const fresh = await registerUser(app);
-      await importInto(fresh, { ...file, habits: file.habits.slice(1), entries: [] }, 'replace');
+      await importInto(
+        fresh,
+        { ...file, habits: file.habits.slice(1), entries: [], obstaclePlans: [], slipUps: [] },
+        'replace',
+      );
       const [stretch] = (await exportOf(fresh)).habits;
       expect(stretch!.design.obvious.habitStack).toEqual({ anchor: 'Run' });
     });

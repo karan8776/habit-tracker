@@ -27,6 +27,8 @@ interface CheckInSheetProps {
   /** Logs the day (`null` clears it). Returns false if it was refused: the sheet stays open. */
   onSubmit: (request: CheckInRequest | null) => boolean;
   onClose: () => void;
+  /** After "I slipped" marked the day missed: open the slip-up flow (Module 3). */
+  onSlipped?: () => void;
   /** Open straight on the number pad (tapping a count or duration habit). */
   initialView?: View;
 }
@@ -43,6 +45,7 @@ export function CheckInSheet({
   entry,
   onSubmit,
   onClose,
+  onSlipped,
   initialView = 'menu',
 }: CheckInSheetProps) {
   const [view, setView] = useState<View>(initialView);
@@ -107,11 +110,15 @@ export function CheckInSheet({
             label="I slipped"
             detail={
               isBreak
-                ? 'Log it honestly: one slip is an accident, not a pattern.'
-                : 'Marks the day as missed. Then: never miss twice.'
+                ? 'Log it honestly: one slip is an accident, not a pattern. Then: what got in the way?'
+                : 'Marks the day as missed. Then: what got in the way, and your next step.'
             }
             current={entry?.status === 'missed'}
-            onClick={() => submit(withNote({ status: 'missed' }))}
+            onClick={() => {
+              if (!onSubmit(withNote({ status: 'missed' }))) return;
+              onClose();
+              onSlipped?.();
+            }}
           />
           {entry && (
             <Option

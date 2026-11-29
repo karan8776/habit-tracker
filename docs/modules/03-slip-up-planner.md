@@ -72,9 +72,18 @@ On save (`PUT /slip-ups/:id`, **one server transaction**): create `SlipUp`, set 
 **Components:** `ObstaclePlanList`, `ObstaclePlanForm`, `CategoryChips`, `SlipUpSheet` (4 steps), `LawDiagnostic`, `SlipUpLog`, `SlipPatternsCard`.
 
 ## 6. Acceptance criteria
-- [ ] I can add, edit and disable if-then plans from the Designer and from Habit detail.
-- [ ] Logging a slip takes ≤ 4 short steps and always ends with a recovery action.
-- [ ] Saving a slip with "Save as plan" creates a working if-then plan.
-- [ ] The never-miss-twice banner shows my saved recovery action.
-- [ ] `slipPatterns` returns correct counts for test fixtures.
-- [ ] The law diagnostic links to the right Designer step.
+- [x] I can add, edit and disable if-then plans from the Designer and from Habit detail. *(`SlipUps.test.tsx`, `DesignerPage.test.tsx`, e2e `slip-ups.spec.ts`)*
+- [x] Logging a slip takes ≤ 4 short steps and always ends with a recovery action. *(`SlipUps.test.tsx`; the API refuses a slip without one)*
+- [x] Saving a slip with "Save as plan" creates a working if-then plan. *(`slip-ups.e2e-spec.ts`, `SlipUps.test.tsx`, e2e: it is offered for the next slip)*
+- [x] The never-miss-twice banner shows my saved recovery action. *(`SlipUps.test.tsx`, offline too; e2e after a reload)*
+- [x] `slipPatterns` returns correct counts for test fixtures. *(`patterns.test.ts`, a hand-counted fixture; `GET /slip-ups/patterns` in `slip-ups.e2e-spec.ts`)*
+- [x] The law diagnostic links to the right Designer step. *(the confirmation and the log link to `/habits/:id/edit?step=<law>`; e2e follows it)*
+
+## 7. As implemented (Phase 4)
+- **Shared:** `packages/shared/src/slip-ups/`: schemas, `slipUpIssues` / `slipUpCheckIn` (the rules the server's transaction and the web app's optimistic update both run), `slipPatterns`, and the suggested texts: `recoveryActionSuggestion` ("Next Monday: put on running shoes at 7:00 in the park"; "Today" / "Tomorrow" when that's the next chance; a break habit gets its hidden cue or friction instead) and `suggestedThenResponse` ("do the 2-minute version: …"). Plans read as "If X, then I will Y." (`ifThenSentence`) and on the Habit Card as "If X → Y." (`ifThenLine`).
+- **Where the sheet opens:** "I slipped" in Today's ⋯ menu and in the heatmap's day editor (the day is marked missed first, so closing the sheet keeps it), "Slipped" on a break habit's "Log yesterday?", the banner's **What got in the way?** (for the missed day; it disappears once a slip is logged for it), **Log a slip-up** on the habit's page, and the page `/slip/:habitId?date=`.
+- **The 4 steps:** 1) category chips + what happened ("Facts, not blame."); 2) the habit's active plans, same category first, then *how it went* (used and it helped / used but it didn't help this time / applied but not used) or "No plan covered this"; 3) the weakest law (optional): one question per law, inverted for a habit to break; 4) the recovery action, pre-filled, and **Save as a new if-then plan** (the "If…" starts as what happened, the "then" as the 2-minute version; both editable). A short confirmation then links to the weakest law's Designer step.
+- **Plans** can be edited, disabled (kept, not offered for a slip) or deleted (soft: the log then says "a deleted plan"). Each shows its use from the slip-ups: "Used 3 times · helped 2".
+- **The banner** (missed once or twice) shows the latest slip's recovery action for the missed period ("Your next step: …"); the restart-small card also links to **Add an if-then plan** (`/habits/:id#plans`).
+- **Habit detail** has an *If-then plans* card, and a *Slip-ups* card with the patterns (what gets in the way, the most common weekday, the weakest law, how often plans helped) and the log, newest first.
+- Categories are shown as Time, Energy, Environment, Social, Emotional, Travel, Health, Forgot, Other.

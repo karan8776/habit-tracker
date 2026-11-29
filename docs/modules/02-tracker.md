@@ -101,7 +101,7 @@ Must-test edge cases: month and year boundaries, DST changes, leap day, `specifi
 - **Tap:** check habits are done in one tap, count and duration habits open the number pad, and tapping a completed habit again undoes it. Every check-in toast has **Undo** (it restores the day as it was).
 - **The ⋯ sheet** is also the heatmap's day editor: done (or the number pad), the 2-minute version, skip with a reason (Sick, Travel, Rest day or any text), I slipped, a note (once the day has an entry) and clear.
 - **Break habits:** the tap logs a clean day; when yesterday is unlogged the row asks "Log yesterday? Clean / Slipped" (rule 5). Their banners have no "Do it": the day isn't over yet.
-- **Banners** show for habits due today. Missed-once is amber with **Do it** (logs `minimum`); missed-twice is a calm "Restart small" card with **Redesign the habit** (the if-then plan link arrives with Phase 4).
+- **Banners** show for habits due today. Missed-once is amber with **Do it** (logs `minimum`); missed-twice is a calm "Restart small" card with **Redesign the habit** and (Phase 4) **Add an if-then plan**. Both offer **What got in the way?** (the slip-up flow) and, once a slip is logged, show its recovery action.
 - **timesPerWeek** habits show `2 / 3 this week`; once the target is met on an earlier day they leave Today (they stay on the day it is met, so it can be undone).
 - **Milestones** count the habit's completions (its votes): 7, 21, 30, 66 and 100.
 - **Export / import** (Settings → Your data) is online only, and import waits until queued changes have synced. *Add what's missing* keeps everything already in the account; *Replace everything* restores the file exactly, preferences included.

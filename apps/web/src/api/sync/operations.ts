@@ -1,5 +1,6 @@
 import {
   applyHabitChanges,
+  applyPlanChanges,
   type EntryInput,
   type HabitEntry,
   HabitEntrySchema,
@@ -15,10 +16,21 @@ import {
   IdentitySchema,
   type LocalDate,
   newHabit,
+  newObstaclePlan,
+  newSlipUp,
+  type ObstaclePlan,
+  type ObstaclePlanInput,
+  type ObstaclePlanPatch,
+  ObstaclePlanSchema,
+  planFromSlip,
   reorderSortOrders,
   HabitListResponseSchema,
   type Settings,
   SettingsSchema,
+  type SlipUp,
+  type SlipUpInput,
+  SlipUpSchema,
+  slipUpCheckIn,
   type UpdateSettingsRequest,
 } from '@habit/shared';
 import { apiRequest, NoContentSchema } from '../client';
@@ -40,6 +52,10 @@ export const OutboxKind = {
   ReorderHabits: 'habit.reorder',
   PutEntry: 'entry.put',
   DeleteEntry: 'entry.delete',
+  CreatePlan: 'plan.create',
+  UpdatePlan: 'plan.update',
+  DeletePlan: 'plan.delete',
+  LogSlipUp: 'slip-up.log',
 } as const;
 
 const updateSettings: OutboxOperation<UpdateSettingsRequest, Settings> = {
@@ -339,6 +355,141 @@ const deleteEntry: OutboxOperation<DeleteEntryVariables, HabitEntry[]> = {
   },
 };
 
+/* ---------- If-then plans and slip-ups (Module 3) ---------- */
+
+export interface CreatePlanVariables {
+  id: string;
+  input: ObstaclePlanInput;
+  createdAt: string;
+}
+
+const createPlan: OutboxOperation<CreatePlanVariables, ObstaclePlan[]> = {
+  label: 'New if-then plan',
+  describe: ({ input }) => `The plan “If ${input.ifTrigger}…”`,
+  send: ({ id, input }) =>
+    apiRequest(path('/plans', id), ObstaclePlanSchema, { method: 'PUT', json: input }),
+  optimistic: {
+    queryKey: queryKeys.plans,
+    apply: (plans, { id, input, createdAt }) =>
+      plans.some((plan) => plan.id === id)
+        ? plans
+        : [...plans, newObstaclePlan(id, input, { now: createdAt })],
+  },
+};
+
+export interface UpdatePlanVariables {
+  id: string;
+  /** The version the edit was based on (sent as If-Match). */
+  version: number;
+  changes: ObstaclePlanPatch;
+  /** The plan's "If…" before the edit, to name it in messages. */
+  name: string;
+}
+
+const updatePlan: OutboxOperation<UpdatePlanVariables, ObstaclePlan[]> = {
+  label: 'Plan changes',
+  describe: ({ name }) => `The plan “If ${name}…”`,
+  send: ({ id, version, changes }) =>
+    apiRequest(path('/plans', id), ObstaclePlanSchema, {
+      method: 'PATCH',
+      json: changes,
+      headers: ifMatch(version),
+    }),
+  optimistic: {
+    queryKey: queryKeys.plans,
+    apply: (plans, { id, version, changes }) =>
+      plans.map((plan) => {
+        if (plan.id !== id) return plan;
+        const next = applyPlanChanges(plan, changes);
+        return next === plan ? plan : { ...next, version: versionAfterEdit(plan, version) };
+      }),
+  },
+  rebase: (variables, { latest, current }) =>
+    rebased(
+      variables,
+      latest?.find((plan) => plan.id === variables.id),
+      ObstaclePlanSchema.safeParse(current).data,
+    ),
+};
+
+export interface DeletePlanVariables {
+  id: string;
+  name: string;
+}
+
+const deletePlan: OutboxOperation<DeletePlanVariables, ObstaclePlan[]> = {
+  label: 'Deleting a plan',
+  describe: ({ name }) => `Deleting the plan “If ${name}…”`,
+  send: ({ id }) => apiRequest(path('/plans', id), NoContentSchema, { method: 'DELETE' }),
+  optimistic: {
+    queryKey: queryKeys.plans,
+    apply: (plans, { id }) => plans.filter((plan) => plan.id !== id),
+  },
+};
+
+export interface LogSlipUpVariables {
+  id: string;
+  /** Already checked with the shared rules (`SlipUpInputSchema`, `slipUpIssues`). */
+  input: SlipUpInput;
+  /** When the slip was logged (the optimistic records' timestamps). */
+  createdAt: string;
+  /** Stands in for the server's id of the day's entry, if the slip creates it. */
+  entryId: string;
+  /** The habit's name, to name the slip in messages. */
+  name: string;
+}
+
+/**
+ * Logging a slip edits three cached queries at once, like the server's transaction: the slip-up
+ * log, the day's check-in (missed, keeping its note) and, with "Save as a new if-then plan", the
+ * plans. Each part is idempotent, so re-applying it on top of a refetch changes nothing. (A plan's
+ * `timesUsed` isn't counted here: it can't be told apart from the server's count. The app shows
+ * a plan's use from the slip-ups instead.)
+ */
+const logSlipUp: OutboxOperation<LogSlipUpVariables, SlipUp[]> = {
+  label: 'Slip-up',
+  describe: ({ name }) => `The slip-up for ${quoted(name)}`,
+  send: ({ id, input }) =>
+    apiRequest(path('/slip-ups', id), SlipUpSchema, { method: 'PUT', json: input }),
+  optimistic: {
+    queryKey: queryKeys.slipUps,
+    apply: (slipUps, { id, input, createdAt }) =>
+      slipUps.some((slip) => slip.id === id)
+        ? slipUps
+        : [...slipUps, newSlipUp(id, input, { now: createdAt })],
+  },
+  alsoUpdates: [
+    {
+      queryKey: queryKeys.entries,
+      apply: (entries: HabitEntry[], { input, createdAt, entryId }: LogSlipUpVariables) => {
+        const { habitId, date } = input;
+        const existing = entries.find((e) => e.habitId === habitId && e.date === date);
+        const checkIn = slipUpCheckIn(existing);
+        if (!checkIn) return entries;
+        if (existing) return entries.map((e) => (e === existing ? { ...e, ...checkIn } : e));
+        const entry: HabitEntry = {
+          id: entryId,
+          habitId,
+          date,
+          ...checkIn,
+          version: 1,
+          createdAt,
+          updatedAt: createdAt,
+        };
+        return [...entries, entry];
+      },
+    },
+    {
+      queryKey: queryKeys.plans,
+      apply: (plans: ObstaclePlan[], { input, createdAt }: LogSlipUpVariables) => {
+        const { newPlan } = input;
+        if (!newPlan || plans.some((plan) => plan.id === newPlan.id)) return plans;
+        return [...plans, planFromSlip(input.habitId, newPlan, { now: createdAt })];
+      },
+    },
+  ],
+};
+
 export const outboxOperations = {
   [OutboxKind.UpdateSettings]: updateSettings,
   [OutboxKind.CreateIdentity]: createIdentity,
@@ -350,4 +501,8 @@ export const outboxOperations = {
   [OutboxKind.ReorderHabits]: reorderHabits,
   [OutboxKind.PutEntry]: putEntry,
   [OutboxKind.DeleteEntry]: deleteEntry,
+  [OutboxKind.CreatePlan]: createPlan,
+  [OutboxKind.UpdatePlan]: updatePlan,
+  [OutboxKind.DeletePlan]: deletePlan,
+  [OutboxKind.LogSlipUp]: logSlipUp,
 };

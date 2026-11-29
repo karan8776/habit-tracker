@@ -91,16 +91,32 @@ export function valueText(measure: Measure, value: number | null): string | unde
   return value === null ? `${target} ${unit}` : `${value} / ${target} ${unit}`;
 }
 
-/** The never-miss-twice banner's words (docs/03-data-model.md §5.4). */
+/**
+ * The never-miss-twice banner's words (docs/03-data-model.md §5.4). With a slip logged for the
+ * missed day, its recovery action replaces the generic 2-minute text (Module 3 §3.3).
+ */
 export function recoveryText(
   habit: Pick<Habit, 'name' | 'kind' | 'design'>,
   state: NeverMissTwice,
   today: LocalDate,
+  recoveryAction?: string,
 ): { title: string; message: string } {
   const twoMinute = habit.design.easy.twoMinuteVersion;
   const missed = state.lastMissed;
   const when =
     missed?.kind === 'week' ? 'last week' : missed ? relativeDay(missed.start, today) : 'recently';
+  if (recoveryAction) {
+    const lead =
+      state.state === 'missed-twice'
+        ? 'Missing twice is the start of a new habit, so restart small.'
+        : habit.kind === 'break'
+          ? `You slipped on “${habit.name}” ${when}.`
+          : `You missed “${habit.name}” ${when}.`;
+    return {
+      title: state.state === 'missed-twice' ? 'Restart small' : 'Never miss twice',
+      message: `${lead} Your next step: ${recoveryAction}`,
+    };
+  }
   if (state.state === 'missed-twice') {
     return {
       title: 'Restart small',

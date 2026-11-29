@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { signedInApi } from '../../test/mock-api';
 import { designerRoutes, testHabit, testIdentity } from '../../test/mock-designer-api';
+import { trackerRoutes } from '../../test/mock-tracker-api';
 import { renderApp } from '../../test/render-app';
 
 const next = () => userEvent.click(screen.getByRole('button', { name: 'Next' }));
@@ -17,7 +18,7 @@ async function openNewHabit(path = '/habits/new') {
 }
 
 /** Fills in the minimum of a build habit, from Identity to the Habit Card step. */
-async function designBuildHabit() {
+async function designBuildHabit({ plans }: { plans?: () => Promise<void> } = {}) {
   await userEvent.type(screen.getByLabelText('Identity statement'), 'I am a reader');
   await next();
   await stepHeading('Basics');
@@ -38,11 +39,59 @@ async function designBuildHabit() {
   await stepHeading('Schedule');
   await next();
   await stepHeading('Slip-up plans');
+  await plans?.();
   await next();
   await stepHeading('Habit Card');
 }
 
 describe('Designer: a new build habit', () => {
+  it('step 7: if-then plans drafted with the habit are created right after it', async () => {
+    const backend = trackerRoutes({ identities: [], habits: [], entries: [], plans: [] });
+    const api = signedInApi(backend.routes);
+    await openNewHabit();
+
+    await designBuildHabit({
+      plans: async () => {
+        // The "then" starts as the habit's 2-minute version.
+        expect(screen.getByLabelText('then I will…')).toHaveValue(
+          'do the 2-minute version: read one page',
+        );
+        await userEvent.click(screen.getByRole('radio', { name: 'Energy' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Use this example' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Add plan' }));
+        expect(
+          within(screen.getByRole('list', { name: 'Your if-then plans' })).getByText(
+            'If I’m exhausted after work, then I will do only the 2-minute version.',
+          ),
+        ).toBeInTheDocument();
+      },
+    });
+    const card = screen.getByRole('region', { name: 'Your Habit Card' });
+    expect(
+      within(card).getByText('If I’m exhausted after work → do only the 2-minute version.'),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save habit' }));
+
+    await waitFor(() => expect(api.callsTo('PUT /plans/:id')).toHaveLength(1));
+    const habitCall = api.callsTo('PUT /habits/:id')[0]!;
+    const planCall = api.callsTo('PUT /plans/:id')[0]!;
+    expect(api.calls.indexOf(habitCall)).toBeLessThan(api.calls.indexOf(planCall));
+    expect(planCall.body).toEqual({
+      habitId: habitCall.params['id'],
+      category: 'energy',
+      ifTrigger: 'I’m exhausted after work',
+      thenResponse: 'do only the 2-minute version',
+      active: true,
+    });
+    expect(backend.state.plans).toHaveLength(1);
+    // The habit's page lists it.
+    expect(
+      await screen.findByText(
+        'If I’m exhausted after work, then I will do only the 2-minute version.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('creates an identity and a habit end to end, then shows the saved habit', async () => {
     const backend = designerRoutes();
     const api = signedInApi(backend.routes);

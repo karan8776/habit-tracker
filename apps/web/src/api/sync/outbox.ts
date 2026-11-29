@@ -21,6 +21,19 @@ import { ApiError, AuthRequiredError, isTransientError } from '../http';
  * | rejected (other 4xx)               | dropped and reported; the server's version is refetched |
  */
 
+/** How a change edits one cached query: applied at once and on top of every refetch. */
+export interface OptimisticUpdate<TData, TVariables> {
+  queryKey: QueryKey;
+  /** Must be idempotent: applied again to data that already has the change, it changes nothing. */
+  apply(data: TData, variables: TVariables): TData;
+}
+
+/** An optimistic update of any query's data (only ever given that query's data back). */
+type AnyOptimisticUpdate<TVariables> = {
+  queryKey: QueryKey;
+  apply(data: never, variables: TVariables): unknown;
+};
+
 /** A kind of change the outbox can send, e.g. "settings.update". */
 export interface OutboxOperation<TVariables, TData = unknown> {
   /** Names the change if it is rejected: "Preferences". */
@@ -30,8 +43,13 @@ export interface OutboxOperation<TVariables, TData = unknown> {
   /** Sends the change. Must be idempotent. */
   send(variables: TVariables): Promise<unknown>;
   /** The cached query this change edits, and how. Applied at once and on top of every refetch. */
-  optimistic?: { queryKey: QueryKey; apply(data: TData, variables: TVariables): TData };
-  /** Queries to refetch after the change was sent or rejected (default: the optimistic one). */
+  optimistic?: OptimisticUpdate<TData, TVariables>;
+  /**
+   * Other cached queries the same change edits (a slip-up also marks the day missed and may add
+   * a plan). Applied after `optimistic`, in order.
+   */
+  alsoUpdates?: AnyOptimisticUpdate<TVariables>[];
+  /** Queries to refetch after the change was sent or rejected (default: every one it edits). */
   invalidates?(variables: TVariables): QueryKey[];
   /**
    * For edits sent with `If-Match`: on `409 VERSION_CONFLICT` (the record changed on another
@@ -46,9 +64,16 @@ export interface OutboxOperation<TVariables, TData = unknown> {
 }
 
 /** Any operation, whatever its variables (they are only ever passed back to the same operation). */
-type AnyOperation = Omit<OutboxOperation<never>, 'rebase'> & {
+type AnyOperation = Omit<OutboxOperation<never>, 'rebase' | 'alsoUpdates'> & {
+  alsoUpdates?: AnyOptimisticUpdate<never>[];
   rebase?(variables: never, sources: { latest: never; current: unknown }): unknown;
 };
+
+/** Every cached query an operation edits optimistically, the main one first. */
+const updatesOf = (operation: AnyOperation | undefined): AnyOptimisticUpdate<never>[] =>
+  operation
+    ? [...(operation.optimistic ? [operation.optimistic] : []), ...(operation.alsoUpdates ?? [])]
+    : [];
 
 export interface OutboxEntry {
   id: string;
@@ -208,10 +233,9 @@ export class Outbox {
     // need cancelling: its queryFn re-applies this entry through withPendingChanges.
     this.unsaved.push(entry);
     this.setState({ entries: [...this.state.entries, entry] });
-    const { optimistic } = operation;
-    if (optimistic) {
-      this.queryClient.setQueryData(optimistic.queryKey, (data: unknown) =>
-        data === undefined ? data : optimistic.apply(data, variables as never),
+    for (const update of updatesOf(operation)) {
+      this.queryClient.setQueryData(update.queryKey, (data: unknown) =>
+        data === undefined ? data : update.apply(data as never, variables as never),
       );
     }
 
@@ -228,11 +252,16 @@ export class Outbox {
    */
   withPendingChanges<TData>(queryKey: QueryKey, data: TData): TData {
     const hash = hashKey(queryKey);
-    return this.state.entries.reduce<TData>((result, entry) => {
-      const optimistic = this.operations[entry.kind]?.optimistic;
-      if (!optimistic || hashKey(optimistic.queryKey) !== hash) return result;
-      return optimistic.apply(result, entry.variables as never) as TData;
-    }, data);
+    return this.state.entries.reduce<TData>(
+      (result, entry) =>
+        updatesOf(this.operations[entry.kind])
+          .filter((update) => hashKey(update.queryKey) === hash)
+          .reduce<TData>(
+            (current, update) => update.apply(current as never, entry.variables as never) as TData,
+            result,
+          ),
+      data,
+    );
   }
 
   /**
@@ -245,8 +274,9 @@ export class Outbox {
     await this.loaded;
     const keys = new Map<string, QueryKey>();
     for (const entry of this.state.entries) {
-      const queryKey = this.operations[entry.kind]?.optimistic?.queryKey;
-      if (queryKey) keys.set(hashKey(queryKey), queryKey);
+      for (const { queryKey } of updatesOf(this.operations[entry.kind])) {
+        keys.set(hashKey(queryKey), queryKey);
+      }
     }
     for (const queryKey of keys.values()) {
       this.queryClient.setQueryData(queryKey, (data: unknown) =>
@@ -400,7 +430,7 @@ export class Outbox {
   private invalidate(operation: AnyOperation, entry: OutboxEntry): void {
     const keys =
       operation.invalidates?.(entry.variables as never) ??
-      (operation.optimistic ? [operation.optimistic.queryKey] : []);
+      updatesOf(operation).map((update) => update.queryKey);
     for (const queryKey of keys) void this.queryClient.invalidateQueries({ queryKey });
   }
 

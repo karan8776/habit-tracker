@@ -9,5 +9,9 @@ export const queryKeys = {
   habits: ['habits'],
   /** Every check-in of every habit, so stats and streaks are computed on the device (offline too). */
   entries: ['entries'],
+  /** Every live if-then plan of every habit (a short list: filtered on the device). */
+  plans: ['plans'],
+  /** Every slip-up, so the log, the patterns and the recovery actions work offline. */
+  slipUps: ['slip-ups'],
   readiness: ['system', 'ready'],
 } as const;
