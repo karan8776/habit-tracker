@@ -53,8 +53,11 @@ export function AppProviders({ queryClient, outbox, persister, children }: AppPr
             query.state.status === 'success' && query.meta?.['persist'] !== false,
         },
       }}
-      // The cache is back: send whatever the outbox still holds.
-      onSuccess={() => void outbox.flush()}
+      // The cache is back: show the changes the outbox still holds on top of it, and send them.
+      onSuccess={() => {
+        void outbox.reapplyPendingChanges();
+        void outbox.flush();
+      }}
     >
       {app}
     </PersistQueryClientProvider>
