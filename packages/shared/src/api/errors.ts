@@ -14,10 +14,15 @@ export const ErrorCode = {
   InvalidCredentials: 'INVALID_CREDENTIALS',
   Forbidden: 'FORBIDDEN',
   NotFound: 'NOT_FOUND',
+  /** The record changed since the client read it (`If-Match`). The body carries `current`. */
   VersionConflict: 'VERSION_CONFLICT',
+  /** The record is archived: restore it before editing it ("archive wins"). Carries `current`. */
+  Archived: 'ARCHIVED',
   AlreadyExists: 'ALREADY_EXISTS',
   Conflict: 'CONFLICT',
   PayloadTooLarge: 'PAYLOAD_TOO_LARGE',
+  /** An edit was sent without `If-Match: <version>`. */
+  PreconditionRequired: 'PRECONDITION_REQUIRED',
   RateLimited: 'RATE_LIMITED',
   ServiceUnavailable: 'SERVICE_UNAVAILABLE',
   Internal: 'INTERNAL',
@@ -39,6 +44,8 @@ export const ApiErrorBodySchema = z.object({
     code: z.string(),
     message: z.string(),
     details: z.array(ErrorDetailSchema).optional(),
+    /** On `409 VERSION_CONFLICT` / `ARCHIVED`: the record as it is now on the server. */
+    current: z.unknown().optional(),
     requestId: z.string().optional(),
   }),
 });

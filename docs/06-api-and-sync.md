@@ -12,7 +12,7 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | IDs | **UUIDs generated on the client** (`crypto.randomUUID()`). Creates use `PUT /resource/:id`, which makes them **idempotent**, so an offline retry can never create duplicates |
 | Dates | Day-level fields are `LocalDate` strings (`"2026-11-28"`). Timestamps are ISO-8601 UTC |
 | Partial update | `PATCH` with only the changed fields |
-| Concurrency | Mutable records carry `version` (an integer). Send `If-Match: <version>` on edits of habits, identities and reviews. If the version doesn't match, the server returns `409 Conflict` with the current record |
+| Concurrency | Mutable records carry `version` (an integer, +1 on every change). Send `If-Match: <version>` (`3` or `"3"`) on edits of habits, identities and reviews. If the version doesn't match, the server returns `409 VERSION_CONFLICT` with the current record in `error.current`; without the header, `428`. The update itself is a compare-and-swap (`… WHERE id AND user_id AND version`), so two concurrent edits can't both win |
 | Deletes | Soft delete (`deletedAt`) or archive. Entries are hard-deleted on "undo" |
 | Lists | Wrapped as `{ "items": [...] }`, so pagination fields can be added later. `?limit=&cursor=` (cursor pagination). Date ranges use `?from=&to=` (inclusive) |
 | Caching | `ETag` on GET. The client sends `If-None-Match` and gets `304` when nothing changed. Responses are `Cache-Control: private, no-cache`; `/auth/*` responses are `no-store` |
@@ -28,7 +28,8 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | 401 | `UNAUTHENTICATED` (log in again), `TOKEN_EXPIRED` (refresh, then retry once), `INVALID_CREDENTIALS` (login only, same message for an unknown email and a wrong password) |
 | 403 | `FORBIDDEN`, `INVALID_CREDENTIALS` (the password typed to confirm a sensitive action is wrong; 403 so clients don't refresh and retry) |
 | 404 | `NOT_FOUND` (also returned for records that belong to another user, so it never reveals they exist) |
-| 409 | `VERSION_CONFLICT`, `ALREADY_EXISTS` |
+| 409 | `VERSION_CONFLICT` (the record changed since the client's `If-Match`), `ARCHIVED` (restore it first), `ALREADY_EXISTS`. Conflicts carry `error.current`: the record as it is now |
+| 428 | `PRECONDITION_REQUIRED` (an edit was sent without `If-Match`) |
 | 429 | `RATE_LIMITED` |
 | 500 | `INTERNAL` (includes a `requestId` for support) |
 
@@ -59,20 +60,23 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 ### 2.3 Identities (Module 1)
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/identities?status=active` | List |
-| PUT | `/identities/:id` | Create (idempotent) or replace |
-| PATCH | `/identities/:id` | Update (`If-Match`) |
-| POST | `/identities/:id/archive` · `/restore` | Archive / restore |
+| GET | `/identities?status=active` | `{ items: Identity[] }`, oldest first. Without `status`: all of them |
+| GET | `/identities/:id` | One identity |
+| PUT | `/identities/:id` | Create `{ statement, why?, goal? }` with the client's UUID → `201`. **Idempotent:** repeating it returns the existing identity unchanged with `200` (an offline retry). Edits use `PATCH` |
+| PATCH | `/identities/:id` | Update with `If-Match: <version>` (only the changed fields; `null` clears `why` / `goal`). `409 VERSION_CONFLICT` with `current`, `409 ARCHIVED` when archived, `428` without `If-Match` |
+| POST | `/identities/:id/archive` · `/restore` | Archive / restore. Idempotent, no `If-Match`. Linked habits keep their link |
 
 ### 2.4 Habits (Module 1)
 | Method | Path | Purpose |
 |--------|------|---------|
-| GET | `/habits?status=active` | List (includes design, schedule, level) |
+| GET | `/habits?status=active` | `{ items: Habit[] }` in display order (`sortOrder`, then oldest). Includes design, schedule, histories, level, pause periods. Without `status`: all of them |
 | GET | `/habits/:id` | One habit |
-| PUT | `/habits/:id` | Create (idempotent). The server validates the Four-Laws rules |
-| PATCH | `/habits/:id` | Update (`If-Match`). Schedule and measure changes append to their history server-side |
-| POST | `/habits/:id/pause` · `/resume` · `/archive` · `/restore` | Status changes (maintain `pausePeriods`) |
-| PUT | `/habits/order` | `{ ids: [...] }` reorder |
+| PUT | `/habits/:id` | Create with the client's UUID → `201` (`200` with the existing habit for a retry). The server re-checks every Four-Laws rule, and that `identityId` and `habitStack.afterHabitId` are the user's own. Starts at level 1, `active`, with `scheduleHistory` and `levelHistory` beginning at `startDate` |
+| PATCH | `/habits/:id` | Update with `If-Match: <version>`: only the changed fields, plus `today` (the device's date). `design` is replaced as a whole; `kind` can't change. The merged habit must pass the create rules. Schedule changes append to `scheduleHistory` and measure changes to `levelHistory`, **from `today`** (never before the previous change, so history isn't rewritten). The start date moves only before the habit starts. `409 VERSION_CONFLICT` / `ARCHIVED` with `current` |
+| POST | `/habits/:id/pause` · `/resume` · `/archive` · `/restore` | `{ today }`. Idempotent, no `If-Match`. Pause opens a pause period from `today`; resume closes it on the day before (same day: removed). Archive also opens one, so archived days aren't due; restore closes it. Resuming an archived habit is `409 ARCHIVED` |
+| PUT | `/habits/order` | `{ ids: [...] }` → `{ items }`. The listed habits swap the positions they already hold (so a filtered list can be reordered). Presentation only: it doesn't bump `version`. `404` if any id isn't the user's |
+
+**`today`:** the server never guesses the user's day (Data Model §2), so changes that apply "from today" carry the device's date. It may be in the past (a change queued offline), but not later than today anywhere on Earth (UTC+14): `400` otherwise.
 
 ### 2.5 Entries / check-ins (Module 2)
 | Method | Path | Purpose |
@@ -159,7 +163,7 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 | 8 | **`version` + `If-Match`** on habits, identities and review drafts | Edits from two devices at once don't silently overwrite each other. The client shows "Updated on another device. Reload or keep mine?" |
 | 9 | **Sync status indicator** | Shows ✓ Synced, ⟳ Syncing, or ☁︎✕ "Offline: 3 changes waiting" |
 
-**The outbox (persisted mutation queue, `apps/web/src/api/sync/`).** Offline-capable changes are registered operations (Phase 1: `settings.update`). Enqueuing a change applies it to the cache at once, saves it in IndexedDB, and sends it in order, one at a time. A transient failure (offline, network error, 5xx, 429) keeps it and retries with back-off or when the device is back online; an ended session keeps it until the same account logs in again; any other 4xx drops it, reports "… couldn't be saved" and refetches the server's version. Queued changes are re-applied on top of every refetch, so a background refresh never hides an unsent change. Only one tab sends at a time (Web Locks). Logging out deletes unsent changes after a warning; logging in as a different account drops the previous account's changes and cache.
+**The outbox (persisted mutation queue, `apps/web/src/api/sync/`).** Offline-capable changes are registered operations (Phase 1: `settings.update`; Phase 2: `identity.create|update|status`, `habit.create|update|action|reorder`). Enqueuing a change applies it to the cache at once, saves it in IndexedDB, and sends it in order, one at a time. A transient failure (offline, network error, 5xx, 429) keeps it and retries with back-off or when the device is back online; an ended session keeps it until the same account logs in again; any other 4xx drops it, reports "… couldn't be saved" and refetches the server's version. A `409 VERSION_CONFLICT` on an edit that can be rebased (habits, identities) becomes a **conflict** instead: the dialog asks "Use the latest version" (keep the other device's) or "Keep my changes" (the same changes are queued again on top of the latest version). The optimistic updates use the same shared functions as the API, and an edit's optimistic version is `max(current, base + 1)`, so edits queued offline chain correctly and a refetch never counts one twice. Queued changes are re-applied on top of every refetch, so a background refresh never hides an unsent change. Only one tab sends at a time (Web Locks). Logging out deletes unsent changes after a warning; logging in as a different account drops the previous account's changes and cache.
 
 **Conflict rules**
 
@@ -178,7 +182,7 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 
 ## 6. Security checklist
 - [x] HTTPS only (the hosts terminate TLS). HSTS (helmet). CORS allows only the web app origin.
-- [x] Every repository query is scoped by `userId`, with a user-isolation test for each resource (Phase 1: sessions, profile, settings). *Keep doing this in every phase.*
+- [x] Every repository query is scoped by `userId`, with a user-isolation test for each resource (Phase 1: sessions, profile, settings. Phase 2: identities, habits, including creates with another user's id and reorder). *Keep doing this in every phase.*
 - [x] Passwords hashed with argon2id. Refresh tokens stored hashed, rotated, with reuse detection.
 - [x] Rate limiting on auth. Generic login errors ("Email or password is incorrect").
 - [x] Input validated with Zod at the edge. Payload size limits (Express's 100 kB JSON default).

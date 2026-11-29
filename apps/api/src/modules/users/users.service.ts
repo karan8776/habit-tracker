@@ -8,7 +8,8 @@ import {
 } from '@habit/shared';
 import { incorrectPassword } from '../../common/auth/errors.js';
 import { PasswordHasher } from '../../common/crypto/password-hasher.js';
-import { Prisma, type User as UserRow } from '../../generated/prisma/client.js';
+import { isUniqueViolation } from '../../common/records/prisma-errors.js';
+import type { User as UserRow } from '../../generated/prisma/client.js';
 import { SettingsRepository } from './settings.repository.js';
 import { toSettingsResponse, toUserResponse } from './users.mapper.js';
 import { UsersRepository } from './users.repository.js';
@@ -18,9 +19,6 @@ export const emailTaken = () =>
     code: ErrorCode.AlreadyExists,
     message: 'An account with this email already exists.',
   });
-
-export const isUniqueViolation = (error: unknown) =>
-  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 
 /** Profile, settings and account deletion for the signed-in user. */
 @Injectable()

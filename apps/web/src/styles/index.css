@@ -19,6 +19,15 @@
   --ok: #15803d;
   --warn: #b45309;
   --danger: #b91c1c;
+  /* Habit colours (a habit stores the token name, e.g. "teal"). */
+  --habit-teal: #0f766e;
+  --habit-blue: #1d4ed8;
+  --habit-violet: #6d28d9;
+  --habit-pink: #be185d;
+  --habit-red: #b91c1c;
+  --habit-orange: #c2410c;
+  --habit-amber: #b45309;
+  --habit-green: #15803d;
 }
 
 /*
@@ -41,6 +50,14 @@
     --ok: #4ade80;
     --warn: #fbbf24;
     --danger: #f87171;
+    --habit-teal: #2dd4bf;
+    --habit-blue: #60a5fa;
+    --habit-violet: #a78bfa;
+    --habit-pink: #f472b6;
+    --habit-red: #f87171;
+    --habit-orange: #fb923c;
+    --habit-amber: #fbbf24;
+    --habit-green: #4ade80;
   }
 }
 
@@ -59,6 +76,14 @@
   --ok: #4ade80;
   --warn: #fbbf24;
   --danger: #f87171;
+  --habit-teal: #2dd4bf;
+  --habit-blue: #60a5fa;
+  --habit-violet: #a78bfa;
+  --habit-pink: #f472b6;
+  --habit-red: #f87171;
+  --habit-orange: #fb923c;
+  --habit-amber: #fbbf24;
+  --habit-green: #4ade80;
 }
 
 @theme inline {
@@ -75,6 +100,14 @@
   --color-ok: var(--ok);
   --color-warn: var(--warn);
   --color-danger: var(--danger);
+  --color-habit-teal: var(--habit-teal);
+  --color-habit-blue: var(--habit-blue);
+  --color-habit-violet: var(--habit-violet);
+  --color-habit-pink: var(--habit-pink);
+  --color-habit-red: var(--habit-red);
+  --color-habit-orange: var(--habit-orange);
+  --color-habit-amber: var(--habit-amber);
+  --color-habit-green: var(--habit-green);
   /* System fonts: instant, offline, and native on every device. */
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;

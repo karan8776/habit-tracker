@@ -44,6 +44,19 @@ function toUtcMidnight(date: LocalDate): Date {
   throw new RangeError(`Invalid LocalDate "${date}" (expected an existing date as YYYY-MM-DD)`);
 }
 
+/**
+ * For storage adapters only (a Postgres `date` column): the LocalDate as a Date at UTC midnight.
+ * Never use the result for calendar maths; use the LocalDate helpers instead.
+ */
+export function localDateToUtcMidnight(date: LocalDate): Date {
+  return toUtcMidnight(date);
+}
+
+/** For storage adapters only: the calendar day of a Date read from a `date` column (UTC midnight). */
+export function utcMidnightToLocalDate(date: Date): LocalDate {
+  return formatUtcDay(date);
+}
+
 /** True if `value` is an existing calendar date written as `YYYY-MM-DD`. */
 export function isLocalDate(value: string): value is LocalDate {
   try {

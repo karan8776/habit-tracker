@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect } from 'react';
 import { CACHE_MAX_AGE_MS, CACHE_VERSION } from '../api/persistence';
 import type { Outbox } from '../api/sync/outbox';
 import { OutboxContext } from '../api/sync/outbox-context';
+import { drafts } from '../lib/drafts';
 import { AuthProvider } from './auth/AuthProvider';
 import { applyTheme } from './theme';
 
@@ -26,6 +27,7 @@ export function AppProviders({ queryClient, outbox, persister, children }: AppPr
     await queryClient.cancelQueries();
     queryClient.clear();
     await Promise.all([outbox.clear(), persister?.removeClient()]);
+    drafts.clearAll();
     applyTheme('system');
   }, [outbox, persister, queryClient]);
 

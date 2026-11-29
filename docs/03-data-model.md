@@ -127,6 +127,14 @@ interface Habit extends RecordMeta {
 }
 ```
 
+**As implemented in Phase 2** (`packages/shared/src/designer/`: `schemas.ts`, `habit-changes.ts`, `habit-card.ts`)
+- The API sends optional columns as `null` (`why`, `goal`, `identityId`, `icon`, `fullVersion`); optional design fields are left out. Clients don't receive `userId`.
+- `implementationIntention.time` is `HH:MM` (24-hour), so Today can sort by it and reminders can use it.
+- **Histories start at creation:** `scheduleHistory = [{ from: startDate, schedule }]` and `levelHistory = [{ date: startDate, level: 1, measure }]`. A schedule or measure edit adds an entry from `today` (replacing one made the same day, and never dated before the previous change), so past due days and past targets keep the values they had. Before the habit starts, an edit replaces the first entry, and moving the start date restarts both histories.
+- **Pause periods** are inclusive on both ends; `to` is missing while open. Resuming sets `to` to the day before (a pause resumed the same day is removed). Archiving also opens a period, so archived days aren't due either: Phase 3's `isDue()` can rely on `pausePeriods` alone, and restoring a habit doesn't create misses for the archived weeks.
+- **Break habits** always have a `check` measure (a clean day is a `done`) and don't use the intention, habit stack, 2-minute version or motivation ritual.
+- **Versions:** every content or status change bumps `version`; reordering (`sortOrder`) doesn't, so it never causes a conflict.
+
 ### 3.3 HabitEntry (one per habit per day)
 ```ts
 type EntryStatus =
@@ -273,8 +281,8 @@ Defined in Prisma (`apps/api/prisma/schema.prisma`). Columns are `snake_case`. N
 | `users` | `id uuid pk`, `email citext`, `password_hash` | `UNIQUE(email)` |
 | `sessions` | `id`, `user_id → users`, `refresh_token_hash`, `previous_token_hash`, `rotated_at`, `device_name`, `user_agent`, `last_used_at`, `expires_at`, `revoked_at` | `INDEX(user_id)`, `UNIQUE(refresh_token_hash)` |
 | `settings` | `user_id pk → users`, `week_starts_on`, `review_day`, `timezone`, `theme`, `onboarding_done` | `CHECK` on `week_starts_on` (0, 1), `review_day` (0–6) and `theme` |
-| `identities` | `id`, `user_id`, `statement`, `why`, `goal`, `status`, `version` | `INDEX(user_id, status)` |
-| `habits` | `id`, `user_id`, `identity_id → identities`, `kind`, `name`, `status`, `level`, `sort_order`, `start_date date`, `version`; **JSONB**: `design`, `schedule`, `schedule_history`, `measure`, `level_history`, `pause_periods` | `INDEX(user_id, status, sort_order)` |
+| `identities` | `id`, `user_id`, `statement`, `why`, `goal`, `status`, `version` | `INDEX(user_id, status)`, `CHECK` on `status` and `version ≥ 1` |
+| `habits` | `id`, `user_id`, `identity_id → identities` (`ON DELETE SET NULL`), `kind`, `name`, `icon`, `color`, `full_version`, `status`, `level`, `sort_order`, `start_date date`, `version`; **JSONB**: `design`, `schedule`, `schedule_history`, `measure`, `level_history`, `pause_periods` | `INDEX(user_id, status, sort_order)`, `INDEX(identity_id)`, `CHECK` on `kind`, `status`, `level`, `version` and the JSON value types |
 | `habit_entries` | `id`, `user_id`, `habit_id → habits`, `date date`, `status`, `value`, `note`, `skip_reason`, `version` | **`UNIQUE(habit_id, date)`**, `INDEX(user_id, date)` |
 | `obstacle_plans` | `id`, `user_id`, `habit_id`, `category`, `if_trigger`, `then_response`, `times_used`, `active`, `version` | `INDEX(habit_id)` |
 | `slip_ups` | `id`, `user_id`, `habit_id`, `date`, `category`, `obstacle_plan_id`, `plan_outcome`, `law_to_strengthen`, `recovery_action` | `INDEX(user_id, date)`, `INDEX(habit_id, date)` |

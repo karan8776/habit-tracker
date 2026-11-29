@@ -7,9 +7,9 @@ A personal app for **designing habits, tracking them, planning for slip-ups and 
 
 ## Status
 
-🏗️ **Phase 1 (Accounts & sync) is complete:** sign up and log in on every device, per-device sessions you can sign out remotely, synced preferences, an offline cache and a persisted queue for offline changes.
-Phase 0 (Foundation) laid the monorepo, NestJS API, React PWA shell, database, tests and CI.
-Next up: **Phase 2, Habit Designer**. We build **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
+🏗️ **Phase 2 (Habit Designer) is complete:** write identities, and design build or break habits with the Four Laws in a guided wizard with a live Habit Card, suggestions and an on-device draft. Pause, archive and restore; edits made on two devices at once ask before overwriting.
+Phase 1 (Accounts & sync) added accounts on every device, per-device sessions, synced preferences, an offline cache and a persisted queue for offline changes. Phase 0 (Foundation) laid the monorepo, NestJS API, React PWA shell, database, tests and CI.
+Next up: **Phase 3, Tracker**. We build **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
 
 ## Getting started
 

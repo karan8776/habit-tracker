@@ -16,7 +16,8 @@ import type { Env } from '../../config/env.js';
 import type { User } from '../../generated/prisma/client.js';
 import { toUserResponse } from '../users/users.mapper.js';
 import { UsersRepository } from '../users/users.repository.js';
-import { emailTaken, isUniqueViolation } from '../users/users.service.js';
+import { isUniqueViolation } from '../../common/records/prisma-errors.js';
+import { emailTaken } from '../users/users.service.js';
 import { AccessTokenService } from './access-token.service.js';
 import {
   formatRefreshToken,

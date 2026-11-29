@@ -194,6 +194,20 @@ describe('Outbox', () => {
     );
   });
 
+  it('keeps every change queued in the same moment (no lost update)', async () => {
+    const { outbox, send, storage } = setup({ online: false });
+    outbox.setUser(ALICE);
+    await Promise.all([
+      outbox.enqueue('prefs.update', { theme: 'dark' }),
+      outbox.enqueue('prefs.update', { reviewDay: 3 }),
+    ]);
+    expect((await storage.load()).map((entry) => entry.variables)).toEqual([
+      { theme: 'dark' },
+      { reviewDay: 3 },
+    ]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
   it('clears everything on log out', async () => {
     const { outbox, storage } = setup({ online: false });
     outbox.setUser(ALICE);
@@ -201,6 +215,132 @@ describe('Outbox', () => {
     await outbox.clear();
     expect(await storage.load()).toEqual([]);
     expect(outbox.getState()).toMatchObject({ entries: [], phase: 'idle' });
+  });
+});
+
+interface Note {
+  id: string;
+  text: string;
+  version: number;
+}
+
+/** A versioned record edited with If-Match, like habits and identities. */
+function setupVersioned() {
+  const NOTES = ['notes'] as const;
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  queryClient.setQueryData<Note[]>(NOTES, [{ id: 'n1', text: 'v1 text', version: 1 }]);
+  const send = vi.fn<(change: { id: string; version: number; text: string }) => Promise<unknown>>(
+    () => Promise.resolve(),
+  );
+  const operation: OutboxOperation<{ id: string; version: number; text: string }, Note[]> = {
+    label: 'Note changes',
+    describe: ({ text }) => `“${text}”`,
+    send,
+    optimistic: {
+      queryKey: NOTES,
+      apply: (notes, change) =>
+        notes.map((note) =>
+          note.id === change.id
+            ? { ...note, text: change.text, version: Math.max(note.version, change.version + 1) }
+            : note,
+        ),
+    },
+    rebase: (change, { latest, current }) => {
+      const version =
+        latest?.find((note) => note.id === change.id)?.version ??
+        (current as Note | undefined)?.version;
+      return version === undefined ? undefined : { ...change, version };
+    },
+  };
+  const outbox = new Outbox({
+    storage: memoryOutboxStorage(),
+    queryClient,
+    operations: { 'note.update': operation },
+    isOnline: () => true,
+    retryDelaysMs: [20],
+    channelName: null,
+  });
+  outbox.setUser(ALICE);
+  const conflict = () =>
+    new ApiError(409, 'VERSION_CONFLICT', 'This note was changed on another device.', [], 'r1', {
+      id: 'n1',
+      text: 'their text',
+      version: 2,
+    });
+  return { outbox, queryClient, send, conflict, NOTES };
+}
+
+describe('Outbox: edits that conflict with another device (409)', () => {
+  it('holds the change as a conflict instead of reporting it as rejected', async () => {
+    const { outbox, send, conflict } = setupVersioned();
+    send.mockRejectedValueOnce(conflict());
+    await outbox.enqueue('note.update', { id: 'n1', version: 1, text: 'my text' });
+    await outbox.flush();
+
+    expect(outbox.getState()).toMatchObject({
+      entries: [],
+      rejected: [],
+      conflicts: [
+        {
+          label: '“my text”',
+          message: 'This note was changed on another device.',
+          current: { version: 2 },
+        },
+      ],
+    });
+  });
+
+  it('"Use the latest version" drops my change', async () => {
+    const { outbox, send, conflict } = setupVersioned();
+    send.mockRejectedValueOnce(conflict());
+    await outbox.enqueue('note.update', { id: 'n1', version: 1, text: 'my text' });
+    await outbox.flush();
+
+    await outbox.resolveConflict(outbox.getState().conflicts[0]!.id, 'latest');
+    await outbox.flush();
+    expect(outbox.getState().conflicts).toEqual([]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('"Keep my changes" sends them again on top of the latest version', async () => {
+    const { outbox, queryClient, send, conflict, NOTES } = setupVersioned();
+    send.mockRejectedValueOnce(conflict());
+    await outbox.enqueue('note.update', { id: 'n1', version: 1, text: 'my text' });
+    await outbox.flush();
+    // The refetch after the conflict brought the other device's version.
+    queryClient.setQueryData<Note[]>(NOTES, [{ id: 'n1', text: 'their text', version: 3 }]);
+
+    await outbox.resolveConflict(outbox.getState().conflicts[0]!.id, 'mine');
+    await outbox.flush();
+    expect(send).toHaveBeenLastCalledWith({ id: 'n1', version: 3, text: 'my text' });
+    expect(outbox.getState()).toMatchObject({ entries: [], conflicts: [] });
+  });
+
+  it('chains edits made offline: each one is based on the version the previous leaves', async () => {
+    const { outbox, queryClient, send, NOTES } = setupVersioned();
+    await outbox.enqueue('note.update', { id: 'n1', version: 1, text: 'first' });
+    const afterFirst = queryClient.getQueryData<Note[]>(NOTES)![0]!;
+    expect(afterFirst).toEqual({ id: 'n1', text: 'first', version: 2 });
+    await outbox.enqueue('note.update', { id: 'n1', version: afterFirst.version, text: 'second' });
+
+    // Re-applied on data where the first edit already landed, nothing is counted twice.
+    expect(
+      outbox.withPendingChanges(NOTES, [{ id: 'n1', text: 'first', version: 2 }] as Note[]),
+    ).toEqual([{ id: 'n1', text: 'second', version: 3 }]);
+
+    await outbox.flush();
+    expect(send.mock.calls.map(([change]) => change.version)).toEqual([1, 2]);
+  });
+
+  it('other errors of a versioned edit are still reported as rejected', async () => {
+    const { outbox, send } = setupVersioned();
+    send.mockRejectedValueOnce(new ApiError(409, 'ARCHIVED', 'This note is archived.'));
+    await outbox.enqueue('note.update', { id: 'n1', version: 1, text: 'my text' });
+    await outbox.flush();
+    expect(outbox.getState()).toMatchObject({
+      conflicts: [],
+      rejected: [{ label: '“my text”', message: 'This note is archived.' }],
+    });
   });
 });
 
