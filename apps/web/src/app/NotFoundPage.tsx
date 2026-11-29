@@ -1,12 +1,13 @@
-import { isRouteErrorResponse, Link, useRouteError } from 'react-router';
-import { PageHeader } from '../components/PageHeader';
+import { isRouteErrorResponse, useRouteError } from 'react-router';
+import { Link } from '../components/Link';
+import { ScreenHeader } from '../components/ScreenHeader';
 
 export function NotFoundPage() {
   return (
     <>
-      <PageHeader title="Page not found">
+      <ScreenHeader title="Page not found">
         <p>This page doesn’t exist.</p>
-      </PageHeader>
+      </ScreenHeader>
       <Link to="/" className="press font-medium text-brand underline-offset-4 hover:underline">
         Go to Today
       </Link>
@@ -22,10 +23,10 @@ export function RouteErrorPage() {
     : 'Something went wrong while showing this page.';
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-16">
-      <PageHeader title="Something went wrong">
+    <main className="mx-auto max-w-xl px-4 pb-16">
+      <ScreenHeader title="Something went wrong">
         <p>{message}</p>
-      </PageHeader>
+      </ScreenHeader>
       <a href="/" className="press font-medium text-brand underline-offset-4 hover:underline">
         Reload the app
       </a>

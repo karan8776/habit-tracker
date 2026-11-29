@@ -11,6 +11,10 @@ import { clearSession } from './src/api/auth-session';
 // a transition (docs/08-mobile-app-experience.md §5).
 MotionGlobalConfig.skipAnimations = true;
 
+// jsdom has no scrolling (it logs "Not implemented"). Screens scroll on navigation (scroll
+// restoration) and the active tab scrolls to the top: a no-op that tests can spy on.
+window.scrollTo = () => {};
+
 afterEach(() => {
   cleanup();
   // The session and remembered account are module/browser state: start every test signed out.

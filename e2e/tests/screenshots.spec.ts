@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { createBuildHabit, mainNav, signUp } from './helpers.js';
+import { createBuildHabit, mainNav, scrollPageTo, signUp } from './helpers.js';
 
 /**
  * Phone screenshots of the key screens, light and dark, for reviewing UI changes
@@ -50,5 +50,9 @@ test('phone screenshots of the key screens', async ({ page }, testInfo) => {
     await page.goto('/settings');
     await expect(page.getByText('API: healthy')).toBeVisible();
     await shoot(page, `${theme}-6-settings`);
+    // Scrolled: the large title has moved into the blurred top bar.
+    await scrollPageTo(page, 400);
+    await expect(page.locator('[data-collapsed]')).toBeVisible();
+    await shoot(page, `${theme}-7-settings-scrolled`);
   }
 });

@@ -1,7 +1,6 @@
 import { ApiStatusIndicator } from '../../components/ApiStatusIndicator';
 import { Card } from '../../components/Card';
-import { PageHeader } from '../../components/PageHeader';
-import { SyncStatus } from '../../components/SyncStatus';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { AccountSection } from './AccountSection';
 import { BackupPanel } from './BackupPanel';
 import { DeleteAccountSection } from './DeleteAccountSection';
@@ -12,7 +11,7 @@ import { PreferencesSection } from './PreferencesSection';
 export function SettingsPage() {
   return (
     <>
-      <PageHeader title="Settings" aside={<SyncStatus />} />
+      <ScreenHeader title="Settings" sync />
 
       <div className="space-y-4">
         <AccountSection />

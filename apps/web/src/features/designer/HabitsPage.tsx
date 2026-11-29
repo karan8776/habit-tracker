@@ -1,13 +1,13 @@
 import type { Habit, HabitStatus, Identity, Weekday } from '@habit/shared';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useDesignerActions, useHabits, useIdentities } from '../../api/designer';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
 import { ChoiceGroup } from '../../components/ChoiceGroup';
-import { PageHeader } from '../../components/PageHeader';
-import { SyncStatus } from '../../components/SyncStatus';
+import { Link } from '../../components/Link';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { HabitSummary } from './HabitSummary';
 import { LoadState } from './LoadState';
 
@@ -82,9 +82,9 @@ export function HabitsPage() {
   };
 
   const header = (
-    <PageHeader title="Habits" aside={<SyncStatus />}>
+    <ScreenHeader title="Habits" sync>
       <p>Build a system, not just goals: every habit starts from who you want to become.</p>
-    </PageHeader>
+    </ScreenHeader>
   );
 
   if (!habits.data || !identities.data) {

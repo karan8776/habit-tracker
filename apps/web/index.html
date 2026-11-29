@@ -7,16 +7,34 @@
       name="description"
       content="Design habits, track them, plan for slip-ups and review every week, based on Atomic Habits."
     />
-    <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)" />
+    <!-- The status bar has the app's background colour (--canvas), and follows the app's theme. -->
+    <meta name="theme-color" content="#f6f8f7" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0b1513" media="(prefers-color-scheme: dark)" />
+    <!-- Installed on an iPhone: the app's own name on the home screen, content below the status bar. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Habits" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" />
     <title>Habit Tracker</title>
     <script>
-      // Apply the synced theme before the first paint (see src/app/theme.ts).
+      // Apply the synced theme, and its status bar colour, before the first paint (see
+      // src/app/theme.ts).
       try {
         var theme = localStorage.getItem('habit-tracker:theme');
-        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+        if (theme === 'light' || theme === 'dark') {
+          document.documentElement.dataset.theme = theme;
+          var tags = document.querySelectorAll('meta[name="theme-color"]');
+          var color;
+          for (var i = 0; i < tags.length; i++) {
+            tags[i].dataset.scheme = tags[i].content;
+            if ((tags[i].getAttribute('media') || '').indexOf(theme) !== -1) {
+              color = tags[i].content;
+            }
+          }
+          for (var j = 0; j < tags.length; j++) if (color) tags[j].content = color;
+        }
       } catch (e) {}
     </script>
   </head>

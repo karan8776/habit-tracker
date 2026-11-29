@@ -50,6 +50,48 @@ export const SettingsIcon = (props: IconProps) => (
   </Icon>
 );
 
+/*
+ * Filled versions for the active tab (docs/08-mobile-app-experience.md §4.1). Details drawn on a
+ * filled shape use the on-brand colour, so they read on the active tab's brand colour in both
+ * themes.
+ */
+export const TodayIconFilled = (props: IconProps) => (
+  <Icon {...props}>
+    <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" />
+    <path d="m8.5 12.5 2.5 2.5 5-5.5" className="stroke-on-brand" />
+  </Icon>
+);
+
+export const HabitsIconFilled = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M12 3 3 8l9 5 9-5-9-5Z" fill="currentColor" />
+    <path d="m3 13 9 5 9-5" />
+  </Icon>
+);
+
+export const ReviewIconFilled = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="3" y="4.5" width="18" height="16" rx="2" fill="currentColor" />
+    <path d="M8 3v3M16 3v3" />
+    <path d="M3 9.5h18M8 16v-2.5M12 16v-4M16 16v-1.5" className="stroke-on-brand" />
+  </Icon>
+);
+
+export const SettingsIconFilled = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+    <circle cx="15" cy="6" r="2" fill="currentColor" />
+    <circle cx="9" cy="12" r="2" fill="currentColor" />
+    <circle cx="17" cy="18" r="2" fill="currentColor" />
+  </Icon>
+);
+
+export const ChevronLeftIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="m15 5-7 7 7 7" />
+  </Icon>
+);
+
 /** The app mark: same as the favicon and PWA icons. */
 export const BrandMark = (props: IconProps) => (
   <svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" {...props}>

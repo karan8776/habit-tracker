@@ -1,11 +1,11 @@
 import type { Session } from '@habit/shared';
-import { Link } from 'react-router';
 import { useSessions, useSignOutDevice, useSignOutOtherDevices } from '../../api/account';
 import { useOnline } from '../../api/online';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
+import { Link } from '../../components/Link';
 import { Notice } from '../../components/Notice';
-import { PageHeader } from '../../components/PageHeader';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { formatDate, formatTimeAgo } from '../../lib/format';
 import { serverErrorMessage } from './form-errors';
 
@@ -54,16 +54,9 @@ export function DevicesPage() {
 
   return (
     <>
-      <PageHeader
-        title="Devices"
-        eyebrow={
-          <Link to="/settings" className="press text-brand underline-offset-4 hover:underline">
-            ← Settings
-          </Link>
-        }
-      >
+      <ScreenHeader title="Devices" back={{ to: '/settings', label: 'Settings' }}>
         <p>Where you’re logged in. Sign out any device you don’t use or don’t recognise.</p>
-      </PageHeader>
+      </ScreenHeader>
 
       <div className="space-y-4">
         {failure && <Notice tone="error">{serverErrorMessage(failure)}</Notice>}

@@ -8,11 +8,12 @@ import {
   type WeekProgress,
 } from '@habit/shared';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { HABIT_COLOR_CLASSES } from '../../components/habit-colors';
 import { CheckIcon, MoreIcon } from '../../components/icons';
+import { Link } from '../../components/Link';
 import { haptic } from '../../lib/haptics';
 import { cueText, stackText } from '../designer/habit-text';
+import { useCardTitleTransition } from '../designer/habit-transition';
 import { valueText } from './feedback';
 import { STATUS_LABELS } from './status-text';
 
@@ -59,6 +60,7 @@ export function HabitRow({
   onLogYesterday,
 }: HabitRowProps) {
   const [popped, setPopped] = useState(false);
+  const titleTransition = useCardTitleTransition(habit.id);
   const completed = isCompletion(entry?.status);
   const measure = measureOn(habit, today);
   const takesValue = measureTarget(measure) !== undefined;
@@ -115,7 +117,9 @@ export function HabitRow({
             className="press font-medium underline-offset-4 hover:underline"
           >
             {habit.icon && <span aria-hidden="true">{habit.icon} </span>}
-            {habit.name}
+            <span className="[view-transition-class:habit-title]" style={titleTransition}>
+              {habit.name}
+            </span>
           </Link>
           {habit.kind === 'break' && (
             <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-ink-muted">

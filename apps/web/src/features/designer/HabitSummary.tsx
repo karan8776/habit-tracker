@@ -1,8 +1,9 @@
 import type { Habit, Weekday } from '@habit/shared';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
 import { HABIT_COLOR_CLASSES } from '../../components/habit-colors';
+import { Link } from '../../components/Link';
 import { cueText, scheduleSummary, stackText } from './habit-text';
+import { useCardTitleTransition } from './habit-transition';
 
 const STATUS_LABELS = { paused: 'Paused', archived: 'Archived' } as const;
 
@@ -17,6 +18,7 @@ interface HabitSummaryProps {
 /** One habit in a list: its name, cue and schedule. The name links to the habit's page. */
 export function HabitSummary({ habit, habits, weekStartsOn, actions }: HabitSummaryProps) {
   const cue = [cueText(habit), stackText(habit, habits)].filter(Boolean).join(' · ');
+  const titleTransition = useCardTitleTransition(habit.id);
   return (
     <div className="flex items-center gap-3 py-3">
       <span
@@ -30,7 +32,9 @@ export function HabitSummary({ habit, habits, weekStartsOn, actions }: HabitSumm
             className="press font-medium underline-offset-4 hover:underline"
           >
             {habit.icon && <span aria-hidden="true">{habit.icon} </span>}
-            {habit.name}
+            <span className="[view-transition-class:habit-title]" style={titleTransition}>
+              {habit.name}
+            </span>
           </Link>
           {habit.kind === 'break' && (
             <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-ink-muted">

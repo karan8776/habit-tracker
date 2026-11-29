@@ -4,6 +4,7 @@ import { TodayPage } from '../features/tracker/TodayPage';
 import { AppLayout } from './AppLayout';
 import { BootScreen } from './BootScreen';
 import { GuestOnly, RequireAuth } from './auth/RequireAuth';
+import { detailScreen, flowScreen, signedOutScreen, tabScreen } from './navigation';
 import { NotFoundPage, RouteErrorPage } from './NotFoundPage';
 
 /**
@@ -18,6 +19,9 @@ const screen =
 /**
  * Route table (docs/04-ux-and-navigation.md §1). Log in and Sign up are the only screens
  * available when logged out. New screens are added here phase by phase.
+ *
+ * Each screen's `handle` says what kind it is and which tab it belongs to (app/navigation.ts):
+ * the tab bar, page transitions and scroll memory follow it, and flows hide the tab bar.
  */
 export const routes: RouteObject[] = [
   {
@@ -25,8 +29,16 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     hydrateFallbackElement: <BootScreen />,
     children: [
-      { path: '/login', lazy: screen(() => import('../features/auth/LoginPage'), 'LoginPage') },
-      { path: '/signup', lazy: screen(() => import('../features/auth/SignupPage'), 'SignupPage') },
+      {
+        path: '/login',
+        lazy: screen(() => import('../features/auth/LoginPage'), 'LoginPage'),
+        handle: signedOutScreen,
+      },
+      {
+        path: '/signup',
+        lazy: screen(() => import('../features/auth/SignupPage'), 'SignupPage'),
+        handle: signedOutScreen,
+      },
     ],
   },
   {
@@ -39,43 +51,56 @@ export const routes: RouteObject[] = [
     errorElement: <RouteErrorPage />,
     hydrateFallbackElement: <BootScreen />,
     children: [
-      { index: true, element: <TodayPage /> },
+      { index: true, element: <TodayPage />, handle: tabScreen('today') },
       {
         path: 'habits',
         lazy: screen(() => import('../features/designer/HabitsPage'), 'HabitsPage'),
+        handle: tabScreen('habits'),
       },
       {
         path: 'habits/new',
         lazy: screen(() => import('../features/designer/DesignerPage'), 'DesignerPage'),
+        handle: flowScreen('habits'),
       },
       {
         path: 'habits/:id',
         lazy: screen(() => import('../features/designer/HabitDetailPage'), 'HabitDetailPage'),
+        handle: detailScreen('habits'),
       },
       {
         path: 'habits/:id/edit',
         lazy: screen(() => import('../features/designer/DesignerPage'), 'DesignerPage'),
+        handle: flowScreen('habits'),
       },
       {
         path: 'identities/new',
         lazy: screen(() => import('../features/identity/IdentityPage'), 'NewIdentityPage'),
+        handle: flowScreen('habits'),
       },
       {
         path: 'identities/:id',
         lazy: screen(() => import('../features/identity/IdentityPage'), 'IdentityPage'),
+        handle: detailScreen('habits'),
       },
       {
         path: 'slip/:habitId',
         lazy: screen(() => import('../features/slip-ups/SlipUpPage'), 'SlipUpPage'),
+        handle: flowScreen('habits'),
       },
-      { path: 'review', lazy: screen(() => import('../features/review/ReviewPage'), 'ReviewPage') },
+      {
+        path: 'review',
+        lazy: screen(() => import('../features/review/ReviewPage'), 'ReviewPage'),
+        handle: tabScreen('review'),
+      },
       {
         path: 'settings',
         lazy: screen(() => import('../features/settings/SettingsPage'), 'SettingsPage'),
+        handle: tabScreen('settings'),
       },
       {
         path: 'settings/devices',
         lazy: screen(() => import('../features/settings/DevicesPage'), 'DevicesPage'),
+        handle: detailScreen('settings'),
       },
       { path: '*', element: <NotFoundPage /> },
     ],

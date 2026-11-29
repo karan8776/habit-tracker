@@ -6,7 +6,7 @@ import {
   type SlipUp,
   sortSlipUps,
 } from '@habit/shared';
-import { Link } from 'react-router';
+import { Link } from '../../components/Link';
 import { formatDay } from '../../lib/format';
 import { CATEGORY_LABELS, designerStepUrl, outcomeText } from './planner-text';
 

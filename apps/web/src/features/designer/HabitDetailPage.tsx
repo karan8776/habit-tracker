@@ -1,6 +1,6 @@
 import { habitCardText, habitStats, type LocalDate, type Weekday } from '@habit/shared';
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useDesignerActions, useHabit, useHabits, useIdentities } from '../../api/designer';
 import { useHabitPlans, useSlipUps } from '../../api/slip-ups';
@@ -8,9 +8,9 @@ import { useEntries } from '../../api/tracker';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
+import { Link } from '../../components/Link';
 import { Notice } from '../../components/Notice';
-import { PageHeader } from '../../components/PageHeader';
-import { SyncStatus } from '../../components/SyncStatus';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { useToday } from '../../lib/useToday';
 import { ObstaclePlanList } from '../slip-ups/ObstaclePlanList';
 import { SlipPatternsCard } from '../slip-ups/SlipPatternsCard';
@@ -21,6 +21,7 @@ import { Heatmap } from '../tracker/Heatmap';
 import { StatsGrid } from '../tracker/StatsGrid';
 import { useCheckIn } from '../tracker/useCheckIn';
 import { HabitCard } from './HabitCard';
+import { usePageTitleTransition } from './habit-transition';
 import { LoadState } from './LoadState';
 
 const SAVED_MESSAGES: Record<string, string> = {
@@ -56,6 +57,7 @@ export function HabitDetailPage() {
   const [slipDate, setSlipDate] = useState<LocalDate | null>(null);
   const saved = (location.state as { saved?: string } | null)?.saved;
   const loaded = Boolean(habit.data);
+  const titleTransition = usePageTitleTransition(id);
 
   // "Add an if-then plan" (the restart-small card) links to #plans.
   useEffect(() => {
@@ -64,16 +66,12 @@ export function HabitDetailPage() {
     }
   }, [loaded, location.hash]);
 
-  const back = (
-    <Link to="/habits" className="press text-brand underline-offset-4 hover:underline">
-      ← Habits
-    </Link>
-  );
+  const back = { to: '/habits', label: 'Habits' };
 
   if (!habits.data) {
     return (
       <>
-        <PageHeader title="Habit" eyebrow={back} />
+        <ScreenHeader title="Habit" back={back} />
         <LoadState error={habits.error} onRetry={() => void habits.refetch()} />
       </>
     );
@@ -83,7 +81,7 @@ export function HabitDetailPage() {
   if (!data) {
     return (
       <>
-        <PageHeader title="Habit not found" eyebrow={back} />
+        <ScreenHeader title="Habit not found" back={back} />
         <Notice tone="info">This habit doesn’t exist, or belongs to another account.</Notice>
       </>
     );
@@ -103,7 +101,7 @@ export function HabitDetailPage() {
 
   return (
     <>
-      <PageHeader title={data.name} eyebrow={back} aside={<SyncStatus />}>
+      <ScreenHeader title={data.name} back={back} sync titleTransitionName={titleTransition}>
         <p>
           {data.kind === 'build' ? 'Habit to build' : 'Habit to break'}
           {data.kind === 'build' && ` · Level ${data.level}`} · {STATUS_TEXT[data.status]}
@@ -119,7 +117,7 @@ export function HabitDetailPage() {
             </Link>
           </p>
         )}
-      </PageHeader>
+      </ScreenHeader>
 
       <div className="space-y-6">
         {saved && SAVED_MESSAGES[saved] && <Notice tone="success">{SAVED_MESSAGES[saved]}</Notice>}

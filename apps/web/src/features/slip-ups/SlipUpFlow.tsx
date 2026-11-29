@@ -21,6 +21,7 @@ import { type ReactNode, useId, useRef, useState } from 'react';
 import { usePlannerActions } from '../../api/slip-ups';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
+import { ActionBar } from '../../components/ActionBar';
 import { Notice } from '../../components/Notice';
 import { TextAreaField } from '../../components/TextAreaField';
 import { TextField } from '../../components/TextField';
@@ -318,12 +319,12 @@ export function SlipUpFlow({ habit, date, today, plans, onClose }: SlipUpFlowPro
 
       {errors['form'] && <Notice tone="warning">{errors['form']}</Notice>}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <ActionBar>
         <Button variant="ghost" onClick={step === 0 ? onClose : () => goTo(step - 1)}>
           {step === 0 ? 'Cancel' : 'Back'}
         </Button>
         <Button type="submit">{step === STEPS.length - 1 ? 'Save' : 'Next'}</Button>
-      </div>
+      </ActionBar>
     </form>
   );
 }

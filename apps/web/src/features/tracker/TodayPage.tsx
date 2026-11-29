@@ -21,8 +21,7 @@ import { useSlipUps } from '../../api/slip-ups';
 import { useEntries } from '../../api/tracker';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
-import { PageHeader } from '../../components/PageHeader';
-import { SyncStatus } from '../../components/SyncStatus';
+import { ScreenHeader } from '../../components/ScreenHeader';
 import { formatDay } from '../../lib/format';
 import { useToday } from '../../lib/useToday';
 import { LoadState } from '../designer/LoadState';
@@ -59,10 +58,10 @@ export function TodayPage() {
   const [slip, setSlip] = useState<OpenSlip | null>(null);
 
   const header = (aside?: ReactNode) => (
-    <PageHeader title="Today" eyebrow={formatDay(today)} aside={<SyncStatus />}>
+    <ScreenHeader title="Today" eyebrow={formatDay(today)} sync>
       {aside}
       <blockquote className="mt-2 italic">“{quoteOfTheDay(today)}”</blockquote>
-    </PageHeader>
+    </ScreenHeader>
   );
 
   if (!habits.data || !entries.data) {
