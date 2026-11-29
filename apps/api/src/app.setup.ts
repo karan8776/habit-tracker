@@ -1,15 +1,21 @@
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { API_PREFIX, REQUEST_ID_HEADER } from '@habit/shared';
+import { API_PREFIX, ErrorCode, REQUEST_ID_HEADER } from '@habit/shared';
 import cookieParser from 'cookie-parser';
-import type { NextFunction, Request, Response } from 'express';
+import { json, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { REFRESH_COOKIE_NAME } from './common/auth/refresh-cookie.js';
 import type { Env } from './config/env.js';
 
 export const SWAGGER_PATH = 'api/docs';
+
+/**
+ * `POST /import` takes a whole export file (about 0.5 MB per year of daily check-ins). Every other
+ * route keeps Express's 100 kB default.
+ */
+export const IMPORT_BODY_LIMIT = '10mb';
 
 /**
  * HTTP-level setup shared by `main.ts` and the integration tests, so tests exercise
@@ -25,6 +31,8 @@ export function configureApp(app: NestExpressApplication): void {
   app.use(helmet());
   app.use(cookieParser());
   app.use(cacheControl);
+  // Registered before Nest's own JSON parser, which then skips the already-parsed body.
+  app.use(`${API_PREFIX}/import`, importBodyParser);
   app.enableCors({
     origin: config.get('CORS_ORIGINS', { infer: true }),
     credentials: true, // needed for the refresh-token cookie (Phase 1)
@@ -59,4 +67,26 @@ function cacheControl(req: Request, res: Response, next: NextFunction): void {
     req.path.startsWith(AUTH_PATH_PREFIX) ? 'no-store' : 'private, no-cache',
   );
   next();
+}
+
+const parseImportJson = json({ limit: IMPORT_BODY_LIMIT });
+
+/**
+ * The import route's JSON parser. A named wrapper on purpose: Nest skips registering its global
+ * parser if it finds a middleware named `jsonParser`, which would leave every other route
+ * without one. An oversized file gets the standard error body.
+ */
+function importBodyParser(req: Request, res: Response, next: NextFunction): void {
+  parseImportJson(req, res, (error?: unknown) => {
+    if ((error as { type?: string } | undefined)?.type === 'entity.too.large') {
+      res.status(413).json({
+        error: {
+          code: ErrorCode.PayloadTooLarge,
+          message: `The file is too large to import (${IMPORT_BODY_LIMIT} at most).`,
+        },
+      });
+      return;
+    }
+    next(error);
+  });
 }
