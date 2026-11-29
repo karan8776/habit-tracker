@@ -68,7 +68,7 @@ export function Sheet({ title, description, onClose, children }: SheetProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="max-h-[85dvh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl md:p-6"
+        className="max-h-[85dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-2xl border border-line bg-surface p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-2xl md:p-6"
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -81,7 +81,7 @@ export function Sheet({ title, description, onClose, children }: SheetProps) {
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-muted"
+            className="press grid size-11 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-muted"
           >
             <CloseIcon className="size-5" />
           </button>

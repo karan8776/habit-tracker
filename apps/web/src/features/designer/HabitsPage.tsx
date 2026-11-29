@@ -179,7 +179,7 @@ export function HabitsPage() {
                   {group.identity && (
                     <Link
                       to={`/identities/${group.identity.id}`}
-                      className="rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"
+                      className="press rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"
                       aria-label={`Open identity: ${group.identity.statement}`}
                     >
                       Open
@@ -191,7 +191,7 @@ export function HabitsPage() {
                     No habits vote for this identity yet.{' '}
                     <Link
                       to={`/habits/new?identity=${group.identity?.id ?? ''}`}
-                      className="font-medium text-brand underline underline-offset-4"
+                      className="press font-medium text-brand underline underline-offset-4"
                     >
                       Design one
                     </Link>

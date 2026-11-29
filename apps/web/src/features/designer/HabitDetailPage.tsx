@@ -65,7 +65,7 @@ export function HabitDetailPage() {
   }, [loaded, location.hash]);
 
   const back = (
-    <Link to="/habits" className="text-brand underline-offset-4 hover:underline">
+    <Link to="/habits" className="press text-brand underline-offset-4 hover:underline">
       ← Habits
     </Link>
   );
@@ -113,7 +113,7 @@ export function HabitDetailPage() {
             Votes for{' '}
             <Link
               to={`/identities/${identity.id}`}
-              className="font-medium text-brand underline-offset-4 hover:underline"
+              className="press font-medium text-brand underline-offset-4 hover:underline"
             >
               {identity.statement}
             </Link>

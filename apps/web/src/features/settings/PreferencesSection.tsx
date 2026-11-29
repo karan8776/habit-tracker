@@ -44,7 +44,7 @@ export function PreferencesSection() {
             <button
               type="button"
               onClick={() => void settings.refetch()}
-              className="font-medium text-brand underline underline-offset-4"
+              className="press font-medium text-brand underline underline-offset-4"
             >
               Try again
             </button>
@@ -83,7 +83,7 @@ export function PreferencesSection() {
                 <button
                   type="button"
                   onClick={() => save({ timezone: deviceZone })}
-                  className="font-medium text-brand underline underline-offset-4"
+                  className="press font-medium text-brand underline underline-offset-4"
                 >
                   Use this device’s time zone ({deviceZone})
                 </button>

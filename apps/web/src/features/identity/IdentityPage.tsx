@@ -14,7 +14,7 @@ import { LoadState } from '../designer/LoadState';
 import { IdentityForm } from './IdentityForm';
 
 const back = (
-  <Link to="/habits" className="text-brand underline-offset-4 hover:underline">
+  <Link to="/habits" className="press text-brand underline-offset-4 hover:underline">
     ← Habits
   </Link>
 );

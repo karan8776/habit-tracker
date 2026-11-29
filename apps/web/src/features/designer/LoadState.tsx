@@ -23,7 +23,7 @@ export function LoadState({
           <button
             type="button"
             onClick={onRetry}
-            className="font-medium text-brand underline underline-offset-4"
+            className="press font-medium text-brand underline underline-offset-4"
           >
             Try again
           </button>

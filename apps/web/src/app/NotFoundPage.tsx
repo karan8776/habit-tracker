@@ -7,7 +7,7 @@ export function NotFoundPage() {
       <PageHeader title="Page not found">
         <p>This page doesn’t exist.</p>
       </PageHeader>
-      <Link to="/" className="font-medium text-brand underline-offset-4 hover:underline">
+      <Link to="/" className="press font-medium text-brand underline-offset-4 hover:underline">
         Go to Today
       </Link>
     </>
@@ -26,7 +26,7 @@ export function RouteErrorPage() {
       <PageHeader title="Something went wrong">
         <p>{message}</p>
       </PageHeader>
-      <a href="/" className="font-medium text-brand underline-offset-4 hover:underline">
+      <a href="/" className="press font-medium text-brand underline-offset-4 hover:underline">
         Reload the app
       </a>
     </main>

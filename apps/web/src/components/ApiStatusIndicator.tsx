@@ -27,7 +27,7 @@ export function ApiStatusIndicator() {
         <button
           type="button"
           onClick={refresh}
-          className="rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"
+          className="press rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"
         >
           Check again
         </button>

@@ -46,7 +46,7 @@ export function Suggestions({
           type="button"
           onClick={() => onPick(example)}
           aria-label={`Use example: ${example}`}
-          className="min-h-11 rounded-full border border-line px-3 text-left text-xs text-ink hover:bg-surface-muted"
+          className="press min-h-11 rounded-full border border-line px-3 text-left text-xs text-ink hover:bg-surface-muted"
         >
           {example}
         </button>
@@ -287,7 +287,7 @@ export function SchedulePicker({ weekStartsOn }: { weekStartsOn: Weekday }) {
                 {order.map((day) => (
                   <label
                     key={day}
-                    className="relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-line px-3 text-sm font-medium has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand-strong has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+                    className="press relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-line px-3 text-sm font-medium has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand-strong has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
                   >
                     <input
                       type="checkbox"
@@ -437,7 +437,7 @@ export function IconPicker() {
             {['', ...ICONS].map((icon) => (
               <label
                 key={icon || 'none'}
-                className="relative inline-flex size-11 cursor-pointer items-center justify-center rounded-lg border border-line text-xl has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+                className="press relative inline-flex size-11 cursor-pointer items-center justify-center rounded-lg border border-line text-xl has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
               >
                 <input
                   type="radio"
@@ -473,7 +473,7 @@ export function ColorPicker() {
             {HABIT_COLORS.map((color) => (
               <label
                 key={color}
-                className="relative inline-flex size-11 cursor-pointer items-center justify-center rounded-full border-2 border-transparent has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+                className="press relative inline-flex size-11 cursor-pointer items-center justify-center rounded-full border-2 border-transparent has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
               >
                 <input
                   type="radio"

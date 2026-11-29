@@ -39,7 +39,7 @@ What modern mobile apps (habit trackers in particular) do, and what the web plat
 | **View Transitions API** (same-document) | Chrome, Edge, Safari 18+, Firefox 144+ | **Use** for page transitions and shared-element morphs (habit card → detail). Browsers without it navigate instantly, which is fine |
 | **React `<ViewTransition>` + `addTransitionType`** | Stable since React 19.3 (Sept 2026). This repo is on 19.3.1 | Use for in-page enter / exit / reorder animations that happen inside `startTransition`. Navigation uses React Router's `viewTransition` (below) |
 | **React Router 8 `viewTransition`** on `Link` / `NavLink` / `navigate()`, plus `useViewTransitionState()` | Installed | Use for route changes. `useViewTransitionState()` sets `view-transition-name` only during the transition, so names never clash |
-| **Motion for React** (`motion`, v14) with `LazyMotion` + `m` | React 18 / 19. About 6 kB for the first render; feature bundles load after (`domAnimation`: animations, exit, tap; `domMax`: + drag, pan, layout) | **The one new runtime dependency.** Springs, gestures (swipe, drag-to-dismiss, drag-to-reorder), exit animations, animated numbers. Load `domMax` asynchronously after first paint |
+| **Motion for React** (`motion`, v14) with `LazyMotion` + `m` | React 18 / 19. About 6 kB for the first render by Motion's docs (11 kB measured here with `MotionConfig`, UX-1); feature bundles load after (`domAnimation`: animations, exit, tap; `domMax`: + drag, pan, layout) | **The one new runtime dependency.** Springs, gestures (swipe, drag-to-dismiss, drag-to-reorder), exit animations, animated numbers. Load `domMax` asynchronously after first paint |
 | Bottom-sheet libraries | Vaul's maintenance is uncertain (its Vue port is deprecated). Base UI Drawer (`@base-ui/react` 1.9) has swipe-to-dismiss and snap points, and shadcn/ui moved to it | **Keep our own accessible `Sheet`** and add drag-to-dismiss with Motion (dragging starts from the handle and header, so it never fights with scrolling inside the sheet). If nested scrolling becomes a problem, switch to Base UI Drawer |
 | **Haptics** | Android Chrome: `navigator.vibrate()` works. iOS Safari: no Vibration API. The `<input type="checkbox" switch>` trick (iOS 18+) is a hack, and is reported to stop working in iOS 26.5 | `lib/haptics.ts`: vibrate where supported, otherwise do nothing. **Never depend on haptics** for feedback. Use native `switch` inputs for settings toggles (iOS gives its own haptic where it does) |
 | `@starting-style`, CSS transitions on `display` | Chrome, Safari 17.5+. Firefox behind a flag | OK for simple enter animations as progressive enhancement |
@@ -256,13 +256,13 @@ UX-1 Foundation ─► UX-2 App shell ─► UX-3 Sheets & toasts ─► UX-4 To
 **Definition of done for every story:** the principles in §3 hold. It works on iPhone and Android, light and dark, with reduced motion on and off, and on a laptop. Existing unit and e2e tests pass, plus new ones for new behaviour. Bundle budget green. Before / after screenshots in the PR.
 
 ### UX-1 · Foundation: tokens, motion, native feel  `size: M`
-- [ ] Tokens in `index.css`: radii, elevation, type scale (large title 34 px), motion durations and easings, soft habit colours
-- [ ] Add `motion`. `MotionProvider` with `LazyMotion` (features loaded after first paint) and `MotionConfig reducedMotion="user"`. `transitions.ts` presets
-- [ ] Native-feel base CSS: no tap highlight, `touch-action: manipulation`, `user-select: none` on controls, `overscroll-behavior` on the scroll container, no long-press callout on controls
-- [ ] Pressed states on `Button`, `ButtonLink`, tab items, list rows and the check button
-- [ ] `lib/haptics.ts` (vibrate where supported, no-op elsewhere, off with reduced motion)
-- [ ] Route code-splitting with React Router `lazy`. Bundle budget check in CI
-- [ ] Test setup: `skipAnimations` in Vitest, `reducedMotion: 'reduce'` in Playwright, mobile screenshots as a CI artifact
+- [x] Tokens in `index.css`: radii (`rounded-control` / `card` / `sheet`), elevation (`shadow-raised` / `overlay`), type scale (`text-large-title` 34 px … `text-headline`), motion durations (`--duration-*`) and easings (`ease-standard` / `enter` / `exit`), soft habit colours (`bg-habit-teal-soft`…)
+- [x] Add `motion`. `MotionProvider` with `LazyMotion` (`strict`, features loaded after first paint) and `MotionConfig reducedMotion="user"`. `transitions.ts` presets
+- [x] Native-feel base CSS: no tap highlight (Tailwind's preflight already did this), `touch-action: manipulation`, `user-select: none` on controls, `overscroll-behavior: contain` on sheets, no long-press callout on controls. The page itself keeps the browser's pull to refresh until UX-5 adds ours
+- [x] Pressed states on `Button`, `ButtonLink`, tab items, list rows and the check button: the `press` / `press-strong` utilities, on every tappable control
+- [x] `lib/haptics.ts` (vibrate where supported, no-op elsewhere, off with reduced motion). The check-in button ticks
+- [x] Route code-splitting with React Router `lazy`. Bundle budget check in CI (`pnpm --filter @habit/web size`)
+- [x] Test setup: `skipAnimations` in Vitest, `reducedMotion: 'reduce'` in Playwright, mobile screenshots as a CI artifact (`mobile-screenshots`)
 
 **Done when:** every control responds to touch, reduced motion is respected everywhere, the initial JS is smaller than before, and no screen changes behaviour.
 

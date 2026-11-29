@@ -31,6 +31,10 @@ const outbox = new Outbox({
 });
 const router = createBrowserRouter(routes);
 
+// iOS Safari only shows :active (the `press` feedback on every control) on pages that listen for
+// touches; a passive listener costs nothing.
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element in index.html');
 

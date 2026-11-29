@@ -24,7 +24,7 @@ export function ChoiceGroup<T extends string | number>({
         {options.map((option) => (
           <label
             key={String(option.value)}
-            className="relative inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-line px-4 text-sm font-medium has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand-strong has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand has-disabled:cursor-not-allowed has-disabled:opacity-60"
+            className="press relative inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-line px-4 text-sm font-medium has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand-strong has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand has-disabled:cursor-not-allowed has-disabled:opacity-60"
           >
             <input
               type="radio"

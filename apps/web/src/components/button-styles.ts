@@ -7,6 +7,6 @@ const VARIANTS: Record<ButtonVariant, string> = {
   ghost: 'text-brand hover:bg-brand-soft',
 };
 
-/** Classes shared by <Button> and <ButtonLink>. Tap target ≥ 44 px (UX §5). */
+/** Classes shared by <Button> and <ButtonLink>. Tap target ≥ 44 px (UX §5), pressed state (`press`). */
 export const buttonClasses = (variant: ButtonVariant = 'primary') =>
-  `inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition-colors ${VARIANTS[variant]}`;
+  `press inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold ${VARIANTS[variant]}`;

@@ -171,12 +171,13 @@ describe('when signed in', () => {
     await screen.findByRole('heading', { level: 1, name: 'Today' });
     const [firstNav] = mainNavs();
 
+    // Screens other than Today load on first visit (their own chunk), so they arrive a moment later.
     await userEvent.click(within(firstNav!).getByRole('link', { name: 'Habits' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Habits' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Habits' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/habits');
 
     await userEvent.click(within(firstNav!).getByRole('link', { name: 'Settings' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
     expect(await screen.findByText('API: healthy')).toBeInTheDocument();
   });
 

@@ -104,7 +104,7 @@ export function ObstaclePlanForm({
               setIfTrigger(example.ifTrigger);
               setThenResponse(example.thenResponse);
             }}
-            className="min-h-11 rounded-full border border-line px-3 text-xs font-medium text-ink hover:bg-surface-muted"
+            className="press min-h-11 rounded-full border border-line px-3 text-xs font-medium text-ink hover:bg-surface-muted"
           >
             Use this example
           </button>

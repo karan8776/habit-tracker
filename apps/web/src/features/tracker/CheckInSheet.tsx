@@ -187,7 +187,7 @@ function Option({
         type="button"
         onClick={onClick}
         aria-current={current || undefined}
-        className={`flex min-h-11 w-full flex-col items-start rounded-xl border px-4 py-3 text-left hover:bg-surface-muted ${
+        className={`press flex min-h-11 w-full flex-col items-start rounded-xl border px-4 py-3 text-left hover:bg-surface-muted ${
           current ? 'border-brand bg-brand-soft' : 'border-line'
         }`}
       >

@@ -3,8 +3,13 @@ import '@testing-library/jest-dom/vitest';
 import 'fake-indexeddb/auto';
 import { cleanup } from '@testing-library/react';
 import { onlineManager } from '@tanstack/react-query';
+import { MotionGlobalConfig } from 'motion/react';
 import { afterEach, vi } from 'vitest';
 import { clearSession } from './src/api/auth-session';
+
+// Motion animations jump to their end state, so tests see the result at once and never wait for
+// a transition (docs/08-mobile-app-experience.md §5).
+MotionGlobalConfig.skipAnimations = true;
 
 afterEach(() => {
   cleanup();
