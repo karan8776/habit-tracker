@@ -56,9 +56,18 @@ export interface HabitCardContext {
   stackedAfterName?: string | null;
   /** Order of the weekdays in "Mon · Wed · Fri". Default Monday. */
   weekStartsOn?: Weekday;
+  /** The habit's if-then plans (Module 3). Given, the card gets an "If-then" section. */
+  plans?: readonly IfThenSource[];
 }
 
-export type HabitCardSectionId = Law | 'schedule';
+/** An if-then plan, as the card reads it. Disabled plans are left out. */
+export interface IfThenSource {
+  ifTrigger: string;
+  thenResponse: string;
+  active?: boolean;
+}
+
+export type HabitCardSectionId = Law | 'schedule' | 'plans';
 
 export interface HabitCardSection {
   id: HabitCardSectionId;
@@ -238,6 +247,38 @@ function scheduleLines(habit: HabitCardSource, context: HabitCardContext): strin
   return lines;
 }
 
+const IF_PREFIX = /^(?:…|\.{3})?\s*if\s+/i;
+const THEN_PREFIX = /^(?:…|\.{3})?\s*(?:then\s+)?(?:(?:i will|i’ll|i'll)\s+)?/i;
+const TRAILING_PAUSE = /(?:\s*(?:,|…|\.{3}|→))+$/;
+
+/**
+ * The two halves of an if-then plan without the words the sentence adds: "If I'm late…" and
+ * "…then I will walk" both read as typed ("I'm late", "walk"). A response written in the first
+ * person ("I do 1 page") keeps its "I".
+ */
+export function ifThenParts(plan: IfThenSource): { trigger: string; response: string } {
+  const trigger = plan.ifTrigger.trim().replace(IF_PREFIX, '').replace(TRAILING_PAUSE, '').trim();
+  const typed = plan.thenResponse.trim();
+  const firstPerson = /^(?:…|\.{3})?\s*(?:then\s+)?i\s+(?!will\b)/i.exec(typed);
+  const response = firstPerson
+    ? typed.replace(/^(?:…|\.{3})?\s*(?:then\s+)?/i, '')
+    : typed.replace(THEN_PREFIX, '');
+  return { trigger, response: response.replace(/[.!]+$/, '').trim() };
+}
+
+/** "If it rains, then I will do a 10-minute indoor workout." */
+export function ifThenSentence(plan: IfThenSource): string {
+  const { trigger, response } = ifThenParts(plan);
+  const then = /^i\s/i.test(response) ? `then ${response}` : `then I will ${response}`;
+  return sentence(`If ${trigger}, ${then}`);
+}
+
+/** The card's short form: "If it rains → do a 10-minute indoor workout." */
+export function ifThenLine(plan: IfThenSource): string {
+  const { trigger, response } = ifThenParts(plan);
+  return sentence(`If ${trigger} → ${response}`);
+}
+
 /** Writes a habit's design out as the Habit Card. */
 export function habitCardText(
   habit: HabitCardSource,
@@ -254,6 +295,15 @@ export function habitCardText(
       { id: 'easy', title: titles.easy, lines: easyLines(habit) },
       { id: 'satisfying', title: titles.satisfying, lines: satisfyingLines(habit) },
       { id: 'schedule', title: 'Schedule', lines: scheduleLines(habit, context) },
+      ...(context.plans
+        ? [
+            {
+              id: 'plans' as const,
+              title: 'If-then',
+              lines: context.plans.filter((plan) => plan.active !== false).map(ifThenLine),
+            },
+          ]
+        : []),
     ],
   };
 }

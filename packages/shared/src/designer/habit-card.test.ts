@@ -4,6 +4,9 @@ import {
   formatTimeOfDay,
   habitCardPlainText,
   habitCardText,
+  ifThenLine,
+  ifThenParts,
+  ifThenSentence,
   measureText,
   scheduleText,
 } from './habit-card.js';
@@ -162,5 +165,37 @@ describe('formatTimeOfDay', () => {
     expect(formatTimeOfDay('07:05')).toBe('7:05');
     expect(formatTimeOfDay('21:30')).toBe('21:30');
     expect(formatTimeOfDay('soon')).toBe('soon');
+  });
+});
+
+describe('if-then plans (Module 3)', () => {
+  it('reads the two halves without repeating “If” or “then I will”', () => {
+    expect(
+      ifThenParts({ ifTrigger: 'If it rains,', thenResponse: 'then I will do yoga.' }),
+    ).toEqual({ trigger: 'it rains', response: 'do yoga' });
+    expect(
+      ifThenSentence({ ifTrigger: 'I get home after 9pm…', thenResponse: '…then I do 1 page' }),
+    ).toBe('If I get home after 9pm, then I do 1 page.');
+    expect(ifThenSentence({ ifTrigger: 'it rains', thenResponse: 'I’ll walk instead' })).toBe(
+      'If it rains, then I will walk instead.',
+    );
+    expect(
+      ifThenLine({ ifTrigger: 'it rains', thenResponse: 'a 10-min indoor workout video' }),
+    ).toBe('If it rains → a 10-min indoor workout video.');
+  });
+
+  it('the card lists the active plans when given them', () => {
+    const card = habitCardText(morningRun, {
+      plans: [
+        { ifTrigger: 'it rains', thenResponse: 'a 10-min indoor workout video', active: true },
+        { ifTrigger: 'I’m sick', thenResponse: 'rest', active: false },
+      ],
+    });
+    expect(card.sections.at(-1)).toEqual({
+      id: 'plans',
+      title: 'If-then',
+      lines: ['If it rains → a 10-min indoor workout video.'],
+    });
+    expect(habitCardText(morningRun).sections.map((section) => section.id)).not.toContain('plans');
   });
 });
