@@ -1,12 +1,15 @@
 import { type Identity, type Weekday } from '@habit/shared';
+import { AnimatePresence } from 'motion/react';
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useDesignerActions, useHabits, useIdentities } from '../../api/designer';
+import { ActionSheet } from '../../components/ActionSheet';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
 import { FlowLayout } from '../../components/FlowLayout';
+import { ArchiveIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { useAppNavigate } from '../../lib/useAppNavigate';
@@ -51,6 +54,7 @@ export function IdentityPage() {
   const actions = useDesignerActions();
   /** The identity as it was when editing started: its version is the edit's If-Match. */
   const [editing, setEditing] = useState<Identity>();
+  const [confirmArchive, setConfirmArchive] = useState(false);
 
   if (!identities.data || !habits.data) {
     return (
@@ -119,7 +123,9 @@ export function IdentityPage() {
             )}
             <Button
               variant={archived ? 'primary' : 'ghost'}
-              onClick={() => actions.setIdentityStatus(identity, archived ? 'active' : 'archived')}
+              onClick={() =>
+                archived ? actions.setIdentityStatus(identity, 'active') : setConfirmArchive(true)
+              }
             >
               {archived ? 'Restore' : 'Archive'}
             </Button>
@@ -143,6 +149,27 @@ export function IdentityPage() {
           )}
         </Card>
       </div>
+
+      <AnimatePresence>
+        {confirmArchive && (
+          <ActionSheet
+            key="archive"
+            title={`Archive “${identity.statement}”?`}
+            description="Its habits keep going, and nothing is deleted. You can restore it any time."
+            actions={[
+              {
+                label: 'Archive identity',
+                icon: <ArchiveIcon />,
+                onSelect: () => {
+                  actions.setIdentityStatus(identity, 'archived');
+                  setConfirmArchive(false);
+                },
+              },
+            ]}
+            onClose={() => setConfirmArchive(false)}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

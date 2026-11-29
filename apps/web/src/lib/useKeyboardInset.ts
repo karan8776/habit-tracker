@@ -25,37 +25,52 @@ export function keyboardInset({ innerHeight, height, offsetTop, scale }: Viewpor
 
 const PROPERTY = '--keyboard-inset';
 
+/** How many mounted components use the inset, and how to stop tracking it once none do. */
+let users = 0;
+let stopTracking: (() => void) | undefined;
+
+function startTracking(viewport: VisualViewport): () => void {
+  const root = document.documentElement;
+  let frame = 0;
+  const update = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      const inset = keyboardInset({
+        innerHeight: window.innerHeight,
+        height: viewport.height,
+        offsetTop: viewport.offsetTop,
+        scale: viewport.scale,
+      });
+      root.style.setProperty(PROPERTY, `${inset}px`);
+    });
+  };
+  update();
+  viewport.addEventListener('resize', update);
+  viewport.addEventListener('scroll', update);
+  return () => {
+    cancelAnimationFrame(frame);
+    viewport.removeEventListener('resize', update);
+    viewport.removeEventListener('scroll', update);
+    root.style.removeProperty(PROPERTY);
+  };
+}
+
 /**
  * While mounted, keeps `--keyboard-inset` on `<html>` up to date (0px with no keyboard), so a
- * sticky action bar can sit right above the keyboard (`bottom: var(--keyboard-inset)`).
- * Browsers without the VisualViewport API leave it unset; the bar then uses 0.
+ * sticky action bar or a sheet can sit right above the keyboard (`bottom: var(--keyboard-inset)`).
+ * Several components can use it at once (a sheet over a flow): it's removed when the last one
+ * unmounts. Browsers without the VisualViewport API leave it unset; the bar then uses 0.
  */
 export function useKeyboardInset(): void {
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    const root = document.documentElement;
-    let frame = 0;
-    const update = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const inset = keyboardInset({
-          innerHeight: window.innerHeight,
-          height: viewport.height,
-          offsetTop: viewport.offsetTop,
-          scale: viewport.scale,
-        });
-        root.style.setProperty(PROPERTY, `${inset}px`);
-      });
-    };
-    update();
-    viewport.addEventListener('resize', update);
-    viewport.addEventListener('scroll', update);
+    if (users++ === 0) stopTracking = startTracking(viewport);
     return () => {
-      cancelAnimationFrame(frame);
-      viewport.removeEventListener('resize', update);
-      viewport.removeEventListener('scroll', update);
-      root.style.removeProperty(PROPERTY);
+      if (--users === 0) {
+        stopTracking?.();
+        stopTracking = undefined;
+      }
     };
   }, []);
 }

@@ -9,8 +9,19 @@ import {
   SKIP_REASON_MAX,
   SKIP_REASONS,
 } from '@habit/shared';
-import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { type FormEvent, useId, useState } from 'react';
+import { ActionSheet, type SheetAction } from '../../components/ActionSheet';
 import { Button } from '../../components/Button';
+import {
+  CheckIcon,
+  MinimumIcon,
+  NoteIcon,
+  NumberIcon,
+  SkipIcon,
+  SlipIcon,
+  TrashIcon,
+} from '../../components/icons';
 import { Sheet } from '../../components/Sheet';
 import { TextAreaField } from '../../components/TextAreaField';
 import { TextField } from '../../components/TextField';
@@ -35,8 +46,9 @@ interface CheckInSheetProps {
 
 /**
  * Everything one day of one habit can be (docs/modules/02-tracker.md §3.2): done, the 2-minute
- * version, skipped with a reason, slipped, a note, or cleared. Today's ⋯ menu and the heatmap's
- * day editor both open it.
+ * version, skipped with a reason, slipped, a note, or cleared. Today's ⋯ and the heatmap's day
+ * editor open it as an action sheet; tapping a count habit on Today opens its number pad. Render
+ * it inside `<AnimatePresence>` (with a key) so it slides away when closed.
  */
 export function CheckInSheet({
   habit,
@@ -66,138 +78,122 @@ export function CheckInSheet({
     </>
   );
 
+  const done: SheetAction = isBreak
+    ? {
+        label: 'Stayed clean',
+        detail: 'A clean day is a vote too.',
+        icon: <CheckIcon />,
+        current: entry?.status === 'done',
+        onSelect: () => submit(withNote({ status: 'done' })),
+      }
+    : hasValue
+      ? {
+          label: 'Log a number',
+          detail: `The target is ${measureTarget(measure)}. Less still counts as the 2-minute version.`,
+          icon: <NumberIcon />,
+          current: entry?.status === 'done' || entry?.status === 'minimum',
+          onSelect: () => setView('value'),
+        }
+      : {
+          label: 'Done',
+          detail: habit.fullVersion ?? undefined,
+          icon: <CheckIcon />,
+          current: entry?.status === 'done',
+          onSelect: () => submit(withNote({ status: 'done' })),
+        };
+
+  const actions: SheetAction[] = [
+    done,
+    ...(isBreak
+      ? []
+      : [
+          {
+            label: 'Did the 2-minute version',
+            detail: habit.design.easy.twoMinuteVersion,
+            icon: <MinimumIcon />,
+            current: entry?.status === 'minimum' && entry.value === null,
+            onSelect: () => submit(withNote({ status: 'minimum' })),
+          },
+        ]),
+    {
+      label: 'Skip',
+      detail: 'Sick, travel or a planned rest day. Skips don’t break a streak.',
+      icon: <SkipIcon />,
+      current: entry?.status === 'skipped',
+      onSelect: () => setView('skip'),
+    },
+    {
+      label: 'I slipped',
+      detail: isBreak
+        ? 'Log it honestly: one slip is an accident, not a pattern. Then: what got in the way?'
+        : 'Marks the day as missed. Then: what got in the way, and your next step.',
+      icon: <SlipIcon />,
+      current: entry?.status === 'missed',
+      onSelect: () => {
+        if (!onSubmit(withNote({ status: 'missed' }))) return;
+        onClose();
+        onSlipped?.();
+      },
+    },
+    ...(entry
+      ? [
+          {
+            label: entry.note ? 'Edit note' : 'Add note',
+            detail: entry.note ?? undefined,
+            icon: <NoteIcon />,
+            onSelect: () => setView('note'),
+          },
+          {
+            label: 'Clear this day',
+            detail: 'Removes the check-in.',
+            icon: <TrashIcon />,
+            destructive: true,
+            onSelect: () => submit(null),
+          },
+        ]
+      : []),
+  ];
+
+  const form =
+    view === 'value' && hasValue ? (
+      <NumberPad
+        target={measureTarget(measure)!}
+        unit={measure.type === 'count' ? measure.unit : 'minutes'}
+        initial={entry?.value ?? null}
+        onSubmit={(value) => submit(withNote({ status: 'done', value }))}
+      />
+    ) : view === 'skip' ? (
+      <SkipForm
+        initial={entry?.status === 'skipped' ? (entry.skipReason ?? '') : ''}
+        onSubmit={(skipReason) => submit(withNote({ status: 'skipped', skipReason }))}
+      />
+    ) : view === 'note' && entry ? (
+      <NoteForm
+        initial={entry.note ?? ''}
+        onSubmit={(note) =>
+          submit({ status: entry.status, value: entry.value, skipReason: entry.skipReason, note })
+        }
+      />
+    ) : null;
+
+  // ⋯ is an action sheet. An action that needs more (a number, a reason, a note) swaps it for a
+  // sheet with that form: one slides away as the other comes up.
   return (
-    <Sheet title={habit.name} description={description} onClose={onClose}>
-      {view === 'menu' && (
-        <ul className="flex flex-col gap-2">
-          {isBreak ? (
-            <Option
-              label="Stayed clean"
-              detail="A clean day is a vote too."
-              current={entry?.status === 'done'}
-              onClick={() => submit(withNote({ status: 'done' }))}
-            />
-          ) : hasValue ? (
-            <Option
-              label="Log a number"
-              detail={`The target is ${measureTarget(measure)}. Less still counts as the 2-minute version.`}
-              current={entry?.status === 'done' || entry?.status === 'minimum'}
-              onClick={() => setView('value')}
-            />
-          ) : (
-            <Option
-              label="Done"
-              detail={habit.fullVersion ?? undefined}
-              current={entry?.status === 'done'}
-              onClick={() => submit(withNote({ status: 'done' }))}
-            />
-          )}
-          {!isBreak && (
-            <Option
-              label="Did the 2-minute version"
-              detail={habit.design.easy.twoMinuteVersion}
-              current={entry?.status === 'minimum' && entry.value === null}
-              onClick={() => submit(withNote({ status: 'minimum' }))}
-            />
-          )}
-          <Option
-            label="Skip"
-            detail="Sick, travel or a planned rest day. Skips don’t break a streak."
-            current={entry?.status === 'skipped'}
-            onClick={() => setView('skip')}
-          />
-          <Option
-            label="I slipped"
-            detail={
-              isBreak
-                ? 'Log it honestly: one slip is an accident, not a pattern. Then: what got in the way?'
-                : 'Marks the day as missed. Then: what got in the way, and your next step.'
-            }
-            current={entry?.status === 'missed'}
-            onClick={() => {
-              if (!onSubmit(withNote({ status: 'missed' }))) return;
-              onClose();
-              onSlipped?.();
-            }}
-          />
-          {entry && (
-            <Option
-              label={entry.note ? 'Edit note' : 'Add note'}
-              detail={entry.note ?? undefined}
-              onClick={() => setView('note')}
-            />
-          )}
-          {entry && (
-            <Option
-              label="Clear this day"
-              detail="Removes the check-in."
-              onClick={() => submit(null)}
-            />
-          )}
-        </ul>
-      )}
-
-      {view === 'value' && hasValue && (
-        <NumberPad
-          target={measureTarget(measure)!}
-          unit={measure.type === 'count' ? measure.unit : 'minutes'}
-          initial={entry?.value ?? null}
-          onSubmit={(value) => submit(withNote({ status: 'done', value }))}
+    <AnimatePresence propagate>
+      {view === 'menu' || !form ? (
+        <ActionSheet
+          key="menu"
+          title={habit.name}
+          description={description}
+          actions={actions}
+          onClose={onClose}
         />
+      ) : (
+        <Sheet key={view} title={habit.name} description={description} onClose={onClose}>
+          {form}
+        </Sheet>
       )}
-
-      {view === 'skip' && (
-        <SkipForm
-          initial={entry?.status === 'skipped' ? (entry.skipReason ?? '') : ''}
-          onSubmit={(skipReason) => submit(withNote({ status: 'skipped', skipReason }))}
-        />
-      )}
-
-      {view === 'note' && entry && (
-        <NoteForm
-          initial={entry.note ?? ''}
-          onSubmit={(note) =>
-            submit({
-              status: entry.status,
-              value: entry.value,
-              skipReason: entry.skipReason,
-              note,
-            })
-          }
-        />
-      )}
-    </Sheet>
-  );
-}
-
-function Option({
-  label,
-  detail,
-  current = false,
-  onClick,
-}: {
-  label: string;
-  detail?: ReactNode;
-  current?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onClick}
-        aria-current={current || undefined}
-        className={`press flex min-h-11 w-full flex-col items-start rounded-xl border px-4 py-3 text-left hover:bg-surface-muted ${
-          current ? 'border-brand bg-brand-soft' : 'border-line'
-        }`}
-      >
-        <span className="text-sm font-semibold">
-          {label}
-          {current && <span className="ml-2 text-xs font-medium text-brand-strong">Current</span>}
-        </span>
-        {detail && <span className="text-sm text-ink-muted">{detail}</span>}
-      </button>
-    </li>
+    </AnimatePresence>
   );
 }
 

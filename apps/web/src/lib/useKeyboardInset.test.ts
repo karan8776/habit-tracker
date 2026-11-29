@@ -51,6 +51,21 @@ describe('useKeyboardInset', () => {
     expect(inset()).toBe('');
   });
 
+  it('stays while any user is mounted (a sheet over a flow)', async () => {
+    vi.stubGlobal('visualViewport', new FakeViewport());
+    vi.stubGlobal('innerHeight', 852);
+    const inset = () => document.documentElement.style.getPropertyValue('--keyboard-inset');
+    const flow = renderHook(() => useKeyboardInset());
+    const sheet = renderHook(() => useKeyboardInset());
+    await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+    expect(inset()).toBe('0px');
+
+    sheet.unmount();
+    expect(inset()).toBe('0px');
+    flow.unmount();
+    expect(inset()).toBe('');
+  });
+
   it('does nothing without the VisualViewport API', () => {
     vi.stubGlobal('visualViewport', undefined);
     renderHook(() => useKeyboardInset());

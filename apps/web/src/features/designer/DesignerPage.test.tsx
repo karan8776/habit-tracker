@@ -262,7 +262,18 @@ describe('Designer: the draft', () => {
     expect(await screen.findByText('We restored your unsaved draft.')).toBeInTheDocument();
     expect(await screen.findByLabelText('Habit name')).toHaveValue('Journal');
 
+    // Starting over throws the draft away, so it asks first.
     await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    const confirm = screen.getByRole('dialog', { name: 'Start over?' });
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByLabelText('Habit name')).toHaveValue('Journal');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Start over?' })).getByRole('button', {
+        name: 'Discard draft',
+      }),
+    );
     expect(await screen.findByLabelText('Identity statement')).toHaveValue('');
     expect(screen.queryByText('We restored your unsaved draft.')).not.toBeInTheDocument();
   });

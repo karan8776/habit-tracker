@@ -224,6 +224,27 @@
 }
 
 /*
+ * Where toasts sit (components/Toaster.tsx): just above whatever is at the bottom of the screen,
+ * and never under the home indicator. On phones that's the tab bar (4rem plus its border and the
+ * safe area). In a focused flow it's the ActionBar (its padding, a 44 px button and its border),
+ * which itself rides on the keyboard. From md up there's no tab bar.
+ */
+@utility bottom-toasts {
+  bottom: calc(4rem + 1px + env(safe-area-inset-bottom) + 0.75rem);
+
+  @media (width >= 48rem) {
+    bottom: 1.5rem;
+  }
+
+  :root:has([data-action-bar]) & {
+    bottom: calc(
+      var(--keyboard-inset, 0px) + 3.5rem + 1px +
+        max(0.75rem, calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px))) + 0.75rem
+    );
+  }
+}
+
+/*
  * The large title on every screen (components/ScreenHeader.tsx) shrinks and fades as it scrolls
  * under the top bar, following the scroll, where the browser has scroll-driven animations.
  * Elsewhere, and with reduced motion, it scrolls away as it is and the bar's small title appears.

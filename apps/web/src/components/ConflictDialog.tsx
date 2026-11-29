@@ -1,53 +1,52 @@
-import { useId } from 'react';
+import { AnimatePresence } from 'motion/react';
 import { useOutbox, useOutboxState } from '../api/sync/outbox-context';
+import { ActionBar } from './ActionBar';
 import { Button } from './Button';
+import { Sheet } from './Sheet';
 
 /**
  * "This habit was updated on another device." (docs/04-ux-and-navigation.md §2.8)
  * Shown wherever the user is when an edit conflicts with a change saved on another device, so
- * nothing is overwritten silently. One conflict at a time.
+ * nothing is overwritten silently. One conflict at a time. A sheet that needs an answer: there's
+ * no ×, and Escape, the backdrop and dragging don't close it.
  */
 export function ConflictDialog() {
   const outbox = useOutbox();
   const { conflicts } = useOutboxState();
-  const titleId = useId();
-  const descriptionId = useId();
   const conflict = conflicts[0];
-  if (!conflict) return null;
 
-  const resolve = (choice: 'latest' | 'mine') => {
+  const resolve = (id: string, choice: 'latest' | 'mine') => {
     outbox
-      .resolveConflict(conflict.id, choice)
+      .resolveConflict(id, choice)
       .catch((error: unknown) => console.warn('Could not resolve the conflict', error));
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-4 sm:items-center">
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        className="w-full max-w-md rounded-2xl border border-line bg-surface p-5 shadow-xl md:p-6"
-      >
-        <h2 id={titleId} className="text-lg font-semibold">
-          Updated on another device
-        </h2>
-        <div id={descriptionId} className="mt-2 space-y-2 text-sm text-ink-muted">
-          <p>{conflict.label} was changed on another device while you were editing it here.</p>
-          <p>
-            Use the latest version, or keep your changes and apply them on top of it?
-            {conflicts.length > 1 && ` (${conflicts.length - 1} more after this one.)`}
-          </p>
-        </div>
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
-          {/* The safe choice gets the focus: nothing is overwritten by pressing Enter. */}
-          <Button variant="secondary" autoFocus onClick={() => resolve('latest')}>
-            Use the latest version
-          </Button>
-          <Button onClick={() => resolve('mine')}>Keep my changes</Button>
-        </div>
-      </div>
-    </div>
+    <AnimatePresence>
+      {conflict && (
+        <Sheet
+          key={conflict.id}
+          role="alertdialog"
+          title="Updated on another device"
+          description={
+            <div className="space-y-2">
+              <p>{conflict.label} was changed on another device while you were editing it here.</p>
+              <p>
+                Use the latest version, or keep your changes and apply them on top of it?
+                {conflicts.length > 1 && ` (${conflicts.length - 1} more after this one.)`}
+              </p>
+            </div>
+          }
+        >
+          <ActionBar>
+            {/* The safe choice gets the focus: nothing is overwritten by pressing Enter. */}
+            <Button variant="secondary" autoFocus onClick={() => resolve(conflict.id, 'latest')}>
+              Use the latest version
+            </Button>
+            <Button onClick={() => resolve(conflict.id, 'mine')}>Keep my changes</Button>
+          </ActionBar>
+        </Sheet>
+      )}
+    </AnimatePresence>
   );
 }

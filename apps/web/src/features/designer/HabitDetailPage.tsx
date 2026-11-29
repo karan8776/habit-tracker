@@ -1,13 +1,16 @@
 import { habitCardText, habitStats, type LocalDate, type Weekday } from '@habit/shared';
+import { AnimatePresence } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useDesignerActions, useHabit, useHabits, useIdentities } from '../../api/designer';
 import { useHabitPlans, useSlipUps } from '../../api/slip-ups';
 import { useEntries } from '../../api/tracker';
+import { ActionSheet } from '../../components/ActionSheet';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
+import { ArchiveIcon } from '../../components/icons';
 import { Link } from '../../components/Link';
 import { Notice } from '../../components/Notice';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -53,8 +56,13 @@ export function HabitDetailPage() {
   const checkIn = useCheckIn();
   const plans = useHabitPlans(id);
   const slipUps = useSlipUps();
-  const [editing, setEditing] = useState<LocalDate | null>(null);
-  const [slipDate, setSlipDate] = useState<LocalDate | null>(null);
+  // Each opening of a sheet has its own key, so one reopened while the last is still sliding
+  // away starts fresh.
+  const [editing, setEditing] = useState<{ date: LocalDate; key: string } | null>(null);
+  const [slip, setSlip] = useState<{ date: LocalDate; key: string } | null>(null);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const editDay = (date: LocalDate) => setEditing({ date, key: crypto.randomUUID() });
+  const logSlip = (date: LocalDate) => setSlip({ date, key: crypto.randomUUID() });
   const saved = (location.state as { saved?: string } | null)?.saved;
   const loaded = Boolean(habit.data);
   const titleTransition = usePageTitleTransition(id);
@@ -139,7 +147,7 @@ export function HabitDetailPage() {
           {data.status === 'archived' ? (
             <Button onClick={() => actions.habitAction(data, 'restore')}>Restore</Button>
           ) : (
-            <Button variant="ghost" onClick={() => actions.habitAction(data, 'archive')}>
+            <Button variant="ghost" onClick={() => setConfirmArchive(true)}>
               Archive
             </Button>
           )}
@@ -166,7 +174,7 @@ export function HabitDetailPage() {
                 entries={entries.data}
                 today={today}
                 weekStartsOn={weekStartsOn}
-                onSelectDay={data.status === 'archived' ? undefined : setEditing}
+                onSelectDay={data.status === 'archived' ? undefined : editDay}
               />
               {!entries.data.some((entry) => entry.habitId === data.id) && (
                 <p className="mt-4 text-sm text-ink-muted">
@@ -196,7 +204,7 @@ export function HabitDetailPage() {
           description="Facts, not blame. Every slip ends with a next step."
           action={
             data.status !== 'archived' && (
-              <Button variant="secondary" onClick={() => setSlipDate(today)}>
+              <Button variant="secondary" onClick={() => logSlip(today)}>
                 Log a slip-up
               </Button>
             )
@@ -218,21 +226,53 @@ export function HabitDetailPage() {
         </Card>
       </div>
 
-      {editing && (
-        <CheckInSheet
-          habit={data}
-          date={editing}
-          today={today}
-          entry={entries.data?.find((e) => e.habitId === data.id && e.date === editing)}
-          onSubmit={(request) => checkIn(data, editing, request)}
-          onClose={() => setEditing(null)}
-          onSlipped={() => setSlipDate(editing)}
-        />
-      )}
+      <AnimatePresence>
+        {editing && (
+          <CheckInSheet
+            key={editing.key}
+            habit={data}
+            date={editing.date}
+            today={today}
+            entry={entries.data?.find((e) => e.habitId === data.id && e.date === editing.date)}
+            onSubmit={(request) => checkIn(data, editing.date, request)}
+            onClose={() => setEditing(null)}
+            onSlipped={() => logSlip(editing.date)}
+          />
+        )}
+      </AnimatePresence>
 
-      {slipDate && (
-        <SlipUpSheet habit={data} date={slipDate} today={today} onClose={() => setSlipDate(null)} />
-      )}
+      <AnimatePresence>
+        {slip && (
+          <SlipUpSheet
+            key={slip.key}
+            habit={data}
+            date={slip.date}
+            today={today}
+            onClose={() => setSlip(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {confirmArchive && (
+          <ActionSheet
+            key="archive"
+            title={`Archive “${data.name}”?`}
+            description="It leaves Today, and its history is kept. You can restore it any time."
+            actions={[
+              {
+                label: 'Archive habit',
+                icon: <ArchiveIcon />,
+                onSelect: () => {
+                  actions.habitAction(data, 'archive');
+                  setConfirmArchive(false);
+                },
+              },
+            ]}
+            onClose={() => setConfirmArchive(false)}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

@@ -43,6 +43,13 @@ test('phone screenshots of the key screens', async ({ page }, testInfo) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Read' })).toBeVisible();
     await shoot(page, `${theme}-4-habit-detail`);
 
+    // A confirmation as an action sheet.
+    await page.getByRole('button', { name: 'Archive' }).click();
+    await expect(page.getByRole('dialog', { name: 'Archive “Read”?' })).toBeVisible();
+    await shoot(page, `${theme}-4b-archive-confirmation`);
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+
     await page.goto('/habits/new');
     await expect(page.getByRole('heading', { level: 2, name: 'Identity' })).toBeVisible();
     await shoot(page, `${theme}-5-designer`);
