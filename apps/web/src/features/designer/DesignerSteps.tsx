@@ -255,7 +255,7 @@ function IdentityStep({ identities }: { identities: readonly Identity[] }) {
               {active.map((identity) => (
                 <label
                   key={identity.id}
-                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-2 has-checked:border-brand has-checked:bg-brand-soft"
+                  className="press flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line px-3 py-2 has-checked:border-brand has-checked:bg-brand-soft"
                 >
                   <input
                     type="radio"

@@ -69,7 +69,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   toast.action?.onClick();
                   dismiss(toast.id);
                 }}
-                className="min-h-11 shrink-0 rounded-md px-3 font-semibold text-brand hover:bg-brand-soft"
+                className="press min-h-11 shrink-0 rounded-md px-3 font-semibold text-brand hover:bg-brand-soft"
               >
                 {toast.action.label}
               </button>
@@ -78,7 +78,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               aria-label="Dismiss"
               onClick={() => dismiss(toast.id)}
-              className="grid size-11 shrink-0 place-items-center rounded-md text-ink-muted hover:bg-surface-muted"
+              className="press grid size-11 shrink-0 place-items-center rounded-md text-ink-muted hover:bg-surface-muted"
             >
               <CloseIcon className="size-4" />
             </button>

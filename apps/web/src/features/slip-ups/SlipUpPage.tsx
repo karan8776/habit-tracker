@@ -25,7 +25,7 @@ export function SlipUpPage() {
   const back = (
     <Link
       to={habitId ? `/habits/${habitId}` : '/habits'}
-      className="text-brand underline-offset-4 hover:underline"
+      className="press text-brand underline-offset-4 hover:underline"
     >
       ← {habit.data?.name ?? 'Habits'}
     </Link>

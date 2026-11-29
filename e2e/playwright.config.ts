@@ -25,6 +25,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${WEB_PORT}`,
     trace: 'retain-on-failure',
+    // Deterministic runs: no slides or springs to wait for. Gesture specs turn motion back on.
+    reducedMotion: 'reduce',
     ...(executablePath && { launchOptions: { executablePath } }),
   },
   projects: [

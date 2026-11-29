@@ -286,7 +286,7 @@ export function SlipUpFlow({ habit, date, today, plans, onClose }: SlipUpFlowPro
             hint="Never miss twice: when, and how small, will you show up next?"
             onChange={(event) => setRecoveryAction(event.target.value)}
           />
-          <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+          <label className="press flex min-h-11 items-center gap-3 text-sm font-medium">
             <input
               type="checkbox"
               checked={savePlan}
@@ -354,7 +354,7 @@ function ChoiceGroupList<T extends string>({
       {options.map((option) => (
         <label
           key={option.value}
-          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line px-4 py-2 text-sm has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+          className="press flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-line px-4 py-2 text-sm has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
         >
           <input
             type="radio"

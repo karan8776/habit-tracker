@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { HABIT_COLOR_CLASSES } from '../../components/habit-colors';
 import { CheckIcon, MoreIcon } from '../../components/icons';
+import { haptic } from '../../lib/haptics';
 import { cueText, stackText } from '../designer/habit-text';
 import { valueText } from './feedback';
 import { STATUS_LABELS } from './status-text';
@@ -85,11 +86,12 @@ export function HabitRow({
         aria-label={label}
         aria-pressed={completed}
         onClick={() => {
+          haptic();
           setPopped(!completed);
           onCheck();
         }}
         onAnimationEnd={() => setPopped(false)}
-        className={`mt-0.5 grid size-11 shrink-0 place-items-center rounded-full border-2 transition-colors ${
+        className={`press-strong mt-0.5 grid size-11 shrink-0 place-items-center rounded-full border-2 ${
           CHECK_STYLES[entry?.status ?? 'none']
         } ${popped ? 'motion-safe:animate-pop' : ''}`}
       >
@@ -110,7 +112,7 @@ export function HabitRow({
           />
           <Link
             to={`/habits/${habit.id}`}
-            className="font-medium underline-offset-4 hover:underline"
+            className="press font-medium underline-offset-4 hover:underline"
           >
             {habit.icon && <span aria-hidden="true">{habit.icon} </span>}
             {habit.name}
@@ -147,7 +149,7 @@ export function HabitRow({
               type="button"
               aria-label={`${habit.name} yesterday: clean`}
               onClick={() => onLogYesterday('done')}
-              className="min-h-11 rounded-lg border border-line px-3 font-medium hover:bg-surface-muted"
+              className="press min-h-11 rounded-lg border border-line px-3 font-medium hover:bg-surface-muted"
             >
               Clean
             </button>
@@ -155,7 +157,7 @@ export function HabitRow({
               type="button"
               aria-label={`${habit.name} yesterday: slipped`}
               onClick={() => onLogYesterday('missed')}
-              className="min-h-11 rounded-lg border border-line px-3 font-medium hover:bg-surface-muted"
+              className="press min-h-11 rounded-lg border border-line px-3 font-medium hover:bg-surface-muted"
             >
               Slipped
             </button>
@@ -167,7 +169,7 @@ export function HabitRow({
         type="button"
         aria-label={`More options for ${habit.name}`}
         onClick={onMore}
-        className="grid size-11 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-muted"
+        className="press grid size-11 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-surface-muted"
       >
         <MoreIcon className="size-5" />
       </button>

@@ -59,7 +59,7 @@ export function LoginPage() {
           New here?{' '}
           <Link
             to={signupLink}
-            className="font-medium text-brand underline-offset-4 hover:underline"
+            className="press font-medium text-brand underline-offset-4 hover:underline"
           >
             Create an account
           </Link>

@@ -94,7 +94,7 @@ export function Heatmap({ habit, entries, today, weekStartsOn, onSelectDay }: He
                     type="button"
                     aria-label={`${name}. Edit`}
                     onClick={() => onSelectDay(date)}
-                    className={`${cell} hover:opacity-80`}
+                    className={`press ${cell} hover:opacity-80`}
                   />
                 )}
               </li>

@@ -35,7 +35,7 @@ export function AppLayout() {
                     to={to}
                     end={to === '/'}
                     className={({ isActive }) =>
-                      `flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                      `press flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
                         isActive
                           ? 'bg-brand-soft text-brand-strong'
                           : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
@@ -77,7 +77,7 @@ export function AppLayout() {
                   to={to}
                   end={to === '/'}
                   className={({ isActive }) =>
-                    `flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium ${
+                    `press flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium ${
                       isActive ? 'text-brand' : 'text-ink-muted'
                     }`
                   }
@@ -105,7 +105,10 @@ function ThemeSync() {
 
 function Brand() {
   return (
-    <NavLink to="/" className="flex items-center gap-2.5 rounded-md font-semibold tracking-tight">
+    <NavLink
+      to="/"
+      className="press flex items-center gap-2.5 rounded-md font-semibold tracking-tight"
+    >
       <BrandMark className="size-7" />
       Habit Tracker
     </NavLink>

@@ -239,7 +239,7 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 
 **Recommended order:** UX-1 → UX-2 → UX-3 → UX-4 → UX-5 → UX-8 → *Phase 5* → UX-6 → UX-7 → UX-9.
 
-- [ ] **UX-1 · Foundation** `M`: design tokens, Motion (`LazyMotion`), pressed states, native-feel CSS, haptics helper, route code-splitting + bundle budget, test setup for animations
+- [x] **UX-1 · Foundation** `M`: design tokens, Motion (`LazyMotion`), pressed states, native-feel CSS, haptics helper, route code-splitting + bundle budget, test setup for animations
 - [ ] **UX-2 · App shell & navigation** `M`: large collapsing titles (no brand bar), animated tab bar, page transitions with view transitions (tab / push / pop, shared element), `FlowLayout` for focused flows, theme-color follows the theme
 - [ ] **UX-3 · Sheets, action sheets & toasts** `M`: drag-to-dismiss sheets with springs, `ActionSheet`, stacked swipeable toasts
 - [ ] **UX-4 · Today layout** `M`: progress ring + week strip, compact never-miss-twice cards, colour-tinted habit cards with a 56 px check, time-of-day sections
@@ -250,6 +250,14 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - [ ] **UX-9 · Settings, sign-in, install & loading** `M`: grouped settings with sub-pages and switches, polished auth screens, install card + iOS splash screens + manifest shortcuts, skeletons and illustrated empty states
 
 **Done when:** every story's "done when" in [08 §6](08-mobile-app-experience.md#6-stories) holds on an iPhone and an Android phone (browser and installed), light and dark, with reduced motion on and off, and the laptop layout still works.
+
+**Notes from UX-1**
+- **Initial JavaScript: 212 kB → 182 kB** (gzip). Every screen but Today is its own chunk now (`lazy` in `app/routes.tsx`). Motion's engine (`domMax`, 36 kB) loads after the first paint; the part that is always loaded (`LazyMotion`, `MotionConfig`, `m`) costs about 11 kB, more than the "6 kB" in Motion's docs. The budget (`apps/web/scripts/bundle-budget.mjs`) is **190 kB** JS and 10 kB CSS, checked in CI after the build.
+- **Pressed states are CSS**, not Motion: the `press` utility (`press-strong` for the check button) works before Motion has loaded, and needs no JavaScript. With reduced motion, controls only dim.
+- `LazyMotion` is `strict`: use `m.div`, never `motion.div` (which would bundle the whole engine and throws here).
+- A test that opens another screen now waits for it (`findBy…`): screens load a moment after the tap.
+- The page keeps the browser's own pull to refresh for now; sheets use `overscroll-behavior: contain` so their scrolling no longer drags the page behind. UX-5 replaces pull to refresh with ours.
+- CI uploads phone screenshots of Today, the check-in sheet, Habits, Habit detail, the Designer and Settings, light and dark, as the `mobile-screenshots` artifact (`e2e/tests/screenshots.spec.ts`).
 
 **Overlap with Phase 6:** Phase 4.5 builds the visuals (empty-state components, install card, larger heatmap targets). Phase 6 still owns onboarding, the educational copy, the full accessibility audit and install instructions in the README, and builds them on these components.
 

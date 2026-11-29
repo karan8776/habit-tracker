@@ -28,6 +28,19 @@
   --habit-orange: #c2410c;
   --habit-amber: #b45309;
   --habit-green: #15803d;
+  /* Shadows are tinted with the ink, so elevation reads on both themes. */
+  --shadow-tint: rgb(16 32 28 / 0.08);
+  --shadow-tint-strong: rgb(16 32 28 / 0.16);
+
+  /*
+   * Motion (docs/08-mobile-app-experience.md §4.9). Use with `duration-(--duration-fast)` and
+   * `ease-standard`; components/motion/transitions.ts holds the same values for Motion.
+   */
+  --duration-press: 100ms;
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --duration-slow: 300ms;
+  --duration-number: 400ms;
 }
 
 /*
@@ -58,6 +71,8 @@
     --habit-orange: #fb923c;
     --habit-amber: #fbbf24;
     --habit-green: #4ade80;
+    --shadow-tint: rgb(0 0 0 / 0.3);
+    --shadow-tint-strong: rgb(0 0 0 / 0.5);
   }
 }
 
@@ -84,6 +99,8 @@
   --habit-orange: #fb923c;
   --habit-amber: #fbbf24;
   --habit-green: #4ade80;
+  --shadow-tint: rgb(0 0 0 / 0.3);
+  --shadow-tint-strong: rgb(0 0 0 / 0.5);
 }
 
 @theme inline {
@@ -108,13 +125,54 @@
   --color-habit-orange: var(--habit-orange);
   --color-habit-amber: var(--habit-amber);
   --color-habit-green: var(--habit-green);
+  /* Soft habit colours: a tint of the habit's colour on the surface, for cards and fills. */
+  --color-habit-teal-soft: color-mix(in oklab, var(--habit-teal) 16%, var(--surface));
+  --color-habit-blue-soft: color-mix(in oklab, var(--habit-blue) 16%, var(--surface));
+  --color-habit-violet-soft: color-mix(in oklab, var(--habit-violet) 16%, var(--surface));
+  --color-habit-pink-soft: color-mix(in oklab, var(--habit-pink) 16%, var(--surface));
+  --color-habit-red-soft: color-mix(in oklab, var(--habit-red) 16%, var(--surface));
+  --color-habit-orange-soft: color-mix(in oklab, var(--habit-orange) 16%, var(--surface));
+  --color-habit-amber-soft: color-mix(in oklab, var(--habit-amber) 16%, var(--surface));
+  --color-habit-green-soft: color-mix(in oklab, var(--habit-green) 16%, var(--surface));
+  /* Elevation: raised (cards that lift, a dragged item) and overlay (sheets, menus, toasts). */
+  --shadow-raised: 0 1px 2px var(--shadow-tint), 0 4px 12px var(--shadow-tint);
+  --shadow-overlay: 0 2px 6px var(--shadow-tint), 0 12px 32px var(--shadow-tint-strong);
   /* System fonts: instant, offline, and native on every device. */
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
-/* Motion: the check-in "pop" (Law 4: make it satisfying). Used with motion-safe: only. */
 @theme {
+  /* Corners: controls (buttons, fields, chips), cards, and sheets. */
+  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-sheet: 1.5rem;
+
+  /* Type scale for app screens (the iOS sizes; Android's are close): `text-large-title`… */
+  --text-large-title: 2.125rem;
+  --text-large-title--line-height: 2.5rem;
+  --text-large-title--letter-spacing: -0.02em;
+  --text-large-title--font-weight: 700;
+  --text-title-1: 1.75rem;
+  --text-title-1--line-height: 2.125rem;
+  --text-title-1--letter-spacing: -0.01em;
+  --text-title-1--font-weight: 700;
+  --text-title-2: 1.375rem;
+  --text-title-2--line-height: 1.75rem;
+  --text-title-2--font-weight: 600;
+  --text-title-3: 1.25rem;
+  --text-title-3--line-height: 1.5625rem;
+  --text-title-3--font-weight: 600;
+  --text-headline: 1.0625rem;
+  --text-headline--line-height: 1.375rem;
+  --text-headline--font-weight: 600;
+
+  /* Easing: standard (most UI), enter (things arriving), exit (things leaving). */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-enter: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 0.8, 0.15);
+
+  /* The check-in "pop" (Law 4: make it satisfying). Used with motion-safe: only. */
   --animate-pop: pop 320ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
 
   @keyframes pop {
@@ -130,6 +188,41 @@
   }
 }
 
+/*
+ * Touch feedback for every tappable control (docs/08-mobile-app-experience.md §3, §4.9): on press
+ * it dims at once and, unless reduced motion is on, shrinks a little; on release it eases back.
+ * `press-strong` is for the check-in button. Disabled controls don't react.
+ */
+@utility press {
+  transition-property: color, background-color, border-color, opacity, box-shadow, scale;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-standard);
+
+  &:active:not(:disabled, [aria-disabled='true'], :has(:disabled)) {
+    opacity: 0.75;
+    transition-duration: var(--duration-press);
+
+    @media (prefers-reduced-motion: no-preference) {
+      scale: 0.97;
+    }
+  }
+}
+
+@utility press-strong {
+  transition-property: color, background-color, border-color, opacity, box-shadow, scale;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-standard);
+
+  &:active:not(:disabled, [aria-disabled='true'], :has(:disabled)) {
+    opacity: 0.85;
+    transition-duration: var(--duration-press);
+
+    @media (prefers-reduced-motion: no-preference) {
+      scale: 0.92;
+    }
+  }
+}
+
 @layer base {
   body {
     @apply bg-canvas text-ink font-sans antialiased;
@@ -137,5 +230,26 @@
 
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-brand;
+  }
+
+  /*
+   * Controls behave like app controls. (Tailwind's preflight already removes the grey tap flash.)
+   * No double-tap-to-zoom wait on anything tappable…
+   */
+  :is(button, a, label, summary, select, [role='button'], [role='tab']) {
+    touch-action: manipulation;
+  }
+
+  /* …and long-pressing a button, a tab or a choice chip doesn't select its text or open a menu. */
+  :is(
+    button,
+    [role='button'],
+    [role='tab'],
+    nav a,
+    label:has(> input:is([type='radio'], [type='checkbox']))
+  ) {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
   }
 }

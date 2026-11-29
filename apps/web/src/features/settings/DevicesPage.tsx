@@ -25,7 +25,7 @@ export function DevicesSection() {
       action={
         <Link
           to="/settings/devices"
-          className="rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"
+          className="press rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"
         >
           Manage devices
         </Link>
@@ -57,7 +57,7 @@ export function DevicesPage() {
       <PageHeader
         title="Devices"
         eyebrow={
-          <Link to="/settings" className="text-brand underline-offset-4 hover:underline">
+          <Link to="/settings" className="press text-brand underline-offset-4 hover:underline">
             ← Settings
           </Link>
         }

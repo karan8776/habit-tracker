@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useEffect } from 'react';
 import { CACHE_MAX_AGE_MS, CACHE_VERSION } from '../api/persistence';
 import type { Outbox } from '../api/sync/outbox';
 import { OutboxContext } from '../api/sync/outbox-context';
+import { MotionProvider } from '../components/motion/MotionProvider';
 import { drafts } from '../lib/drafts';
 import { AuthProvider } from './auth/AuthProvider';
 import { applyTheme } from './theme';
@@ -18,7 +19,7 @@ interface AppProvidersProps {
 
 /**
  * Server state (TanStack Query), its on-device cache, the outbox and the session, wired together
- * (docs/06-api-and-sync.md §5).
+ * (docs/06-api-and-sync.md §5), plus animation (docs/08-mobile-app-experience.md §5).
  */
 export function AppProviders({ queryClient, outbox, persister, children }: AppProvidersProps) {
   useEffect(() => outbox.start(), [outbox]);
@@ -34,7 +35,7 @@ export function AppProviders({ queryClient, outbox, persister, children }: AppPr
   const app = (
     <OutboxContext value={outbox}>
       <AuthProvider outbox={outbox} clearLocalData={clearLocalData}>
-        {children}
+        <MotionProvider>{children}</MotionProvider>
       </AuthProvider>
     </OutboxContext>
   );

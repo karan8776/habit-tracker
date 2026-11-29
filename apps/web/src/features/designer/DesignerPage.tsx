@@ -28,7 +28,7 @@ export function DesignerPage() {
     <PageHeader
       title={title}
       eyebrow={
-        <Link to={back} className="text-brand underline-offset-4 hover:underline">
+        <Link to={back} className="press text-brand underline-offset-4 hover:underline">
           ← {id && habit.data ? habit.data.name : 'Habits'}
         </Link>
       }
@@ -53,7 +53,7 @@ export function DesignerPage() {
         {header('Habit not found')}
         <Notice tone="info">
           This habit doesn’t exist, or belongs to another account.{' '}
-          <Link to="/habits" className="font-medium text-brand underline underline-offset-4">
+          <Link to="/habits" className="press font-medium text-brand underline underline-offset-4">
             See your habits
           </Link>
         </Notice>

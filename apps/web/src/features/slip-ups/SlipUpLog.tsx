@@ -55,7 +55,7 @@ export function SlipUpLog({
                     {' · '}
                     <Link
                       to={designerStepUrl(habit.id, law)}
-                      className="font-medium text-brand underline-offset-4 hover:underline"
+                      className="press font-medium text-brand underline-offset-4 hover:underline"
                     >
                       Strengthen it
                     </Link>

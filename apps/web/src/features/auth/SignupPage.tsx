@@ -64,7 +64,7 @@ export function SignupPage() {
           Already have an account?{' '}
           <Link
             to={loginLink}
-            className="font-medium text-brand underline-offset-4 hover:underline"
+            className="press font-medium text-brand underline-offset-4 hover:underline"
           >
             Log in
           </Link>
@@ -76,7 +76,10 @@ export function SignupPage() {
           <Notice tone="error">
             {error.message}{' '}
             {error.emailTaken && (
-              <Link to={loginLink} className="font-medium text-brand underline underline-offset-4">
+              <Link
+                to={loginLink}
+                className="press font-medium text-brand underline underline-offset-4"
+              >
                 Log in instead
               </Link>
             )}

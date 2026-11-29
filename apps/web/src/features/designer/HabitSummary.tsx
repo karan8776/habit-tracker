@@ -27,7 +27,7 @@ export function HabitSummary({ habit, habits, weekStartsOn, actions }: HabitSumm
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Link
             to={`/habits/${habit.id}`}
-            className="font-medium underline-offset-4 hover:underline"
+            className="press font-medium underline-offset-4 hover:underline"
           >
             {habit.icon && <span aria-hidden="true">{habit.icon} </span>}
             {habit.name}

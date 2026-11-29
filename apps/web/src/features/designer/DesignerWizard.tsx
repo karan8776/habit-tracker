@@ -311,7 +311,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
               <button
                 type="button"
                 onClick={startOver}
-                className="font-medium text-brand underline underline-offset-4"
+                className="press font-medium text-brand underline underline-offset-4"
               >
                 Start over
               </button>
@@ -343,7 +343,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
                     disabled={!reachable}
                     aria-current={current ? 'step' : undefined}
                     onClick={() => goTo(id)}
-                    className={`min-h-11 rounded-full px-3 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${
+                    className={`press min-h-11 rounded-full px-3 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${
                       current ? 'bg-brand text-on-brand' : 'text-ink-muted hover:bg-surface-muted'
                     }`}
                   >

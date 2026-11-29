@@ -76,7 +76,7 @@ export function SyncStatus() {
           <button
             type="button"
             onClick={() => outbox.dismissRejected()}
-            className="rounded-md px-2 py-1 font-medium text-brand hover:bg-brand-soft"
+            className="press rounded-md px-2 py-1 font-medium text-brand hover:bg-brand-soft"
           >
             Dismiss
           </button>
