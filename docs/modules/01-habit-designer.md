@@ -86,7 +86,7 @@ A static JSON list (`features/designer/suggestions.ts`) with examples for each l
 - [x] A habit created on the phone appears on the laptop after opening the app there.
 - [x] Editing the same habit on two devices at once shows the conflict prompt instead of silently overwriting.
 - [x] Unit tests cover the Zod schemas and Habit Card text generation. API tests cover validation and user isolation.
-- [ ] *Slip-up plans in step 7: Phase 4.*
+- [x] Slip-up plans in step 7 *(Phase 4: a new habit's plans are drafted with it and created right after it; editing a habit changes its plans directly. `DesignerPage.test.tsx`, e2e `slip-ups.spec.ts`)*
 
 ### As implemented (Phase 2)
 - **Implementation intention time** is a clock time (`HH:MM`, 24-hour), so Today can sort by it and reminders (Phase 6) can use it. Situational cues ("after lunch") go in the habit stack.

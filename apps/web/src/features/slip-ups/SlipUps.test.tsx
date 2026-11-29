@@ -345,7 +345,7 @@ describe('If-then plans on the habit’s page (SP-1, SP-2)', () => {
     const patterns = screen.getByRole('region', { name: 'Slip patterns' });
     expect(patterns).toHaveTextContent('Time (2)');
     expect(patterns).toHaveTextContent('Weakest lawObvious');
-    expect(patterns).toHaveTextContent('Helped 1 of 2 times they were used');
+    expect(patterns).toHaveTextContent('Plans, when usedHelped 1 of 2 times');
     // The plan's use comes from the slip-ups.
     const plans = screen.getByRole('list', { name: 'If-then plans for Morning run' });
     expect(within(plans).getByText('Used once · helped 1')).toBeInTheDocument();

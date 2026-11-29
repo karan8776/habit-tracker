@@ -56,9 +56,9 @@ export function SlipPatternsCard({
         )}
         {used > 0 && (
           <>
-            <dt className="text-ink-muted">If-then plans</dt>
+            <dt className="text-ink-muted">Plans, when used</dt>
             <dd>
-              Helped {worked} of {used} {used === 1 ? 'time' : 'times'} they were used
+              Helped {worked} of {used} {used === 1 ? 'time' : 'times'}
             </dd>
           </>
         )}

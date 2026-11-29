@@ -60,10 +60,17 @@ const next = (page: Page) => page.getByRole('button', { name: 'Next' }).click();
 const step = (page: Page, name: string) =>
   expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
 
+interface DesignOptions {
+  identity?: string;
+  name?: string;
+  /** Runs on the "Slip-up plans" step (step 7), e.g. to add if-then plans. */
+  atPlans?: (page: Page) => Promise<void>;
+}
+
 /** Identity → Basics → the Four Laws → Schedule → Habit Card, with the minimum a build habit needs. */
 export async function designBuildHabit(
   page: Page,
-  { identity = 'I am a reader', name = 'Read' } = {},
+  { identity = 'I am a reader', name = 'Read', atPlans }: DesignOptions = {},
 ) {
   await page.goto('/habits/new');
   await step(page, 'Identity');
@@ -87,15 +94,13 @@ export async function designBuildHabit(
   await step(page, 'Schedule');
   await next(page);
   await step(page, 'Slip-up plans');
+  await atPlans?.(page);
   await next(page);
   await step(page, 'Habit Card');
 }
 
 /** Designs a daily build habit (see designBuildHabit) and saves it. Ends on the habit's page. */
-export async function createBuildHabit(
-  page: Page,
-  options: { identity?: string; name?: string } = {},
-): Promise<void> {
+export async function createBuildHabit(page: Page, options: DesignOptions = {}): Promise<void> {
   await designBuildHabit(page, options);
   await page.getByRole('button', { name: 'Save habit' }).click();
   await expect(page.getByText(/Habit saved/)).toBeVisible();
