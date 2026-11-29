@@ -15,6 +15,7 @@ The plan is built phase by phase from `docs/05-roadmap.md`. Tick its checkboxes 
 | `docs/03-data-model.md` | Entities, tables, and the derived-metric rules (streaks, never miss twice) |
 | `docs/06-api-and-sync.md` | Endpoints, error format, sync and offline rules |
 | `docs/04-ux-and-navigation.md` + `docs/modules/*` | Screens and per-module specs with acceptance criteria |
+| `docs/08-mobile-app-experience.md` | Mobile look and feel: design principles, motion, gestures, and the UX-1 … UX-9 stories |
 | `docs/07-deployment.md` | Hosting and environment variables |
 
 ## Layout
