@@ -27,6 +27,11 @@ export async function signUp(page: Page, email = uniqueEmail()): Promise<string>
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
+  // A new account is taken straight to designing its first habit (onboarding). Most tests want
+  // the app itself: leave the Designer (nothing to discard) and open Today.
+  await expect(page.getByText('Let’s set up your first habit.')).toBeVisible();
+  await page.getByRole('link', { name: 'Close' }).click();
+  await mainNav(page).getByRole('link', { name: 'Today' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
   return email;
 }

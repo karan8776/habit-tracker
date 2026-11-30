@@ -34,6 +34,7 @@ import { useToday } from '../../lib/useToday';
 import { groupByIdentity, type HabitGroup, moveId, votesText } from './habit-list';
 import { HabitGroupList } from './HabitGroupList';
 import { HabitListCard } from './HabitListCard';
+import { ONE_PERCENT_BETTER } from '../../lib/educational-copy';
 import { EmptyState } from '../../components/EmptyState';
 import { TrayArt } from '../../components/illustrations';
 import { LoadState } from './LoadState';
@@ -45,7 +46,10 @@ const FILTER_LABELS: Record<HabitStatus, string> = {
   archived: 'Archived',
 };
 const EMPTY_FILTER: Record<HabitStatus, { title: string; hint?: string }> = {
-  active: { title: 'No active habits.' },
+  active: {
+    title: 'No active habits.',
+    hint: ONE_PERCENT_BETTER,
+  },
   paused: {
     title: 'No paused habits.',
     hint: 'Pausing a habit stops its due days, so no misses build up.',

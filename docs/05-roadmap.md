@@ -385,15 +385,22 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 ---
 
 ## Phase 6 · Polish, onboarding & reminders  `size: L`
-- [ ] First-launch onboarding (3 idea cards → sign up → first identity → first habit)
-- [ ] Educational empty states (Plateau of Latent Potential, 1% better)
+- [x] First-launch onboarding (3 idea cards → sign up → first identity → first habit)
+- [x] Educational empty states (Plateau of Latent Potential, 1% better)
 - [ ] **Push reminders:** job worker (`worker.ts`, a Nest application context with no HTTP; pg-boss + `@nestjs/schedule`) + Web Push (VAPID), `POST/DELETE /push/subscriptions`, reminder at the intention time in the user's time zone, review-day reminder ([Architecture §7](02-architecture.md#7-reminders-now-possible-thanks-to-the-backend))
 - [ ] Password reset by email (`/auth/password/forgot|reset`) using an email provider
-- [ ] "Soft limit" warning for more than 3 new habits
+- [x] "Soft limit" warning for more than 3 new habits
 - [ ] Accessibility pass (keyboard, screen reader labels, contrast)
 - [ ] Performance: Today < 1s from cache; API p95 < 200 ms for common endpoints
 - [ ] Production hardening: confirm database backups (and test a restore once), error-tracking alerts, uptime check, dependency scanning
-- [ ] Install instructions (Android, iPhone, desktop) in the README
+- [x] Install instructions (Android, iPhone, desktop) in the README
+
+**Notes from Phase 6, part 1 (web-only items)**
+- **Onboarding reuses the Designer.** Flow A's steps 3 to 5 (first identity, first habit, land on Today) are exactly the Designer's flow, so there is no separate wizard: Today sends an account whose `onboardingDone` is `false` and that has no habit at all to `/habits/new?welcome=1` (a welcome note on the first step), and sets `onboardingDone` at once through the outbox. It is therefore offered once; leaving the Designer lands on Habits, and Today shows its empty state with a "Design a habit" button. Accounts that already have habits are never redirected.
+- **Welcome cards** (`/welcome`, `features/auth/WelcomePage.tsx`) are shown only on a device's first signed-out visit to `/` (flag `habit.welcomeSeen` in localStorage, also set by visiting Log in or Sign up), then Sign up. Later signed-out visits go to Log in as before.
+- **Soft limit:** `newHabits()` / `exceedsNewHabitLimit()` in `@habit/shared` (`designer/soft-limit.ts`) count active habits whose start date is within the last 14 days (or later). From 3 of them, the Designer's new-habit flow shows a non-blocking warning.
+- **Educational copy** lives in `lib/educational-copy.ts` (`PLATEAU_OF_LATENT_POTENTIAL`, `ONE_PERCENT_BETTER`): Today, Habits, the identity page, Review home and the habit page's empty heatmap.
+- **e2e:** `signUp()` now leaves the onboarding Designer and opens Today; `onboarding.spec.ts` walks the whole first launch.
 
 ## Phase 7 · Extras  `size: M` each, pick in any order
 - [ ] **Habits Scorecard**: list the daily routine and rate each + / − / = (Ch. 4)

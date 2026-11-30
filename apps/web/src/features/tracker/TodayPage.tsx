@@ -19,7 +19,7 @@ import {
 } from '@habit/shared';
 import { AnimatePresence, m } from 'motion/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { useProfile, useSettings } from '../../api/account';
+import { useProfile, useSettings, useUpdateSettings } from '../../api/account';
 import { useHabits } from '../../api/designer';
 import { useReviews } from '../../api/review';
 import { useSlipUps } from '../../api/slip-ups';
@@ -31,6 +31,7 @@ import { TRANSITION } from '../../components/motion/transitions';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { SyncPullToRefresh } from '../../components/SyncPullToRefresh';
 import { useToast } from '../../components/toast-context';
+import { ONE_PERCENT_BETTER } from '../../lib/educational-copy';
 import { formatDay } from '../../lib/format';
 import { useAppNavigate } from '../../lib/useAppNavigate';
 import { swipeHint } from '../../lib/useSwipeAction';
@@ -91,6 +92,7 @@ export function TodayPage() {
   // The one-time swipe hint, decided once per visit (the card that shows it remembers it).
   const [hintPending] = useState(swipeHint.pending);
   const highlight = useSavedHabit();
+  useFirstLaunch(settings?.onboardingDone, habits.data && habits.data.length === 0);
 
   const header = (summary: ReactNode) => (
     <>
@@ -199,6 +201,7 @@ export function TodayPage() {
         {active.length === 0 ? (
           <EmptyState art={<SproutArt />} title="No active habits yet.">
             <p>Start small: one habit, designed on purpose.</p>
+            <p className="mt-2">{ONE_PERCENT_BETTER}</p>
             <ButtonLink to="/habits/new" className="mt-4">
               Design a habit
             </ButtonLink>
@@ -334,4 +337,21 @@ function useSavedHabit(): string | undefined {
     });
   }, [habitId, navigate, toast]);
   return habitId;
+}
+
+/**
+ * A first sign-in (docs/04-ux-and-navigation.md Flow A): the account's settings say onboarding
+ * isn't done and it has no habit at all, so it goes straight to designing the first one. The flag
+ * is set at once (it syncs, and works offline), so this is offered once, however the Designer is
+ * left: × lands on Habits, and Today shows its empty state.
+ */
+function useFirstLaunch(onboardingDone: boolean | undefined, noHabits: boolean | undefined) {
+  const updateSettings = useUpdateSettings();
+  const navigate = useAppNavigate();
+  const first = onboardingDone === false && noHabits === true;
+  useEffect(() => {
+    if (!first) return;
+    void updateSettings({ onboardingDone: true });
+    void navigate('/habits/new?welcome=1', { replace: true });
+  }, [first, navigate, updateSettings]);
 }

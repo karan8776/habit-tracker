@@ -134,7 +134,7 @@ export const testSettings: Settings = {
   reviewDay: 0,
   timezone: 'UTC',
   theme: 'system',
-  onboardingDone: false,
+  onboardingDone: true,
   updatedAt: '2026-11-28T08:00:00.000Z',
 };
 

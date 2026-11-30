@@ -4,6 +4,9 @@ import { useHabits } from '../../api/designer';
 import { useReviews } from '../../api/review';
 import { earliestStart } from '../../api/tracker';
 import { ButtonLink } from '../../components/ButtonLink';
+import { EmptyState } from '../../components/EmptyState';
+import { SproutArt } from '../../components/illustrations';
+import { ONE_PERCENT_BETTER, PLATEAU_OF_LATENT_POTENTIAL } from '../../lib/educational-copy';
 import { formatDay } from '../../lib/format';
 import { useToday } from '../../lib/useToday';
 import { LoadState } from '../designer/LoadState';
@@ -58,9 +61,10 @@ export function ReviewHome() {
 
   if (habits.data.filter((habit) => habit.status !== 'archived').length === 0) {
     return (
-      <p className="rounded-card border border-line bg-surface px-6 py-8 text-center text-sm text-ink-muted">
-        Design a habit first — the weekly review needs something to look back on.
-      </p>
+      <EmptyState art={<SproutArt />} title="Nothing to review yet.">
+        <p>Design a habit first: the weekly review needs something to look back on.</p>
+        <p className="mt-2">{ONE_PERCENT_BETTER}</p>
+      </EmptyState>
     );
   }
 
@@ -109,7 +113,9 @@ export function ReviewHome() {
       <section aria-label="Past reviews">
         <h2 className="mb-2 text-sm font-semibold text-ink-muted">Past reviews</h2>
         {completed.length === 0 ? (
-          <p className="text-sm text-ink-muted">Your finished reviews will show up here.</p>
+          <p className="text-sm text-ink-muted">
+            Your finished reviews will show up here. {PLATEAU_OF_LATENT_POTENTIAL}
+          </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {completed.map((review) => (

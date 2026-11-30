@@ -30,6 +30,11 @@ export const routes: RouteObject[] = [
     hydrateFallbackElement: <BootScreen />,
     children: [
       {
+        path: '/welcome',
+        lazy: screen(() => import('../features/auth/WelcomePage'), 'WelcomePage'),
+        handle: signedOutScreen,
+      },
+      {
         path: '/login',
         lazy: screen(() => import('../features/auth/LoginPage'), 'LoginPage'),
         handle: signedOutScreen,
