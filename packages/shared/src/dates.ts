@@ -96,6 +96,27 @@ export function toLocalDate(instant: Date = new Date(), timeZone?: string): Loca
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
+/**
+ * Minutes since local midnight at `instant` in `timeZone` (0 to 1439), for "is it 07:30 yet?".
+ * Uses a 24-hour clock, so midnight is 0 and never 24.
+ */
+export function toLocalMinutes(instant: Date, timeZone?: string): number {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(instant);
+  const part = (type: 'hour' | 'minute') => Number(parts.find((p) => p.type === type)?.value);
+  return part('hour') * 60 + part('minute');
+}
+
+/** Minutes since midnight for an `HH:MM` clock time. */
+export function minutesOfTime(time: string): number {
+  const [hours, minutes] = time.split(':').map(Number);
+  return (hours ?? 0) * 60 + (minutes ?? 0);
+}
+
 /** `date` moved by a whole number of days (negative goes back). */
 export function addDays(date: LocalDate, days: number): LocalDate {
   if (!Number.isInteger(days)) throw new RangeError(`days must be an integer, got ${days}`);

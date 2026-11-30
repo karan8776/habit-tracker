@@ -17,6 +17,8 @@ import { HabitsModule } from './modules/habits/habits.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { IdentitiesModule } from './modules/identities/identities.module.js';
 import { PlansModule } from './modules/plans/plans.module.js';
+import { PushModule } from './modules/push/push.module.js';
+import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { SlipUpsModule } from './modules/slip-ups/slip-ups.module.js';
 import { UsersModule } from './modules/users/users.module.js';
@@ -61,6 +63,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PlansModule,
     SlipUpsModule,
     ReviewsModule,
+    PushModule,
+    RemindersModule,
     // Feature modules are added here phase by phase.
   ],
   providers: [
