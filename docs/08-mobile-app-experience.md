@@ -63,7 +63,7 @@ Sources are listed at the end of this document.
 5. **Satisfying, not gamified** (Law 4). Celebrate votes for an identity. Misses are never red, and copy follows [UX §4](04-ux-and-navigation.md#4-tone--copy-guidelines).
 6. **Reduced motion is a first-class mode.** With `prefers-reduced-motion`, non-essential motion is off (fades replace slides, no confetti). State changes stay visible through colour, icon and text.
 7. **Every gesture has a visible alternative** (a button or a menu item) and a keyboard path. **Accessible names stay the same**, so screen readers and the existing tests keep working.
-8. **Performance budget.** Animate only `transform` and `opacity`. Keep 60 fps on a mid-range Android phone. Initial JavaScript stayed below the original 212 kB gzip through UX-1 and UX-2 (route code-splitting paid for Motion). From UX-3 the CI baseline is **1 MB** gzip (a project decision, so Motion can animate the first screen directly); the size check still prints the real number, so keep it close to what it was.
+8. **Performance budget.** Animate only `transform` and `opacity`. Keep 60 fps on a mid-range Android phone. Initial JavaScript stayed below the original 212 kB gzip through UX-1 and UX-2 (route code-splitting paid for Motion). From UX-3 the CI baseline is **1 MB** gzip (a project decision, so Motion can animate the first screen directly), and from UX-5 the CSS baseline is **100 kB** (it had reached 9.8 of its 10 kB); the size check still prints the real numbers, so keep them close to what they were.
 9. **Laptops still work.** The sidebar layout stays, sheets become centred dialogs from `sm`, and hover states remain.
 
 ---
@@ -229,7 +229,7 @@ Durations, easings and springs live as tokens (CSS custom properties plus `motio
 
 **Page transitions** (built in UX-2). Every route says what kind of screen it is in its `handle` (`app/routes.tsx`): a tab's first screen (`tab`), a screen opened from one (`detail`), or a focused task (`flow`), and which tab it belongs to. The pure `navDirection(from, to, move)` (`app/navigation.ts`, unit tested) turns two screens into a direction: between tabs `tab`, deeper `push`, back up or out of a flow `pop`, and for browser back / forward the sign of the history move (React Router numbers its entries). `usePageTransitions()` (in `AppLayout` and `GuestOnly`) puts it on `<html data-nav="…">` while React Router renders the new screen inside `document.startViewTransition()`, and the `::view-transition-*` styles in `index.css` read it. So call sites never pass a direction: `Link` / `NavLink` from `components/Link` and `useAppNavigate()` only ask React Router for a view transition (ESLint forbids the plain ones), and React Router replays it for back and forward between the same screens. A back swipe the browser already animated (`PopStateEvent.hasUAVisualTransition`, Safari and Chrome on Android) sets `none`, so it doesn't animate twice. The tab bar, sidebar and toasts have their own `view-transition-name`, so only the screen moves.
 
-**Bundle.** Lazy-load routes with React Router's `lazy` (Designer, Habit detail, Settings, auth screens). This should take the initial bundle well below 212 kB gzip and leave room for Motion. CI gets a **bundle budget** check (a small script that fails the build if the initial JS goes over the budget: 190 kB until UX-2, a 1 MB baseline from UX-3).
+**Bundle.** Lazy-load routes with React Router's `lazy` (Designer, Habit detail, Settings, auth screens). This should take the initial bundle well below 212 kB gzip and leave room for Motion. CI gets a **bundle budget** check (a small script that fails the build if the initial JS or CSS goes over the budget: JS 190 kB until UX-2, a 1 MB baseline from UX-3; CSS 10 kB until UX-4, a 100 kB baseline from UX-5).
 
 **Tests.**
 - Vitest (jsdom): set `MotionGlobalConfig.skipAnimations = true` in `vitest.setup.ts`. Test gestures through their button alternatives, and test the threshold logic (`swipeOutcome`, pull distance) as pure functions. `renderApp()` and the fake APIs stay as they are.
@@ -294,13 +294,13 @@ UX-1 Foundation ─► UX-2 App shell ─► UX-3 Sheets & toasts ─► UX-4 To
 **Done when:** on a 393 × 852 screen with two banners, the first habit is visible without scrolling. All [Module 2 acceptance criteria](modules/02-tracker.md#7-acceptance-criteria) still pass.
 
 ### UX-5 · Check-in delight & gestures  `size: L`
-- [ ] Check animation: ring stroke fill, check mark draw, particle burst in the habit's colour. Undo plays it backwards. Haptic tick
-- [ ] `AnimatedNumber` for streaks and the progress ring
-- [ ] Swipe right to complete, swipe left for 2-minute / Skip / More (`useSwipeAction`; never from the screen edge). Long-press opens the action sheet. Buttons stay
-- [ ] Quick number sheet for count and duration habits: large numerals, − / + steppers, one-tap chips for the target and the 2-minute version
-- [ ] "All done" celebration (confetti, ≤ 1.2 s) and a milestone sheet (7 / 21 / 30 / 66 / 100 votes) instead of the milestone toast
-- [ ] Pull to refresh on Today (refetch, flush the outbox, show "Synced")
-- [ ] A one-time hint that cards can be swiped (the first card "peeks" once; remembered on the device)
+- [x] Check animation: ring stroke fill, check mark draw, particle burst in the habit's colour. Undo plays it backwards. Haptic tick
+- [x] `AnimatedNumber` for streaks and the progress ring
+- [x] Swipe right to complete, swipe left for 2-minute / Skip / More (`useSwipeAction`; never from the screen edge). Long-press opens the action sheet. Buttons stay
+- [x] Quick number sheet for count and duration habits: large numerals, − / + steppers, one-tap chips for the target and the 2-minute version
+- [x] "All done" celebration (confetti, ≤ 1.2 s) and a milestone sheet (7 / 21 / 30 / 66 / 100 votes) instead of the milestone toast
+- [x] Pull to refresh on Today (refetch, flush the outbox, show "Synced")
+- [x] A one-time hint that cards can be swiped (the first card "peeks" once; remembered on the device)
 
 **Done when:** a check-in takes one tap or one swipe, feels immediate on a mid-range Android phone (no dropped frames in a performance trace), every gesture has a button alternative that the e2e tests use, and with reduced motion there is no burst, confetti or slide.
 

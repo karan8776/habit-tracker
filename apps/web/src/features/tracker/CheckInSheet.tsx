@@ -2,6 +2,7 @@ import {
   type CheckInRequest,
   ENTRY_NOTE_MAX,
   type Habit,
+  type HabitColor,
   type HabitEntry,
   type LocalDate,
   measureOn,
@@ -10,9 +11,10 @@ import {
   SKIP_REASONS,
 } from '@habit/shared';
 import { AnimatePresence } from 'motion/react';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { ActionSheet, type SheetAction } from '../../components/ActionSheet';
 import { Button } from '../../components/Button';
+import { HABIT_COLOR_CLASSES } from '../../components/habit-colors';
 import {
   CheckIcon,
   MinimumIcon,
@@ -26,6 +28,8 @@ import { Sheet } from '../../components/Sheet';
 import { TextAreaField } from '../../components/TextAreaField';
 import { TextField } from '../../components/TextField';
 import { formatDay } from '../../lib/format';
+import { haptic } from '../../lib/haptics';
+import { useMediaQuery } from '../../lib/useMediaQuery';
 import { STATUS_LABELS } from './status-text';
 
 type View = 'menu' | 'value' | 'skip' | 'note';
@@ -160,7 +164,10 @@ export function CheckInSheet({
         target={measureTarget(measure)!}
         unit={measure.type === 'count' ? measure.unit : 'minutes'}
         initial={entry?.value ?? null}
+        color={habit.color}
+        twoMinute={habit.design.easy.twoMinuteVersion}
         onSubmit={(value) => submit(withNote({ status: 'done', value }))}
+        onMinimum={isBreak ? undefined : () => submit(withNote({ status: 'minimum' }))}
       />
     ) : view === 'skip' ? (
       <SkipForm
@@ -197,24 +204,43 @@ export function CheckInSheet({
   );
 }
 
-/** A big number input with −/+ and a one-tap target (count and duration habits). */
+/**
+ * The quick number sheet (count and duration habits, docs/08-mobile-app-experience.md §4.2): the
+ * number in large numerals with − / + either side, a bar filling in the habit's colour towards
+ * the target, and one-tap tiles for the target and the 2-minute version. On a phone the keyboard
+ * stays down until the number is tapped (the steppers and tiles are quicker); with a keyboard and
+ * mouse the number has focus at once.
+ */
 export function NumberPad({
   target,
   unit,
   initial,
+  color,
+  twoMinute,
   onSubmit,
+  onMinimum,
 }: {
   target: number;
   unit: string;
   initial: number | null;
+  color: HabitColor;
+  /** The 2-minute version's words, on its tile. */
+  twoMinute?: string;
   onSubmit: (value: number) => void;
+  /** Logs the 2-minute version, without a number. Leave it out for no 2-minute tile. */
+  onMinimum?: () => void;
 }) {
   const id = useId();
+  const touch = useMediaQuery('(pointer: coarse)');
   const [text, setText] = useState(initial === null ? '' : String(initial));
   const value = Number(text.replace(',', '.'));
   const valid = text.trim() !== '' && Number.isFinite(value) && value > 0;
-  const step = (delta: number) =>
-    setText(String(Math.max(0, (Number.isFinite(value) ? value : 0) + delta)));
+  const current = Number.isFinite(value) ? value : 0;
+  const progress = Math.min(Math.max(current / target, 0), 1);
+  const step = (delta: number) => {
+    haptic();
+    setText(String(Math.max(0, current + delta)));
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -222,41 +248,115 @@ export function NumberPad({
   };
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
-      <label htmlFor={id} className="text-sm font-medium">
-        How many {unit}?
-      </label>
-      <div className="flex items-center gap-2">
-        <Button variant="secondary" aria-label="One less" onClick={() => step(-1)}>
-          −
-        </Button>
-        <input
-          id={id}
-          type="number"
-          inputMode="decimal"
-          min={0}
-          step="any"
-          autoFocus
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          className="min-h-14 w-full min-w-0 rounded-lg border border-line bg-surface px-3 text-center text-2xl font-semibold text-ink"
+    <form onSubmit={submit} className="flex flex-col gap-5">
+      <div className="flex flex-col items-center gap-3">
+        <label htmlFor={id} className="text-sm font-medium text-ink-muted">
+          How many {unit}?
+        </label>
+        <div className="flex w-full items-center justify-center gap-4">
+          <Stepper label="One less" disabled={current <= 0} onClick={() => step(-1)}>
+            −
+          </Stepper>
+          <input
+            id={id}
+            type="number"
+            inputMode="decimal"
+            enterKeyHint="done"
+            min={0}
+            step="any"
+            placeholder="0"
+            autoFocus={!touch}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            className="h-20 w-36 min-w-0 rounded-card bg-surface-muted text-center text-6xl font-bold tracking-tight text-ink tabular-nums placeholder:text-ink-muted/40"
+          />
+          <Stepper label="One more" onClick={() => step(1)}>
+            +
+          </Stepper>
+        </div>
+        <div
+          aria-hidden="true"
+          className="h-1.5 w-full max-w-56 overflow-hidden rounded-full bg-surface-muted"
+        >
+          <div
+            className={`h-full origin-left rounded-full ${HABIT_COLOR_CLASSES[color].swatch} motion-safe:transition-transform motion-safe:duration-(--duration-base) motion-safe:ease-standard`}
+            style={{ transform: `scaleX(${progress})` }}
+          />
+        </div>
+        <p className="text-center text-sm text-ink-muted">
+          {target} {unit} or more is done. Less still counts as the 2-minute version.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <QuickTile
+          name={`Log the target: ${target} ${unit}`}
+          title="Target"
+          detail={`${target} ${unit}`}
+          onClick={() => onSubmit(target)}
         />
-        <Button variant="secondary" aria-label="One more" onClick={() => step(1)}>
-          +
-        </Button>
+        {onMinimum && (
+          <QuickTile
+            name="Log the 2-minute version"
+            title="2-minute version"
+            detail={twoMinute}
+            onClick={onMinimum}
+          />
+        )}
       </div>
-      <p className="text-sm text-ink-muted">
-        {target} {unit} or more is done. Less still counts as the 2-minute version.
-      </p>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="secondary" onClick={() => setText(String(target))}>
-          Target: {target}
-        </Button>
-        <Button type="submit" disabled={!valid}>
-          Log it
-        </Button>
-      </div>
+      <Button type="submit" disabled={!valid} className="min-h-12 w-full rounded-card">
+        Log it
+      </Button>
     </form>
+  );
+}
+
+/** − or + beside the number: a large round button. */
+function Stepper({
+  label,
+  disabled,
+  onClick,
+  children,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="press-strong grid size-14 shrink-0 place-items-center rounded-full border border-line bg-surface text-3xl leading-none font-medium text-ink hover:bg-surface-muted disabled:opacity-40"
+    >
+      <span aria-hidden="true">{children}</span>
+    </button>
+  );
+}
+
+/** One tap logs it: the target, or the 2-minute version. */
+function QuickTile({
+  name,
+  title,
+  detail,
+  onClick,
+}: {
+  name: string;
+  title: string;
+  detail?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      onClick={onClick}
+      className="press flex min-h-14 min-w-0 flex-col justify-center rounded-card border border-line bg-surface-muted px-4 py-2 text-left hover:bg-line/40"
+    >
+      <span className="font-semibold text-ink">{title}</span>
+      {detail && <span className="truncate text-sm text-ink-muted">{detail}</span>}
+    </button>
   );
 }
 

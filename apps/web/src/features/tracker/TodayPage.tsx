@@ -5,6 +5,7 @@ import {
   dayStatus,
   type Habit,
   habitsForToday,
+  isCompletion,
   latestRecovery,
   type LocalDate,
   measureOn,
@@ -16,17 +17,22 @@ import {
   weekOverview,
   weekProgress,
 } from '@habit/shared';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { type ReactNode, useState } from 'react';
 import { useProfile, useSettings } from '../../api/account';
 import { useHabits } from '../../api/designer';
 import { useSlipUps } from '../../api/slip-ups';
+import { type SyncNowResult, useSyncNow } from '../../api/sync/outbox-context';
 import { useEntries } from '../../api/tracker';
 import { useCurrentAccount } from '../../app/auth/auth-context';
 import { ButtonLink } from '../../components/ButtonLink';
-import { CheckIcon } from '../../components/icons';
+import { CheckIcon, CloudOffIcon, SyncIcon, WarningIcon } from '../../components/icons';
+import { TRANSITION } from '../../components/motion/transitions';
+import { PullIndicator, type PullResult } from '../../components/PullIndicator';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { formatDay } from '../../lib/format';
+import { usePullToRefresh } from '../../lib/usePullToRefresh';
+import { swipeHint } from '../../lib/useSwipeAction';
 import { useToday } from '../../lib/useToday';
 import { LoadState } from '../designer/LoadState';
 import { SlipUpSheet } from '../slip-ups/SlipUpSheet';
@@ -43,7 +49,7 @@ import { useCheckIn } from './useCheckIn';
  */
 interface OpenSheet {
   habitId: string;
-  view: 'menu' | 'value';
+  view: 'menu' | 'value' | 'skip';
   key: string;
 }
 
@@ -55,11 +61,22 @@ interface OpenSlip {
 
 const sheetKey = () => crypto.randomUUID();
 
+/** What pull to refresh says once it's done. */
+const PULL_RESULTS: Record<SyncNowResult, PullResult> = {
+  synced: { label: 'Synced', Icon: CheckIcon, tone: 'text-ok' },
+  offline: {
+    label: 'Offline: showing what’s on this device',
+    Icon: CloudOffIcon,
+    tone: 'text-warn',
+  },
+  failed: { label: 'Not synced yet: trying again soon', Icon: WarningIcon, tone: 'text-warn' },
+};
+
 /**
  * Today (docs/modules/02-tracker.md §3.1, docs/08-mobile-app-experience.md §4.2): how the day and
  * the week are going, compact never-miss-twice cards, then the habits due today with their cues,
- * in sections by the time of day and ordered by time, one tap to check in. "Today" follows the
- * device's calendar and rolls over at midnight.
+ * in sections by the time of day and ordered by time, one tap (or one swipe) to check in. Pull it
+ * down to sync now. "Today" follows the device's calendar and rolls over at midnight.
  */
 export function TodayPage() {
   const today = useToday();
@@ -74,11 +91,17 @@ export function TodayPage() {
   const checkIn = useCheckIn();
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const [slip, setSlip] = useState<OpenSlip | null>(null);
+  // The one-time swipe hint, decided once per visit (the card that shows it remembers it).
+  const [hintPending] = useState(swipeHint.pending);
+  const pull = usePullToRefresh(useSyncNow());
 
   const header = (summary: ReactNode) => (
-    <ScreenHeader title="Today" eyebrow={formatDay(today)} sync>
-      {summary}
-    </ScreenHeader>
+    <>
+      <ScreenHeader title="Today" eyebrow={formatDay(today)} sync>
+        {summary}
+      </ScreenHeader>
+      <PullIndicator {...pull} result={pull.result && PULL_RESULTS[pull.result]} Icon={SyncIcon} />
+    </>
   );
 
   if (!habits.data || !entries.data) {
@@ -115,17 +138,31 @@ export function TodayPage() {
     })
     .filter(({ state }) => state.state !== 'on-track');
 
-  const takesValue = (habit: Habit) => measureTarget(measureOn(habit, today)) !== undefined;
+  const targetOf = (habit: Habit) => measureTarget(measureOn(habit, today));
+  // A change of status keeps the day's note (a check-in replaces the whole entry).
+  const noteOf = (habit: Habit) => entryOf(habit)?.note ?? null;
   const check = (habit: Habit) => {
-    const entry = entryOf(habit);
-    if (entry && (entry.status === 'done' || entry.status === 'minimum')) {
+    if (isCompletion(entryOf(habit)?.status)) {
       checkIn(habit, today, null); // tapping again undoes it
-    } else if (takesValue(habit)) {
+    } else if (targetOf(habit) !== undefined) {
       setSheet({ habitId: habit.id, view: 'value', key: sheetKey() });
     } else {
-      checkIn(habit, today, { status: 'done' });
+      checkIn(habit, today, { status: 'done', note: noteOf(habit) });
     }
   };
+  // Swiped right: done in one gesture (a counted habit at its target), or undone.
+  const complete = (habit: Habit) => {
+    if (isCompletion(entryOf(habit)?.status)) {
+      checkIn(habit, today, null);
+    } else {
+      checkIn(habit, today, { status: 'done', value: targetOf(habit), note: noteOf(habit) });
+    }
+  };
+  const openSheet = (habit: Habit, view: OpenSheet['view']) =>
+    setSheet({ habitId: habit.id, view, key: sheetKey() });
+  const sections = todaySections(due);
+  // The first card on screen shows the swipe hint, once on this device.
+  const hinted = hintPending ? sections[0]?.habits[0]?.id : undefined;
   const open = sheet && all.find((habit) => habit.id === sheet.habitId);
   const slipping = slip && all.find((habit) => habit.id === slip.habitId);
 
@@ -164,25 +201,36 @@ export function TodayPage() {
           </EmptyState>
         ) : (
           <>
-            {allDone && (
-              <div className="flex items-center gap-3 rounded-card border border-line bg-brand-soft p-4">
-                <span
-                  aria-hidden="true"
-                  className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-on-brand"
+            {/* It comes in when the last habit is checked (it's simply there when the day already
+                was complete). */}
+            <AnimatePresence initial={false}>
+              {allDone && (
+                <m.div
+                  key="all-done"
+                  initial={{ opacity: 0, y: -8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, transition: TRANSITION.exit }}
+                  transition={{ ...TRANSITION.enter, delay: 0.25 }}
+                  className="flex items-center gap-3 rounded-card border border-line bg-brand-soft p-4"
                 >
-                  <CheckIcon className="size-5" strokeWidth={3} />
-                </span>
-                <p className="text-sm text-ink">
-                  <span className="font-semibold">All {progress.due} done.</span> That’s a vote for
-                  who you’re becoming.
-                </p>
-              </div>
-            )}
+                  <span
+                    aria-hidden="true"
+                    className="grid size-10 shrink-0 place-items-center rounded-full bg-brand text-on-brand"
+                  >
+                    <CheckIcon className="size-5" strokeWidth={3} />
+                  </span>
+                  <p className="text-sm text-ink">
+                    <span className="font-semibold">All {progress.due} done.</span> That’s a vote
+                    for who you’re becoming.
+                  </p>
+                </m.div>
+              )}
+            </AnimatePresence>
 
             {/* One list, so it reads as "Today's habits, N items"; each section's heading sits in
                 its first item. */}
             <ul aria-label="Today’s habits" className="space-y-3">
-              {todaySections(due).flatMap(({ part, habits: inPart }) =>
+              {sections.flatMap(({ part, habits: inPart }) =>
                 inPart.map((habit, index) => (
                   <li key={habit.id} className={index === 0 ? 'not-first:pt-3' : undefined}>
                     {index === 0 && (
@@ -202,8 +250,16 @@ export function TodayPage() {
                         habit.kind === 'break' &&
                         dayStatus(habit, log, yesterday, today) === 'unlogged'
                       }
+                      hint={habit.id === hinted}
                       onCheck={() => check(habit)}
-                      onMore={() => setSheet({ habitId: habit.id, view: 'menu', key: sheetKey() })}
+                      onComplete={() => complete(habit)}
+                      onMinimum={
+                        habit.kind === 'break'
+                          ? undefined
+                          : () => checkIn(habit, today, { status: 'minimum', note: noteOf(habit) })
+                      }
+                      onSkip={() => openSheet(habit, 'skip')}
+                      onMore={() => openSheet(habit, 'menu')}
                       onLogYesterday={(status) => {
                         if (checkIn(habit, yesterday, { status }) && status === 'missed') {
                           setSlip({ habitId: habit.id, date: yesterday, key: sheetKey() });

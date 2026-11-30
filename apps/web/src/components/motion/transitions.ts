@@ -12,6 +12,10 @@ export const DURATION = {
   base: 0.25,
   slow: 0.3,
   number: 0.4,
+  /** Particles coming out of a check button. */
+  burst: 0.6,
+  /** The longest a celebration may last (confetti), §3 principle 4. */
+  celebrate: 1.2,
 } as const;
 
 export const EASE = {
@@ -31,6 +35,11 @@ export const SPRING = {
   snappy: { type: 'spring', stiffness: 500, damping: 30 },
   /** Larger, softer movements: a card settling after a swipe. */
   gentle: { type: 'spring', stiffness: 260, damping: 26 },
+  /**
+   * Back to rest without overshooting (critically damped): a swiped card returning to its place
+   * must not swing past it, or the other side's actions would flash.
+   */
+  settle: { type: 'spring', stiffness: 400, damping: 40 },
 } as const satisfies Record<string, Transition>;
 
 export const TRANSITION = {

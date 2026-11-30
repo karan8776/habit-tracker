@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
+import {
+  type APIRequestContext,
+  type Browser,
+  type BrowserContext,
+  expect,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 
 export const PASSWORD = 'correct horse battery staple';
 
@@ -169,4 +176,108 @@ export async function waitUntilSavedOnDevice(
       return state.changes === changes && queries.every((key) => state.queries.includes(key));
     })
     .toBe(true);
+}
+
+/* ---------- Accounts filled through the API (faster than the Designer) ---------- */
+
+const pad = (n: number) => String(n).padStart(2, '0');
+/** The device's calendar day, `offset` days from today (the browser uses the same time zone). */
+export function day(offset: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+export const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i);
+
+/** Signs up through the API (the refresh cookie lands in the page's browser context). */
+export async function seedAccount(request: APIRequestContext) {
+  const register = await request.post('/api/v1/auth/register', {
+    data: {
+      email: uniqueEmail('today'),
+      password: PASSWORD,
+      name: 'Demo',
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    },
+  });
+  expect(register.ok(), await register.text()).toBe(true);
+  const { accessToken } = (await register.json()) as { accessToken: string };
+  const headers = { Authorization: `Bearer ${accessToken}` };
+
+  return {
+    async habit(fields: Record<string, unknown>): Promise<string> {
+      const id = randomUUID();
+      const response = await request.put(`/api/v1/habits/${id}`, {
+        headers,
+        data: {
+          startDate: day(-6),
+          measure: { type: 'check' },
+          schedule: { type: 'daily' },
+          ...fields,
+        },
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+      return id;
+    },
+    async entries(habitId: string, days: number[], status = 'done', value?: number) {
+      for (const offset of days) {
+        const response = await request.put(`/api/v1/habits/${habitId}/entries/${day(offset)}`, {
+          headers,
+          data: { status, value },
+        });
+        expect(response.ok(), await response.text()).toBe(true);
+      }
+    },
+  };
+}
+
+/** A build habit with an implementation intention and a 2-minute version. */
+export const build = (
+  name: string,
+  icon: string,
+  color: string,
+  time: string,
+  location: string,
+  twoMinuteVersion: string,
+) => ({
+  kind: 'build',
+  name,
+  icon,
+  color,
+  design: {
+    obvious: { implementationIntention: { behavior: name.toLowerCase(), time, location } },
+    easy: { twoMinuteVersion },
+  },
+});
+
+/* ---------- Touch input (Playwright's touchscreen can only tap) ---------- */
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * A finger moving from `from` to `to` in `steps` moves, `stepMs` apart, then lifting: a slow drag
+ * with many steps, a flick with a few quick ones. (Playwright's touchscreen can only tap.)
+ */
+export async function touchDrag(page: Page, from: Point, to: Point, steps: number, stepMs: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type: 'touchStart' | 'touchMove', { x, y }: Point) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x, y }] });
+  await touch('touchStart', from);
+  for (let step = 1; step <= steps; step++) {
+    await page.waitForTimeout(stepMs);
+    await touch('touchMove', {
+      x: from.x + ((to.x - from.x) * step) / steps,
+      y: from.y + ((to.y - from.y) * step) / steps,
+    });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+export async function centreOf(locator: Locator): Promise<Point> {
+  const box = (await locator.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
