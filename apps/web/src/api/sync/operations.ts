@@ -24,6 +24,8 @@ import {
   ObstaclePlanSchema,
   planFromSlip,
   reorderSortOrders,
+  type ReviewDraftInput,
+  reviewDecisionOf,
   HabitListResponseSchema,
   type Settings,
   SettingsSchema,
@@ -32,6 +34,8 @@ import {
   SlipUpSchema,
   slipUpCheckIn,
   type UpdateSettingsRequest,
+  type WeeklyReview,
+  WeeklyReviewSchema,
 } from '@habit/shared';
 import { apiRequest, NoContentSchema } from '../client';
 import { queryKeys } from '../query-keys';
@@ -56,6 +60,7 @@ export const OutboxKind = {
   UpdatePlan: 'plan.update',
   DeletePlan: 'plan.delete',
   LogSlipUp: 'slip-up.log',
+  SaveReviewDraft: 'review.save-draft',
 } as const;
 
 const updateSettings: OutboxOperation<UpdateSettingsRequest, Settings> = {
@@ -490,6 +495,81 @@ const logSlipUp: OutboxOperation<LogSlipUpVariables, SlipUp[]> = {
   ],
 };
 
+/* ---------- Weekly review (Module 4) ---------- */
+
+export interface SaveDraftVariables {
+  weekStart: LocalDate;
+  /** The version this save is based on; undefined for the very first save (no If-Match sent). */
+  version: number | undefined;
+  draft: ReviewDraftInput;
+  /** Only used if this is the first save (a new draft, built optimistically). */
+  createdAt: string;
+}
+
+/** A newly-started draft, as the server would create it: no snapshot yet (taken at `complete()`). */
+function newDraftReview(
+  { weekStart, draft, createdAt }: SaveDraftVariables,
+  id: string,
+): WeeklyReview {
+  return {
+    id,
+    weekStart,
+    status: 'draft',
+    habitStats: [],
+    identityVotes: [],
+    reflection: draft.reflection,
+    decisions: draft.decisions.map(reviewDecisionOf),
+    focusNextWeek: draft.focusNextWeek,
+    weekRating: draft.weekRating,
+    version: 1,
+    createdAt,
+    updatedAt: createdAt,
+    completedAt: null,
+  };
+}
+
+const saveReviewDraft: OutboxOperation<SaveDraftVariables, WeeklyReview[]> = {
+  label: 'Weekly review draft',
+  describe: ({ weekStart }) => `The review for ${weekStart}`,
+  send: ({ weekStart, version, draft }) =>
+    apiRequest(path('/reviews', weekStart), WeeklyReviewSchema, {
+      method: 'PUT',
+      json: draft,
+      ...(version !== undefined && { headers: ifMatch(version) }),
+    }),
+  optimistic: {
+    queryKey: queryKeys.reviews,
+    apply: (reviews, variables) => {
+      const existing = reviews.find((review) => review.weekStart === variables.weekStart);
+      // A completed review can't be re-drafted ("archive wins"): the send is rejected, and the
+      // conflict is resolved like any other.
+      if (!existing) return [...reviews, newDraftReview(variables, crypto.randomUUID())];
+      if (existing.status === 'completed') return reviews;
+      const { draft, version } = variables;
+      return reviews.map((review) =>
+        review === existing
+          ? {
+              ...review,
+              reflection: draft.reflection,
+              decisions: draft.decisions.map(reviewDecisionOf),
+              focusNextWeek: draft.focusNextWeek,
+              weekRating: draft.weekRating,
+              version: versionAfterEdit(existing, version ?? existing.version),
+            }
+          : review,
+      );
+    },
+  },
+  rebase: (variables, { latest, current }) => {
+    const existing = latest?.find((review) => review.weekStart === variables.weekStart);
+    const parsed = WeeklyReviewSchema.safeParse(current).data;
+    const versions = [existing?.version, parsed?.version].filter(
+      (v): v is number => v !== undefined,
+    );
+    return versions.length === 0 ? undefined : { ...variables, version: Math.max(...versions) };
+  },
+};
+
 export const outboxOperations = {
   [OutboxKind.UpdateSettings]: updateSettings,
   [OutboxKind.CreateIdentity]: createIdentity,
@@ -505,4 +585,5 @@ export const outboxOperations = {
   [OutboxKind.UpdatePlan]: updatePlan,
   [OutboxKind.DeletePlan]: deletePlan,
   [OutboxKind.LogSlipUp]: logSlipUp,
+  [OutboxKind.SaveReviewDraft]: saveReviewDraft,
 };

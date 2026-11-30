@@ -21,9 +21,10 @@ import { AnimatePresence, m } from 'motion/react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useProfile, useSettings } from '../../api/account';
 import { useHabits } from '../../api/designer';
+import { useReviews } from '../../api/review';
 import { useSlipUps } from '../../api/slip-ups';
 import { type SyncNowResult, useSyncNow } from '../../api/sync/outbox-context';
-import { useEntries } from '../../api/tracker';
+import { earliestStart, useEntries } from '../../api/tracker';
 import { useCurrentAccount } from '../../app/auth/auth-context';
 import { ButtonLink } from '../../components/ButtonLink';
 import { CheckIcon, CloudOffIcon, SyncIcon, WarningIcon } from '../../components/icons';
@@ -37,6 +38,7 @@ import { usePullToRefresh } from '../../lib/usePullToRefresh';
 import { swipeHint } from '../../lib/useSwipeAction';
 import { useToday } from '../../lib/useToday';
 import { LoadState } from '../designer/LoadState';
+import { ReviewReadyBanner, RedesignBanners } from '../review/TodayReviewBanners';
 import { SlipUpSheet } from '../slip-ups/SlipUpSheet';
 import { CheckInSheet } from './CheckInSheet';
 import { RecoveryBanners } from './RecoveryBanner';
@@ -86,7 +88,9 @@ export function TodayPage() {
   const habits = useHabits();
   const entries = useEntries();
   const slipUps = useSlipUps().data ?? [];
-  const weekStartsOn: Weekday = useSettings().data?.weekStartsOn ?? 1;
+  const settings = useSettings().data;
+  const weekStartsOn: Weekday = settings?.weekStartsOn ?? 1;
+  const reviews = useReviews().data ?? [];
   // The name as Settings last saw it (no request of its own), else as remembered at sign-in.
   const profile = useProfile({ fetch: false }).data;
   const account = useCurrentAccount();
@@ -183,6 +187,17 @@ export function TodayPage() {
       )}
 
       <div className="space-y-4">
+        {settings && (
+          <ReviewReadyBanner
+            reviews={reviews}
+            today={today}
+            weekStartsOn={weekStartsOn}
+            reviewDay={settings.reviewDay}
+            since={earliestStart(all)}
+          />
+        )}
+        <RedesignBanners reviews={reviews} habits={all} />
+
         <RecoveryBanners
           banners={banners}
           today={today}

@@ -13,5 +13,7 @@ export const queryKeys = {
   plans: ['plans'],
   /** Every slip-up, so the log, the patterns and the recovery actions work offline. */
   slipUps: ['slip-ups'],
+  /** Saved weekly reviews (drafts and completed), newest first: a short list, kept whole. */
+  reviews: ['reviews'],
   readiness: ['system', 'ready'],
 } as const;
