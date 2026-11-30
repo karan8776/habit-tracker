@@ -6,6 +6,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
+import { MailModule } from './common/mail/mail.module.js';
 import { genRequestId } from './common/http/request-id.js';
 import { throttlerOptions } from './common/rate-limit/throttler.config.js';
 import { type Env, validateEnv } from './config/env.js';
@@ -49,6 +50,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
         }),
     }),
     PrismaModule,
+    MailModule,
     HealthModule,
     AuthModule,
     UsersModule,

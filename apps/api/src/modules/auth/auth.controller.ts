@@ -24,10 +24,14 @@ import {
   type ChangePasswordRequest,
   ChangePasswordRequestSchema,
   describeUserAgent,
+  type ForgotPasswordRequest,
+  ForgotPasswordRequestSchema,
   type LoginRequest,
   LoginRequestSchema,
   type RegisterRequest,
   RegisterRequestSchema,
+  type ResetPasswordRequest,
+  ResetPasswordRequestSchema,
 } from '@habit/shared';
 import type { Request, Response } from 'express';
 import type { AuthUser } from '../../common/auth/auth-user.js';
@@ -44,6 +48,7 @@ import { zodToOpenApi } from '../../common/openapi/zod-openapi.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import type { Env } from '../../config/env.js';
 import { AuthService, type ClientInfo, type IssuedSession } from './auth.service.js';
+import { PasswordResetService } from './password-reset.service.js';
 
 const MAX_USER_AGENT_LENGTH = 512;
 
@@ -52,6 +57,7 @@ const MAX_USER_AGENT_LENGTH = 512;
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
+    private readonly passwordReset: PasswordResetService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -128,6 +134,36 @@ export class AuthController {
     @Body(new ZodValidationPipe(ChangePasswordRequestSchema)) body: ChangePasswordRequest,
   ): Promise<void> {
     return this.auth.changePassword(user, body);
+  }
+
+  @Post('password/forgot')
+  @Public()
+  @StrictRateLimit()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Email a password-reset link. Always 204, whether or not the address has an account',
+  })
+  @ApiBody({ schema: zodToOpenApi(ForgotPasswordRequestSchema, 'input') })
+  @ApiNoContentResponse()
+  forgotPassword(
+    @Body(new ZodValidationPipe(ForgotPasswordRequestSchema)) body: ForgotPasswordRequest,
+  ): Promise<void> {
+    return this.passwordReset.requestReset(body);
+  }
+
+  @Post('password/reset')
+  @Public()
+  @StrictRateLimit()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Set a new password with the emailed token. Signs out every device',
+  })
+  @ApiBody({ schema: zodToOpenApi(ResetPasswordRequestSchema, 'input') })
+  @ApiNoContentResponse()
+  resetPassword(
+    @Body(new ZodValidationPipe(ResetPasswordRequestSchema)) body: ResetPasswordRequest,
+  ): Promise<void> {
+    return this.passwordReset.reset(body);
   }
 
   private get cookieSettings(): RefreshCookieSettings {

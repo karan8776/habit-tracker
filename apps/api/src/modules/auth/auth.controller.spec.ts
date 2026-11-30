@@ -5,12 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../config/env.js';
 import { AuthController } from './auth.controller.js';
 import type { AuthService } from './auth.service.js';
+import type { PasswordResetService } from './password-reset.service.js';
 
 function setup(refresh: () => Promise<never>) {
   const auth = { refresh: vi.fn(refresh) };
   const config = { get: vi.fn().mockReturnValue(false) };
   const controller = new AuthController(
     auth as unknown as AuthService,
+    {} as unknown as PasswordResetService,
     config as unknown as ConfigService<Env, true>,
   );
   const res = { clearCookie: vi.fn(), cookie: vi.fn() };

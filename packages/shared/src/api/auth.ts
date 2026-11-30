@@ -49,6 +49,21 @@ export const AuthResponseSchema = z.object({
 
 export type AuthResponse = z.infer<typeof AuthResponseSchema>;
 
+/* ---------- Password reset: POST /auth/password/forgot · /auth/password/reset ---------- */
+
+/** Always answered with `204`, whether or not the email has an account (nothing to enumerate). */
+export const ForgotPasswordRequestSchema = z.object({ email: EmailSchema });
+
+export type ForgotPasswordRequest = z.infer<typeof ForgotPasswordRequestSchema>;
+
+/** The token comes from the link in the email. Resetting signs out every device. */
+export const ResetPasswordRequestSchema = z.object({
+  token: z.string().trim().min(1, 'This link is incomplete').max(200),
+  newPassword: NewPasswordSchema,
+});
+
+export type ResetPasswordRequest = z.infer<typeof ResetPasswordRequestSchema>;
+
 /* ---------- Devices: GET/DELETE /auth/sessions ---------- */
 
 /** One logged-in device. */
