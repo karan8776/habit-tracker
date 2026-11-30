@@ -1,5 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type IdentityInput, IdentityInputSchema } from '@habit/shared';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { Button } from '../../components/Button';
@@ -17,16 +18,24 @@ interface IdentityFormProps {
   submitLabel: string;
   onSubmit: (input: IdentityInput) => void;
   onCancel?: () => void;
+  /** Told whether anything was typed (changed from `initial`), e.g. to ask before leaving. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** "Who do you want to become?" (HD-1): a statement, and optionally why and a goal. */
-export function IdentityForm({ initial, submitLabel, onSubmit, onCancel }: IdentityFormProps) {
+export function IdentityForm({
+  initial,
+  submitLabel,
+  onSubmit,
+  onCancel,
+  onDirtyChange,
+}: IdentityFormProps) {
   const {
     register,
     handleSubmit,
     setValue,
     setFocus,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<IdentityFormValues, unknown, IdentityInput>({
     resolver: zodResolver(IdentityInputSchema),
     defaultValues: {
@@ -35,6 +44,7 @@ export function IdentityForm({ initial, submitLabel, onSubmit, onCancel }: Ident
       goal: initial?.goal ?? '',
     },
   });
+  useEffect(() => onDirtyChange?.(isDirty), [isDirty, onDirtyChange]);
 
   return (
     <form

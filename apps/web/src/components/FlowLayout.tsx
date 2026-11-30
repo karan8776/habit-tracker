@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { useKeyboardInset } from '../lib/useKeyboardInset';
 import { FlowContext } from './flow-context';
 import { CloseIcon } from './icons';
@@ -10,6 +10,11 @@ interface FlowLayoutProps {
   title: string;
   /** Where × goes: the screen the flow belongs to (a draft, where there is one, is kept). */
   closeTo: string;
+  /**
+   * × was pressed: `event.preventDefault()` stays on the flow, to ask first (the Designer asks
+   * before leaving a draft). Otherwise × goes to `closeTo`.
+   */
+  onClose?: (event: MouseEvent<HTMLAnchorElement>) => void;
   /** This device's sync status in the top bar, and changes that couldn't be saved. */
   sync?: boolean;
   children: ReactNode;
@@ -21,7 +26,7 @@ interface FlowLayoutProps {
  * pinned to the bottom, above the on-screen keyboard. Used by the Designer, the new-identity form
  * and the slip-up page. On laptops the sidebar stays.
  */
-export function FlowLayout({ title, closeTo, sync = false, children }: FlowLayoutProps) {
+export function FlowLayout({ title, closeTo, onClose, sync = false, children }: FlowLayoutProps) {
   useKeyboardInset();
   return (
     <FlowContext value={true}>
@@ -31,6 +36,7 @@ export function FlowLayout({ title, closeTo, sync = false, children }: FlowLayou
           <Link
             to={closeTo}
             aria-label="Close"
+            onClick={onClose}
             className="press -ml-2.5 grid size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface-muted hover:text-ink"
           >
             <CloseIcon className="size-5" />

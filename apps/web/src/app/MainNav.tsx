@@ -1,11 +1,9 @@
 import type { CSSProperties, MouseEvent } from 'react';
 import { useLocation } from 'react-router';
 import { Link } from '../components/Link';
+import { prefersReducedMotion } from '../lib/reduced-motion';
 import { NAV_ITEMS, type NavItem } from './navigation';
 import { useScreen } from './page-transitions';
-
-const prefersReducedMotion = () =>
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 /**
  * Tapping the tab you're already on: at its first screen, scroll back to the top (as native apps

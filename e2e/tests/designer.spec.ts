@@ -1,5 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import {
+  createBuildHabit,
   designBuildHabit,
   logIn,
   mainNav,
@@ -30,17 +31,19 @@ test.describe('Habit Designer', () => {
     await expect(card.getByText('I am a reader')).toBeVisible();
     await page.getByRole('button', { name: 'Save habit' }).click();
 
+    // Today, with the new habit on it, and a toast that says it's saved.
     await expect(page.getByText(/Habit saved/)).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1, name: 'Read' })).toBeVisible();
-    await expect(syncStatus(page, 'Synced')).toBeVisible();
-    // The saved card matches the preview.
-    await expect(page.getByText('I will read 10 pages at 21:30 in bed.')).toBeVisible();
-    expect(Date.now() - started).toBeLessThan(3 * 60_000);
-
-    await mainNav(page).getByRole('link', { name: 'Today' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
     const today = page.getByRole('list', { name: 'Today’s habits' });
     await expect(today.getByRole('link', { name: /Read/ })).toBeVisible();
     await expect(today.getByText('21:30 · bed')).toBeVisible();
+    await expect(syncStatus(page, 'Synced')).toBeVisible();
+    expect(Date.now() - started).toBeLessThan(3 * 60_000);
+
+    // The saved card matches the preview.
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Read' })).toBeVisible();
+    await expect(page.getByText('I will read 10 pages at 21:30 in bed.')).toBeVisible();
   });
 
   test('save is blocked with a helpful message until the intention and 2-minute version are there', async ({
@@ -90,9 +93,7 @@ test.describe('Habit Designer', () => {
 
   test('pause, archive and restore; archived habits are not on Today', async ({ page }) => {
     await signUp(page);
-    await designBuildHabit(page, { name: 'Stretch' });
-    await page.getByRole('button', { name: 'Save habit' }).click();
-    await expect(page.getByText(/Habit saved/)).toBeVisible();
+    await createBuildHabit(page, { name: 'Stretch' });
 
     await page.getByRole('button', { name: 'Pause' }).click();
     await expect(page.getByText(/Paused: no days are due/)).toBeVisible();
@@ -149,8 +150,7 @@ test.describe('Habit Designer across devices', () => {
     baseURL,
   }) => {
     const email = await signUp(phone);
-    await designBuildHabit(phone, { name: 'Read' });
-    await phone.getByRole('button', { name: 'Save habit' }).click();
+    await createBuildHabit(phone, { name: 'Read' });
     await expect(syncStatus(phone, 'Synced')).toBeVisible();
     const habitUrl = new URL(phone.url()).pathname;
 

@@ -15,7 +15,8 @@ const isStep = (value: string | null): value is StepId =>
 
 /**
  * `/habits/new` and `/habits/:id/edit`: the Habit Designer (Module 1), a full-screen flow. ×
- * goes back to Habits (or the habit's page); the draft stays on the device.
+ * goes back to Habits (or the habit's page), asking first if there's a draft; the draft stays on
+ * the device.
  */
 export function DesignerPage() {
   const { id } = useParams();
@@ -64,18 +65,19 @@ export function DesignerPage() {
   }
 
   return (
-    <FlowLayout title={habit.data ? `Edit “${habit.data.name}”` : 'New habit'} closeTo={closeTo}>
-      <DesignerWizard
-        // A different habit (or new vs edit) is a different wizard and draft.
-        key={habit.data?.id ?? 'new'}
-        userId={account.id}
-        identities={identities.data}
-        habits={habits.data}
-        weekStartsOn={weekStartsOn}
-        habit={habit.data}
-        initialIdentityId={params.get('identity') ?? undefined}
-        initialStep={isStep(step) ? step : undefined}
-      />
-    </FlowLayout>
+    // The wizard is a FlowLayout of its own: its × asks before leaving a draft.
+    <DesignerWizard
+      // A different habit (or new vs edit) is a different wizard and draft.
+      key={habit.data?.id ?? 'new'}
+      title={habit.data ? `Edit “${habit.data.name}”` : 'New habit'}
+      closeTo={closeTo}
+      userId={account.id}
+      identities={identities.data}
+      habits={habits.data}
+      weekStartsOn={weekStartsOn}
+      habit={habit.data}
+      initialIdentityId={params.get('identity') ?? undefined}
+      initialStep={isStep(step) ? step : undefined}
+    />
   );
 }

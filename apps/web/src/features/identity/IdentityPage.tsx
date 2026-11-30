@@ -9,7 +9,7 @@ import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
 import { Card } from '../../components/Card';
 import { FlowLayout } from '../../components/FlowLayout';
-import { ArchiveIcon } from '../../components/icons';
+import { ArchiveIcon, TrashIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { useAppNavigate } from '../../lib/useAppNavigate';
@@ -19,12 +19,25 @@ import { IdentityForm } from './IdentityForm';
 
 const back = { to: '/habits', label: 'Habits' };
 
-/** `/identities/new`: a full-screen flow, with Save in reach above the keyboard. */
+/**
+ * `/identities/new`: a full-screen flow, with Save in reach above the keyboard. × asks before
+ * throwing away what was typed (there's no draft for an identity).
+ */
 export function NewIdentityPage() {
   const actions = useDesignerActions();
   const navigate = useAppNavigate();
+  const [dirty, setDirty] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   return (
-    <FlowLayout title="New identity" closeTo="/habits">
+    <FlowLayout
+      title="New identity"
+      closeTo="/habits"
+      onClose={(event) => {
+        if (!dirty) return;
+        event.preventDefault();
+        setConfirmLeave(true);
+      }}
+    >
       <p className="text-ink-muted">
         “Every action you take is a vote for the type of person you wish to become.” Start with who,
         then design the habits that vote for it.
@@ -35,12 +48,36 @@ export function NewIdentityPage() {
         </h2>
         <IdentityForm
           submitLabel="Save identity"
+          onDirtyChange={setDirty}
           onSubmit={(input) => {
             const id = actions.createIdentity(input);
             void navigate(`/identities/${id}`, { state: { saved: true } });
           }}
         />
       </section>
+
+      <AnimatePresence>
+        {confirmLeave && (
+          <ActionSheet
+            key="leave"
+            title="Discard this identity?"
+            description="What you wrote isn’t saved yet."
+            actions={[
+              {
+                label: 'Discard',
+                icon: <TrashIcon />,
+                destructive: true,
+                onSelect: () => {
+                  setConfirmLeave(false);
+                  void navigate('/habits');
+                },
+              },
+            ]}
+            cancelLabel="Keep writing"
+            onClose={() => setConfirmLeave(false)}
+          />
+        )}
+      </AnimatePresence>
     </FlowLayout>
   );
 }

@@ -2,23 +2,31 @@ import {
   type Habit,
   habitCardText,
   type HabitCardSource,
+  type HabitInput,
   hasNotStarted,
   type Identity,
   IdentityInputSchema,
+  isDue,
   type LocalDate,
   type Weekday,
 } from '@habit/shared';
 import { AnimatePresence } from 'motion/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEvent, useEffect, useMemo, useState } from 'react';
 import { type FieldErrors, FormProvider, type Resolver, useForm, useWatch } from 'react-hook-form';
 import { deviceToday, useDesignerActions } from '../../api/designer';
 import { useHabitPlans, usePlannerActions } from '../../api/slip-ups';
-import { ActionBar } from '../../components/ActionBar';
 import { ActionSheet } from '../../components/ActionSheet';
-import { Button } from '../../components/Button';
-import { TrashIcon } from '../../components/icons';
+import { FlowLayout } from '../../components/FlowLayout';
+import { HABIT_COLOR_CLASSES } from '../../components/habit-colors';
+import { CloseIcon, TrashIcon } from '../../components/icons';
+import { SuccessOverlay } from '../../components/motion/SuccessOverlay';
+import { useSuccessAnimation } from '../../components/motion/useSuccessAnimation';
 import { Notice } from '../../components/Notice';
+import { PEEK_PX, PeekPanel } from '../../components/PeekPanel';
+import { StepFlow } from '../../components/StepFlow';
 import { useAppNavigate } from '../../lib/useAppNavigate';
+import { SM_UP, useMediaQuery } from '../../lib/useMediaQuery';
+import { highlightOnToday } from '../tracker/highlight';
 import {
   chosenIdentityId,
   type DesignerValues,
@@ -48,6 +56,10 @@ import { StepContent } from './DesignerSteps';
 import { HabitCard } from './HabitCard';
 
 export interface DesignerWizardProps {
+  /** The flow's title ("New habit", "Edit “Read”"). */
+  title: string;
+  /** Where × goes: Habits, or the habit's page. */
+  closeTo: string;
   userId: string;
   identities: readonly Identity[];
   /** All the user's habits (for habit stacking). */
@@ -116,13 +128,40 @@ function freshDraft(props: DesignerWizardProps, today: LocalDate): DesignerDraft
 const draftContent = (draft: Pick<DesignerDraft, 'step' | 'values'>) =>
   JSON.stringify([draft.step, draft.values]);
 
+/** Is a new habit on Today, the day it's created? Due today, by its schedule and start date. */
+const dueToday = (input: HabitInput, today: LocalDate) =>
+  isDue(
+    {
+      id: '',
+      kind: input.kind,
+      startDate: input.startDate,
+      schedule: input.schedule,
+      scheduleHistory: [],
+      pausePeriods: [],
+    },
+    today,
+  );
+
+/** Where a saved design goes next. */
+interface Finish {
+  to: string;
+  state?: unknown;
+  replace?: boolean;
+  /** A new habit due today: Today highlights it. */
+  highlight?: string;
+}
+
 /**
- * The Habit Designer wizard (docs/modules/01-habit-designer.md §3): Identity → Basics → the Four
- * Laws → Schedule → (Slip-up plans) → Habit Card. Each step is validated before moving on, with
- * the same shared rules the API applies; a live Habit Card shows the design as it grows.
+ * The Habit Designer wizard (docs/modules/01-habit-designer.md §3), a full-screen flow
+ * (docs/08-mobile-app-experience.md §4.6): Identity → Basics → the Four Laws → Schedule →
+ * (Slip-up plans) → Habit Card. Each step is validated before moving on, with the same shared
+ * rules the API applies; a live Habit Card shows the design as it grows (a peek at the bottom on
+ * phones). × asks before leaving a draft, which stays on the device either way. A new habit's save
+ * plays a short success animation, then Today opens with the habit highlighted (or its page, if
+ * it isn't due today).
  */
 export function DesignerWizard(props: DesignerWizardProps) {
-  const { habit, identities, habits, weekStartsOn, userId } = props;
+  const { habit, identities, habits, weekStartsOn, userId, title, closeTo } = props;
   const mode = habit ? 'edit' : 'new';
   const navigate = useAppNavigate();
   const actions = useDesignerActions();
@@ -146,9 +185,12 @@ export function DesignerWizard(props: DesignerWizardProps) {
   const [reached, setReached] = useState(draft.reached);
   const [showRestored, setShowRestored] = useState(restored);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string>();
-  const headingRef = useRef<HTMLHeadingElement>(null);
-  const firstRender = useRef(true);
+  /** Saved: where it goes once the success animation has played. */
+  const [finish, setFinish] = useState<Finish>();
+  const celebrate = useSuccessAnimation();
+  const wide = useMediaQuery(SM_UP);
 
   const startDateLocked = habit ? !hasNotStarted(habit, today) : false;
   const context = useMemo(() => ({ today, startDateLocked }), [today, startDateLocked]);
@@ -177,20 +219,6 @@ export function DesignerWizard(props: DesignerWizardProps) {
       newIdentityId: meta.newIdentityId,
     });
   }, [draftKey, meta, fresh, reached, step, values]);
-
-  // Moving to another step: bring the screen reader (and keyboard) to its heading.
-  useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
-    // On a phone the step list scrolls sideways: keep the current step in view.
-    document
-      .querySelector('[aria-current="step"]')
-      ?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
-    headingRef.current?.focus();
-    window.scrollTo?.({ top: 0 });
-  }, [step]);
 
   const index = STEP_IDS.indexOf(step);
   const kind = values.kind ?? 'build';
@@ -227,6 +255,27 @@ export function DesignerWizard(props: DesignerWizardProps) {
       form.clearErrors(LIST_ROOT);
     }
   }, [context, form, listError, values]);
+
+  const goOn = ({ to, state, replace, highlight }: Finish) => {
+    if (highlight) highlightOnToday(highlight);
+    void navigate(to, { state, replace });
+  };
+
+  // × with a draft asks first (it stays on the device either way); without one it just leaves.
+  const hasDraft = draftContent({ step, values }) !== draftContent(fresh);
+  const askBeforeLeaving = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (finish) {
+      event.preventDefault();
+    } else if (hasDraft) {
+      event.preventDefault();
+      setConfirmLeave(true);
+    }
+  };
+  const leave = (discard: boolean) => {
+    setConfirmLeave(false);
+    if (discard) removeDesignerDraft(draftKey);
+    void navigate(closeTo);
+  };
 
   const startOver = () => {
     removeDesignerDraft(draftKey);
@@ -269,7 +318,13 @@ export function DesignerWizard(props: DesignerWizardProps) {
       for (const { id: planId, ...plan } of current.plans) {
         planner.createPlan({ habitId: id, ...plan, active: true }, planId);
       }
-      void navigate(`/habits/${id}`, { state: { saved: 'created' } });
+      // Today, with the habit highlighted (the flow is done: back doesn't reopen it). A habit that
+      // isn't due today wouldn't be there: its page, as before.
+      const next: Finish = dueToday(result.input, today)
+        ? { to: '/', replace: true, highlight: id }
+        : { to: `/habits/${id}`, state: { saved: 'created' } };
+      if (celebrate) setFinish(next);
+      else goOn(next);
       return;
     }
     // Only what changed on this device since editing started (not what another device changed).
@@ -303,9 +358,14 @@ export function DesignerWizard(props: DesignerWizardProps) {
   const versionMoved =
     showRestored && habit && meta.baseVersion !== undefined && meta.baseVersion !== habit.version;
 
+  const steps = STEP_IDS.map((id) => ({ id, title: stepTitle(id, kind) }));
+  const preview = (
+    <HabitCard card={card} color={values.color} variant="preview" label="Habit Card preview" />
+  );
+
   return (
-    <FormProvider {...form}>
-      <div className="space-y-6">
+    <FlowLayout title={title} closeTo={closeTo} onClose={askBeforeLeaving}>
+      <FormProvider {...form}>
         {showRestored && (
           <Notice tone="info">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -324,114 +384,50 @@ export function DesignerWizard(props: DesignerWizardProps) {
           </Notice>
         )}
 
-        <nav aria-label="Designer steps">
-          <p className="mb-2 text-sm text-ink-muted">
-            Step {index + 1} of {STEP_IDS.length}
-          </p>
-          <div
-            className="mb-3 h-1.5 overflow-hidden rounded-full bg-surface-muted"
-            aria-hidden="true"
-          >
-            <div
-              className="h-full rounded-full bg-brand transition-all"
-              style={{ width: `${((index + 1) / STEP_IDS.length) * 100}%` }}
-            />
-          </div>
-          <ol className="-mx-1 flex gap-1 overflow-x-auto pb-1">
-            {STEP_IDS.map((id, i) => {
-              const current = id === step;
-              const reachable = i <= reached;
-              return (
-                <li key={id} className="shrink-0">
-                  <button
-                    type="button"
-                    disabled={!reachable}
-                    aria-current={current ? 'step' : undefined}
-                    onClick={() => goTo(id)}
-                    className={`press min-h-11 rounded-full px-3 text-xs font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${
-                      current ? 'bg-brand text-on-brand' : 'text-ink-muted hover:bg-surface-muted'
-                    }`}
-                  >
-                    {i + 1}. {stepTitle(id, kind)}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
-        </nav>
-
-        <form
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (step === 'review') save();
-            else void next();
-          }}
-          className="space-y-6"
+        <StepFlow
+          label="Designer steps"
+          steps={steps}
+          step={step}
+          reached={reached}
+          onSelectStep={goTo}
+          description={STEP_PROMPTS[step][kind]}
+          onNext={() => (step === 'review' ? save() : void next())}
+          nextLabel={step === 'review' ? (habit ? 'Save changes' : 'Save habit') : 'Next'}
+          onBack={() => goTo(STEP_IDS[index - 1] ?? 'identity')}
+          footer={saveProblem && <Notice tone="warning">{saveProblem}</Notice>}
+          finishing={finish !== undefined}
         >
-          <section
-            aria-labelledby="designer-step-heading"
-            className="space-y-5 rounded-2xl border border-line bg-surface p-5 md:p-6"
-          >
+          <StepContent
+            step={step}
+            mode={mode}
+            habit={habit}
+            identities={identities}
+            stackable={stackable}
+            weekStartsOn={weekStartsOn}
+            today={today}
+            startDateLocked={startDateLocked}
+          />
+          {step === 'review' && (
+            <HabitCard card={card} color={values.color} variant="preview" label="Your Habit Card" />
+          )}
+        </StepFlow>
+
+        {/* The design so far: on a phone a peek above the buttons (drag it up), else below. */}
+        {step !== 'review' &&
+          (wide ? (
             <div>
-              <h2
-                id="designer-step-heading"
-                ref={headingRef}
-                tabIndex={-1}
-                className="text-lg font-semibold outline-none"
-              >
-                {stepTitle(step, kind)}
-              </h2>
-              <p className="mt-1 text-sm text-ink-muted">{STEP_PROMPTS[step][kind]}</p>
+              <h2 className="mb-2 text-sm font-semibold text-ink-muted">Habit Card preview</h2>
+              {preview}
             </div>
-            <StepContent
-              step={step}
-              mode={mode}
-              habit={habit}
-              identities={identities}
-              stackable={stackable}
-              weekStartsOn={weekStartsOn}
-              today={today}
-              startDateLocked={startDateLocked}
-            />
-            {step === 'review' && (
-              <HabitCard
-                card={card}
-                color={values.color}
-                variant="preview"
-                label="Your Habit Card"
-              />
-            )}
-          </section>
-
-          {saveProblem && <Notice tone="warning">{saveProblem}</Notice>}
-
-          <ActionBar>
-            <Button
-              variant="ghost"
-              disabled={index === 0}
-              onClick={() => goTo(STEP_IDS[index - 1] ?? 'identity')}
-            >
-              Back
-            </Button>
-            <Button type="submit">
-              {step === 'review' ? (habit ? 'Save changes' : 'Save habit') : 'Next'}
-            </Button>
-          </ActionBar>
-        </form>
-
-        {step !== 'review' && (
-          <div>
-            <h2 className="mb-2 text-sm font-semibold text-ink-muted">Habit Card preview</h2>
-            <HabitCard
-              card={card}
-              color={values.color}
-              variant="preview"
-              label="Habit Card preview"
-            />
-          </div>
-        )}
-      </div>
+          ) : (
+            <>
+              <div aria-hidden="true" style={{ height: PEEK_PX }} />
+              <PeekPanel label="Preview" summary={card.heading}>
+                {preview}
+              </PeekPanel>
+            </>
+          ))}
+      </FormProvider>
 
       <AnimatePresence>
         {confirmStartOver && (
@@ -453,7 +449,42 @@ export function DesignerWizard(props: DesignerWizardProps) {
             onClose={() => setConfirmStartOver(false)}
           />
         )}
+        {confirmLeave && (
+          <ActionSheet
+            key="leave"
+            title="Leave the Designer?"
+            description="Your draft stays on this device: open the Designer again to carry on."
+            actions={[
+              {
+                label: 'Leave',
+                detail: 'Keep the draft for later',
+                icon: <CloseIcon />,
+                onSelect: () => leave(false),
+              },
+              {
+                label: 'Discard draft',
+                icon: <TrashIcon />,
+                destructive: true,
+                onSelect: () => leave(true),
+              },
+            ]}
+            cancelLabel="Keep designing"
+            onClose={() => setConfirmLeave(false)}
+          />
+        )}
       </AnimatePresence>
-    </FormProvider>
+
+      <AnimatePresence>
+        {finish && (
+          <SuccessOverlay
+            key="saved"
+            title="Habit saved"
+            detail={card.heading}
+            discClassName={HABIT_COLOR_CLASSES[values.color].swatch}
+            onDone={() => goOn(finish)}
+          />
+        )}
+      </AnimatePresence>
+    </FlowLayout>
   );
 }

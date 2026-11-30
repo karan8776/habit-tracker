@@ -9,6 +9,7 @@ import { useId, useMemo } from 'react';
 import { Controller, get, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '../../components/Button';
 import { ChoiceGroup } from '../../components/ChoiceGroup';
+import { GridPicker } from '../../components/GridPicker';
 import { HABIT_COLOR_CLASSES, HABIT_COLOR_LABELS } from '../../components/habit-colors';
 import { SelectField } from '../../components/SelectField';
 import { TextAreaField } from '../../components/TextAreaField';
@@ -287,7 +288,7 @@ export function SchedulePicker({ weekStartsOn }: { weekStartsOn: Weekday }) {
                 {order.map((day) => (
                   <label
                     key={day}
-                    className="press relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border border-line px-3 text-sm font-medium has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand-strong has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
+                    className="press relative inline-flex size-11 cursor-pointer items-center justify-center rounded-full border border-line bg-surface text-sm font-medium has-checked:border-brand has-checked:bg-brand has-checked:text-on-brand has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
                   >
                     <input
                       type="checkbox"
@@ -404,26 +405,31 @@ export function MeasurePicker({ kind }: { kind: HabitKind }) {
   );
 }
 
-const ICONS = [
-  '🏃',
-  '💪',
-  '🧘',
-  '📖',
-  '✍️',
-  '💧',
-  '🥗',
-  '😴',
-  '🦷',
-  '🧹',
-  '🎸',
-  '🌱',
-  '📵',
-  '🍩',
-  '🚭',
-  '☕',
+/** The emoji a habit can have, by theme (the templates' are among them). */
+const ICON_GROUPS: readonly { title: string; icons: readonly string[] }[] = [
+  {
+    title: 'Move',
+    icons: ['🏃', '🚶', '🚴', '🏊', '💪', '🏋️', '🧘', '🤸', '⚽', '🧗', '🥾', '🛹'],
+  },
+  {
+    title: 'Mind',
+    icons: ['📖', '✍️', '🧠', '🎧', '🎸', '🎨', '🗣️', '🧩', '🙏', '📝', '🌍', '🎹'],
+  },
+  {
+    title: 'Health',
+    icons: ['💧', '🥗', '🍎', '😴', '🦷', '💊', '🌞', '🫁', '🥛', '🧴', '🛌', '❤️'],
+  },
+  {
+    title: 'Home & work',
+    icons: ['🧹', '🧺', '🍳', '💻', '📅', '💰', '🌱', '🐕', '📞', '🧾', '🪴', '🎯'],
+  },
+  {
+    title: 'Less of',
+    icons: ['📵', '🍩', '🚭', '🍷', '🍬', '🎮', '📺', '☕', '🛒', '🍟', '🥤', '⏰'],
+  },
 ];
 
-/** An emoji for the habit, or none. */
+/** An emoji for the habit, or none: a row that opens a grid sheet. */
 export function IconPicker() {
   const { control } = useFormContext<DesignerValues>();
   return (
@@ -431,35 +437,49 @@ export function IconPicker() {
       control={control}
       name="icon"
       render={({ field }) => (
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-medium">Icon</legend>
-          <div className="flex flex-wrap gap-2">
-            {['', ...ICONS].map((icon) => (
-              <label
-                key={icon || 'none'}
-                className="press relative inline-flex size-11 cursor-pointer items-center justify-center rounded-lg border border-line text-xl has-checked:border-brand has-checked:bg-brand-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
-              >
-                <input
-                  type="radio"
-                  name={field.name}
-                  className="absolute inset-0 cursor-pointer appearance-none opacity-0"
-                  checked={field.value === icon}
-                  onChange={() => field.onChange(icon)}
-                  aria-label={icon ? `Icon ${icon}` : 'No icon'}
-                />
-                <span aria-hidden="true" className={icon ? '' : 'text-xs text-ink-muted'}>
-                  {icon || 'None'}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <GridPicker
+          label="Icon"
+          value={field.value}
+          onChange={field.onChange}
+          display={
+            field.value ? (
+              <span aria-hidden="true" className="text-2xl leading-none">
+                {field.value}
+              </span>
+            ) : (
+              'None'
+            )
+          }
+          groups={[
+            {
+              options: [
+                {
+                  value: '',
+                  label: 'No icon',
+                  content: <span className="text-xs text-ink-muted">None</span>,
+                },
+              ],
+            },
+            ...ICON_GROUPS.map((group) => ({
+              title: group.title,
+              options: group.icons.map((icon) => ({
+                value: icon,
+                label: `Icon ${icon}`,
+                content: (
+                  <span aria-hidden="true" className="text-2xl leading-none">
+                    {icon}
+                  </span>
+                ),
+              })),
+            })),
+          ]}
+        />
       )}
     />
   );
 }
 
-/** One of the habit colour tokens. */
+/** One of the habit colour tokens: a row that opens a grid of swatches. */
 export function ColorPicker() {
   const { control } = useFormContext<DesignerValues>();
   return (
@@ -467,30 +487,36 @@ export function ColorPicker() {
       control={control}
       name="color"
       render={({ field }) => (
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-medium">Colour</legend>
-          <div className="flex flex-wrap gap-2">
-            {HABIT_COLORS.map((color) => (
-              <label
-                key={color}
-                className="press relative inline-flex size-11 cursor-pointer items-center justify-center rounded-full border-2 border-transparent has-checked:border-ink has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand"
-              >
-                <input
-                  type="radio"
-                  name={field.name}
-                  className="absolute inset-0 cursor-pointer appearance-none opacity-0"
-                  checked={field.value === color}
-                  onChange={() => field.onChange(color)}
-                  aria-label={HABIT_COLOR_LABELS[color]}
-                />
-                <span
-                  aria-hidden="true"
-                  className={`size-7 rounded-full ${HABIT_COLOR_CLASSES[color].swatch}`}
-                />
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <GridPicker
+          label="Colour"
+          value={field.value}
+          onChange={field.onChange}
+          columns={4}
+          round
+          display={
+            <>
+              <span
+                aria-hidden="true"
+                className={`size-5 rounded-full ${HABIT_COLOR_CLASSES[field.value].swatch}`}
+              />
+              {HABIT_COLOR_LABELS[field.value]}
+            </>
+          }
+          groups={[
+            {
+              options: HABIT_COLORS.map((color) => ({
+                value: color,
+                label: HABIT_COLOR_LABELS[color],
+                content: (
+                  <span
+                    aria-hidden="true"
+                    className={`size-9 rounded-full ${HABIT_COLOR_CLASSES[color].swatch}`}
+                  />
+                ),
+              })),
+            },
+          ]}
+        />
       )}
     />
   );

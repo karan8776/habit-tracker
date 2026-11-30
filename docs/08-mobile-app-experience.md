@@ -181,8 +181,9 @@ Sources are listed at the end of this document.
 └──────────────────────────────────────┘
 ```
 - Emoji and colour pickers open as grid sheets. Choice fields become chips.
-- Saving plays a short success animation, then lands on Today with the new habit briefly highlighted.
+- Saving plays a short success animation, then lands on Today with the new habit briefly highlighted (a habit that isn't due today opens its page instead).
 - The slip-up flow (4 steps) uses the same step transitions inside its sheet.
+- As built (UX-8): the segmented progress sits at the top of the content, with "Step 3 of 9" beside it, so the top bar stays 44 px; its segments are the step buttons. Every multi-step flow uses `StepFlow` (`components/StepFlow.tsx`).
 
 ### 4.7 Sheets, action sheets, toasts
 - **Sheet:** slides up with a spring and a fading backdrop. It has a drag handle and is dismissed by dragging down (past a quarter of its height, or with a fast flick). It slides out on close and stays above the keyboard. Focus handling and Escape work as today. It is still a centred dialog from `sm` up.
@@ -324,12 +325,12 @@ UX-1 Foundation ─► UX-2 App shell ─► UX-3 Sheets & toasts ─► UX-4 To
 **Done when:** every action from before is still reachable, day editing works from the week sheet, and links into Habit detail (from the slip-up diagnostic and the banner) still land on the right section.
 
 ### UX-8 · Focused flows: Designer, identity, slip-up  `size: L`
-- [ ] Designer in `FlowLayout`: segmented progress, step slides by direction (React `<ViewTransition>` or Motion), sticky Back / Next, × asks before leaving (the draft is kept as today)
-- [ ] Habit Card preview as a bottom "peek" that can be dragged up
-- [ ] Emoji and colour pickers as grid sheets. Choice fields as chips
-- [ ] Save → success animation → Today with the new habit highlighted
-- [ ] Slip-up flow steps with the same transitions. Identity form in `FlowLayout`
-- [ ] A reusable `StepFlow` component for Phase 5's review wizard
+- [x] Designer in `FlowLayout`: segmented progress, step slides by direction (Motion), sticky Back / Next, × asks before leaving (the draft is kept as today)
+- [x] Habit Card preview as a bottom "peek" that can be dragged up
+- [x] Emoji and colour pickers as grid sheets. Choice fields as chips
+- [x] Save → success animation → Today with the new habit highlighted
+- [x] Slip-up flow steps with the same transitions. Identity form in `FlowLayout`
+- [x] A reusable `StepFlow` component for Phase 5's review wizard
 
 **Done when:** all [Module 1](modules/01-habit-designer.md#7-acceptance-criteria) and [Module 3](modules/03-slip-up-planner.md#6-acceptance-criteria) acceptance criteria still pass, drafts survive a reload, and Next is always visible above the keyboard.
 

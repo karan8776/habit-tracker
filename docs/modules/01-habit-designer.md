@@ -94,7 +94,8 @@ A static JSON list (`features/designer/suggestions.ts`) with examples for each l
 - **The kind can't change** after creation (past check-ins would change meaning).
 - **The start date** can move only while the habit hasn't started (start date ≥ today), and not into the past.
 - **Archiving** also opens a pause period, so restoring an archived habit doesn't turn the archived weeks into misses. Resuming an archived habit is refused: restore it instead.
-- **Drafts** are kept per account and per habit in `localStorage` (`src/lib/drafts.ts`), and removed on save and on log out.
+- **Drafts** are kept per account and per habit in `localStorage` (`src/lib/drafts.ts`), and removed on save and on log out. × asks before leaving a draft (UX-8): leave and keep it, or discard it.
+- **After saving** (UX-8): a new habit due today opens Today with it highlighted and a "Habit saved" toast (Open goes to its page); one that isn't due today opens its page. An edit goes back to the habit's page.
 
 ## 8. Out of scope here (later)
 Habits Scorecard, Habit Contract, a library of habit templates.

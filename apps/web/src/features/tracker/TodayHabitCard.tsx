@@ -8,12 +8,14 @@ import {
   type WeekProgress,
 } from '@habit/shared';
 import { m } from 'motion/react';
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { HABIT_COLOR_CLASSES } from '../../components/habit-colors';
 import { CheckIcon, MinimumIcon, MoreIcon, SkipIcon, UndoIcon } from '../../components/icons';
 import { Link } from '../../components/Link';
 import { AnimatedNumber } from '../../components/motion/AnimatedNumber';
 import { SPRING, TRANSITION } from '../../components/motion/transitions';
+import { useGoneAfter } from '../../components/motion/useGoneAfter';
+import { prefersReducedMotion } from '../../lib/reduced-motion';
 import { useSwipeAction } from '../../lib/useSwipeAction';
 import { cueText, stackText } from '../designer/habit-text';
 import { useCardTitleTransition } from '../designer/habit-transition';
@@ -44,6 +46,8 @@ interface TodayHabitCardProps {
   onLogYesterday: (status: 'done' | 'missed') => void;
   /** The first card on this device: it peeks once, to show that cards can be swiped. */
   hint?: boolean;
+  /** Just designed (the Designer's save): a ring settles round it, and it's scrolled into view. */
+  highlight?: boolean;
 }
 
 /** px. Each action a swipe left shows. */
@@ -75,6 +79,7 @@ export function TodayHabitCard({
   onMore,
   onLogYesterday,
   hint = false,
+  highlight = false,
 }: TodayHabitCardProps) {
   const titleTransition = useCardTitleTransition(habit.id);
   const colors = HABIT_COLOR_CLASSES[habit.color];
@@ -136,6 +141,7 @@ export function TodayHabitCard({
 
   return (
     <div ref={root} className="relative">
+      {highlight && <HighlightRing className={colors.border} />}
       {swipe.side === 'complete' && (
         <SwipeComplete
           armed={swipe.armed}
@@ -245,6 +251,39 @@ export function TodayHabitCard({
         />
       </m.div>
     </div>
+  );
+}
+
+/** s. How long the highlight ring stays (the `highlight` keyframes in styles/index.css). */
+const HIGHLIGHT_SECONDS = 2.4;
+
+/**
+ * Round a habit that was just designed, on Today (docs/08-mobile-app-experience.md §4.6): a ring
+ * in its colour settles round the card, then fades (with reduced motion it only fades). The card
+ * is scrolled into view first if it's off screen. It's only a picture: the toast says it's saved.
+ */
+function HighlightRing({ className }: { className: string }) {
+  const ring = useRef<HTMLSpanElement>(null);
+  const gone = useGoneAfter(HIGHLIGHT_SECONDS);
+  useEffect(() => {
+    const card = ring.current?.parentElement;
+    if (!card) return;
+    const { top, bottom } = card.getBoundingClientRect();
+    // Clear of the top bar and the tab bar.
+    if (top < 56 || bottom > window.innerHeight - 96) {
+      card.scrollIntoView?.({
+        block: 'center',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+      });
+    }
+  }, []);
+  if (gone) return null;
+  return (
+    <span
+      ref={ring}
+      aria-hidden="true"
+      className={`pointer-events-none absolute -inset-1 rounded-[calc(var(--radius-card)+0.25rem)] border-2 motion-safe:animate-highlight motion-reduce:animate-highlight-fade ${className}`}
+    />
   );
 }
 
