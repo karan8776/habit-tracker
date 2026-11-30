@@ -24,3 +24,8 @@ services:
         generateValue: true
       - key: TRUST_PROXY # requests arrive through Vercel's rewrite and Render's load balancer
         value: 'true'
+      - key: RUN_WORKER # sends push reminders from the API process (the free plan has no worker service)
+        value: 'true'
+      # Optional, add them in the Render dashboard when you want them (see docs/07-deployment.md):
+      #   RESEND_API_KEY, EMAIL_FROM      password-reset email
+      #   VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY   push reminders

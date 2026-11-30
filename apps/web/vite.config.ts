@@ -84,6 +84,8 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           // Splash screens are only used by iOS when it launches the app: not worth caching.
           globIgnores: ['splash/**', 'screenshots/**'],
+          // Push reminders: the notification and its tap (public/push-sw.js).
+          importScripts: ['push-sw.js'],
           navigateFallback: '/index.html',
           // API calls always go to the network. Never answer them with the cached app shell.
           navigateFallbackDenylist: [/^\/api\//],

@@ -71,4 +71,25 @@ describe('validateEnv', () => {
     expect(() => validateEnv({ DATABASE_URL, PORT: 'abc' })).toThrow(/PORT/);
     expect(() => validateEnv({ DATABASE_URL, CORS_ORIGINS: 'not a url' })).toThrow(/CORS_ORIGINS/);
   });
+
+  it('derives the app URL and the email provider', () => {
+    expect(validateEnv({ DATABASE_URL })).toMatchObject({
+      APP_URL: 'http://localhost:5173',
+      EMAIL_PROVIDER: 'log',
+      PASSWORD_RESET_TTL_MINUTES: 60,
+    });
+    const env = validateEnv({
+      DATABASE_URL,
+      CORS_ORIGINS: 'https://app.example.com/, https://other.example.com',
+      RESEND_API_KEY: 're_test',
+    });
+    expect(env).toMatchObject({ APP_URL: 'https://app.example.com', EMAIL_PROVIDER: 'resend' });
+    expect(validateEnv({ DATABASE_URL, APP_URL: 'https://x.test/' }).APP_URL).toBe(
+      'https://x.test',
+    );
+  });
+
+  it('needs an API key to send email through Resend', () => {
+    expect(() => validateEnv({ DATABASE_URL, EMAIL_PROVIDER: 'resend' })).toThrow(/RESEND_API_KEY/);
+  });
 });

@@ -2,9 +2,17 @@ import { ErrorCode } from '@habit/shared';
 import { ApiError, NetworkError } from '../../api/client';
 
 /** A friendly message for a failed log in or sign up. Never reveals whether an email exists. */
-export function authErrorMessage(error: unknown, action: 'log-in' | 'sign-up'): string {
+export function authErrorMessage(
+  error: unknown,
+  action: 'log-in' | 'sign-up' | 'reset-password',
+): string {
   if (error instanceof NetworkError) {
-    return `Can’t reach the server. ${action === 'log-in' ? 'Logging in' : 'Signing up'} needs a connection.`;
+    const what = {
+      'log-in': 'Logging in',
+      'sign-up': 'Signing up',
+      'reset-password': 'Resetting a password',
+    };
+    return `Can’t reach the server. ${what[action]} needs a connection.`;
   }
   if (error instanceof ApiError) {
     switch (error.code) {

@@ -59,6 +59,36 @@ export const EnvSchema = z
     COOKIE_SECURE: z.stringbool().optional(),
     TRUST_PROXY: TrustProxySchema,
 
+    // ---- Push reminders (docs/02-architecture.md §7) ----
+    /** Generate a pair once with `pnpm --filter @habit/api vapid`. Without them reminders are off. */
+    VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+    VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+    /** Who is sending, for push services to contact: a `mailto:` or `https:` URL. Defaults to APP_URL. */
+    VAPID_SUBJECT: z
+      .string()
+      .regex(/^(mailto:|https:\/\/)/, 'VAPID_SUBJECT must start with mailto: or https://')
+      .optional(),
+    /** Also run the reminder worker inside the API process (for hosts with no separate worker). */
+    RUN_WORKER: z.stringbool().default(false),
+    /**
+     * The job queue (pg-boss) needs a direct connection (advisory locks, LISTEN/NOTIFY): a pooled
+     * URL in transaction mode, such as Neon's `-pooler` host, will not do. Falls back to DATABASE_URL.
+     */
+    DIRECT_DATABASE_URL: z.string().optional(),
+
+    // ---- Email (password reset) ----
+    /** The web app's public address, used in links inside emails. Defaults to the first CORS origin. */
+    APP_URL: z.url({ error: 'APP_URL must be a URL' }).optional(),
+    /** `log` writes emails to the log (development, tests). Defaults to `resend` when a key is set. */
+    EMAIL_PROVIDER: z.enum(['log', 'resend']).optional(),
+    RESEND_API_KEY: z.string().min(1).optional(),
+    /** Resend's send endpoint. Only changes for tests (the e2e suite points it at a fake server). */
+    RESEND_API_URL: z.url().default('https://api.resend.com/emails'),
+    /** The sender shown on emails. Must be on a domain verified with the provider. */
+    EMAIL_FROM: z.string().min(3).default('Habit Tracker <onboarding@resend.dev>'),
+    /** How long a password-reset link works. */
+    PASSWORD_RESET_TTL_MINUTES: positiveInt(5, 24 * 60).default(60),
+
     // ---- Rate limits, per client IP per minute (docs/06-api-and-sync.md §1) ----
     RATE_LIMIT_PER_MINUTE: positiveInt(1, 1_000_000).default(300),
     /** Register, login and password checks. */
@@ -73,12 +103,38 @@ export const EnvSchema = z
       });
     }
   })
-  .transform((env) => ({
-    ...env,
-    ENABLE_SWAGGER: env.ENABLE_SWAGGER ?? env.NODE_ENV !== 'production',
-    JWT_SECRET: env.JWT_SECRET ?? DEVELOPMENT_JWT_SECRET,
-    COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
-  }));
+  .superRefine((env, ctx) => {
+    if (Boolean(env.VAPID_PUBLIC_KEY) !== Boolean(env.VAPID_PRIVATE_KEY)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [env.VAPID_PUBLIC_KEY ? 'VAPID_PRIVATE_KEY' : 'VAPID_PUBLIC_KEY'],
+        message: 'Set both VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY, or neither',
+      });
+    }
+    if (env.EMAIL_PROVIDER === 'resend' && !env.RESEND_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['RESEND_API_KEY'],
+        message: 'RESEND_API_KEY is required when EMAIL_PROVIDER is resend',
+      });
+    }
+  })
+  .transform((env) => {
+    const appUrl = (env.APP_URL ?? env.CORS_ORIGINS[0] ?? 'http://localhost:5173').replace(
+      /\/+$/,
+      '',
+    );
+    return {
+      ...env,
+      APP_URL: appUrl,
+      VAPID_SUBJECT: env.VAPID_SUBJECT ?? appUrl,
+      EMAIL_PROVIDER:
+        env.EMAIL_PROVIDER ?? (env.RESEND_API_KEY ? ('resend' as const) : ('log' as const)),
+      ENABLE_SWAGGER: env.ENABLE_SWAGGER ?? env.NODE_ENV !== 'production',
+      JWT_SECRET: env.JWT_SECRET ?? DEVELOPMENT_JWT_SECRET,
+      COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+    };
+  });
 
 export type Env = z.output<typeof EnvSchema>;
 

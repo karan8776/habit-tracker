@@ -4,6 +4,7 @@ import { ScreenHeader } from '../../components/ScreenHeader';
 import { AccountSection } from './AccountSection';
 import { BackupPanel } from './BackupPanel';
 import { DeleteAccountSection } from './DeleteAccountSection';
+import { NotificationsSection } from './NotificationsSection';
 import { HapticsSwitch, PreferencesSection } from './PreferencesSection';
 
 const BACK = { to: '/settings', label: 'Settings' };
@@ -30,6 +31,16 @@ export function PreferencesPage() {
         <PreferencesSection />
         <HapticsSwitch />
       </div>
+    </>
+  );
+}
+
+/** `/settings/notifications`: push reminders on this device. */
+export function NotificationsPage() {
+  return (
+    <>
+      <ScreenHeader title="Reminders" back={BACK} />
+      <NotificationsSection />
     </>
   );
 }

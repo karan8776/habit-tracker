@@ -16,4 +16,5 @@ export const queryKeys = {
   /** Saved weekly reviews (drafts and completed), newest first: a short list, kept whole. */
   reviews: ['reviews'],
   readiness: ['system', 'ready'],
+  pushConfig: ['push', 'config'],
 } as const;

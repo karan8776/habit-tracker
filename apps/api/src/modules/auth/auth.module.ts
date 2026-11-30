@@ -6,6 +6,8 @@ import { UsersModule } from '../users/users.module.js';
 import { AccessTokenService } from './access-token.service.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { PasswordResetRepository } from './password-reset.repository.js';
+import { PasswordResetService } from './password-reset.service.js';
 import { SessionsController } from './sessions.controller.js';
 import { SessionsRepository } from './sessions.repository.js';
 
@@ -29,7 +31,13 @@ const JWT_AUDIENCE = 'habit-tracker';
     }),
   ],
   controllers: [AuthController, SessionsController],
-  providers: [AuthService, AccessTokenService, SessionsRepository],
+  providers: [
+    AuthService,
+    PasswordResetService,
+    PasswordResetRepository,
+    AccessTokenService,
+    SessionsRepository,
+  ],
   exports: [AccessTokenService, SessionsRepository],
 })
 export class AuthModule {}

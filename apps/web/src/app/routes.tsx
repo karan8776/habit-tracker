@@ -44,6 +44,24 @@ export const routes: RouteObject[] = [
         lazy: screen(() => import('../features/auth/SignupPage'), 'SignupPage'),
         handle: signedOutScreen,
       },
+      {
+        path: '/forgot-password',
+        lazy: screen(() => import('../features/auth/ForgotPasswordPage'), 'ForgotPasswordPage'),
+        handle: signedOutScreen,
+      },
+    ],
+  },
+  {
+    // The emailed link opens here, even on a device that is still logged in.
+    element: <GuestOnly allowSignedIn />,
+    errorElement: <RouteErrorPage />,
+    hydrateFallbackElement: <BootScreen />,
+    children: [
+      {
+        path: '/reset-password',
+        lazy: screen(() => import('../features/auth/ResetPasswordPage'), 'ResetPasswordPage'),
+        handle: signedOutScreen,
+      },
     ],
   },
   {
@@ -120,6 +138,11 @@ export const routes: RouteObject[] = [
       {
         path: 'settings/preferences',
         lazy: screen(() => import('../features/settings/SettingsSubPages'), 'PreferencesPage'),
+        handle: detailScreen('settings'),
+      },
+      {
+        path: 'settings/notifications',
+        lazy: screen(() => import('../features/settings/SettingsSubPages'), 'NotificationsPage'),
         handle: detailScreen('settings'),
       },
       {

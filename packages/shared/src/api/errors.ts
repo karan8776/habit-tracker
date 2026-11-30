@@ -12,6 +12,8 @@ export const ErrorCode = {
   TokenExpired: 'TOKEN_EXPIRED',
   /** Wrong email or password. The message never says which one. */
   InvalidCredentials: 'INVALID_CREDENTIALS',
+  /** A password-reset link is wrong, expired or already used: ask for a new one. */
+  InvalidResetToken: 'INVALID_RESET_TOKEN',
   Forbidden: 'FORBIDDEN',
   NotFound: 'NOT_FOUND',
   /** The record changed since the client read it (`If-Match`). The body carries `current`. */

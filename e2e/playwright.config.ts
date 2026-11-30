@@ -7,6 +7,7 @@ import { defineConfig, devices } from '@playwright/test';
  */
 const API_PORT = 3100;
 const WEB_PORT = 4173;
+const MAIL_PORT = 3101;
 const DATABASE_URL =
   process.env['E2E_DATABASE_URL'] ??
   process.env['TEST_DATABASE_URL'] ??
@@ -35,6 +36,13 @@ export default defineConfig({
   ],
   webServer: [
     {
+      command: 'node support/fake-mail-server.mjs',
+      url: `http://localhost:${MAIL_PORT}/health`,
+      env: { PORT: String(MAIL_PORT) },
+      reuseExistingServer: !isCI,
+      timeout: 15_000,
+    },
+    {
       command: 'pnpm --filter @habit/api db:deploy && pnpm --filter @habit/api start',
       url: `http://localhost:${API_PORT}/api/v1/health`,
       env: {
@@ -49,6 +57,10 @@ export default defineConfig({
         // (10/min for auth, 300/min otherwise, per IP) would block the suite.
         RATE_LIMIT_AUTH_PER_MINUTE: '1000',
         RATE_LIMIT_PER_MINUTE: '100000',
+        // Emails go to a fake Resend (support/fake-mail-server.mjs), so tests can open the links.
+        RESEND_API_KEY: 're_e2e_not_a_real_key',
+        RESEND_API_URL: `http://localhost:${MAIL_PORT}/emails`,
+        EMAIL_FROM: 'Habit Tracker <noreply@example.test>',
       },
       reuseExistingServer: !isCI,
       timeout: 60_000,
