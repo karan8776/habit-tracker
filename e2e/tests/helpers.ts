@@ -389,3 +389,18 @@ export async function centreOf(locator: Locator): Promise<Point> {
   const box = (await locator.boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
+
+/**
+ * Waits until the service worker controls the page, so the app can open offline. A page that
+ * loaded before the worker activated isn't controlled until it reloads, so reload once if needed
+ * (the app's data is already on the server or in the outbox, so nothing is lost).
+ */
+export async function waitForServiceWorker(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  if (await page.evaluate(() => navigator.serviceWorker.controller === null)) {
+    await page.reload();
+  }
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+}

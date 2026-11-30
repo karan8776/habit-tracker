@@ -8,6 +8,7 @@ import {
   signUp,
   syncStatus,
   waitUntilSavedOnDevice,
+  waitForServiceWorker,
 } from './helpers.js';
 
 /**
@@ -108,7 +109,7 @@ test.describe('Tracker', () => {
     await openToday(page);
     await expect(syncStatus(page, 'Synced')).toBeVisible();
     // The service worker has cached the app shell, so the app opens without a connection.
-    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await waitForServiceWorker(page);
 
     const sent: string[] = [];
     page.on('request', (request) => {

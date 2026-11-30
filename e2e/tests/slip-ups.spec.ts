@@ -6,6 +6,7 @@ import {
   signUp,
   syncStatus,
   waitUntilSavedOnDevice,
+  waitForServiceWorker,
 } from './helpers.js';
 
 /**
@@ -124,7 +125,7 @@ test.describe('Slip-up Planner', () => {
     await createBuildHabit(page, { atPlans: addEnergyPlan });
     await openToday(page);
     await expect(syncStatus(page, 'Synced')).toBeVisible();
-    await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    await waitForServiceWorker(page);
 
     const sent: string[] = [];
     page.on('request', (request) => {
