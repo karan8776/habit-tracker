@@ -1,3 +1,4 @@
+/* global self */
 /* Push reminders, added to the app's service worker (vite.config.ts: workbox.importScripts).
    The API sends { title, body, url, tag } (PushPayloadSchema in @habit/shared). */
 

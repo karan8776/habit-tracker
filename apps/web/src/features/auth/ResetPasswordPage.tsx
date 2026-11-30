@@ -50,7 +50,7 @@ export function ResetPasswordPage() {
     }
     // The server ended every session. Forget this device's too, so Log in doesn't bounce to the app.
     if (state.status === 'authenticated') await logout().catch(() => undefined);
-    navigate('/login?reset=1', { replace: true });
+    void navigate('/login?reset=1', { replace: true });
   });
 
   if (!token) {
