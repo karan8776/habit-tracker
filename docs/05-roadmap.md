@@ -323,10 +323,10 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 **Spec:** [Module 4: Weekly Review](modules/04-weekly-review.md)
 
 **Shared & backend**
-- [ ] `buildWeekSnapshot`, `compareWithPreviousWeek`, `goldilocksSuggestion`, `applyDecision` in shared, with tests
-- [ ] Prisma: `weekly_reviews` with `UNIQUE(user_id, week_start)`
-- [ ] Endpoints in [06 §2.7](06-api-and-sync.md#27-weekly-reviews-module-4): preview (server-computed), draft `PUT` with `If-Match`, `POST …/complete` (**one transaction**: snapshot + apply decisions)
-- [ ] Integration tests: snapshot correctness, decisions applied atomically, a completed review is immutable
+- [x] `buildWeekSnapshot`, `compareWithPreviousWeek`, `goldilocksSuggestion`, `applyDecision` in shared, with tests
+- [x] Prisma: `weekly_reviews` with `UNIQUE(user_id, week_start)`
+- [x] Endpoints in [06 §2.7](06-api-and-sync.md#27-weekly-reviews-module-4): preview (server-computed), draft `PUT` with `If-Match`, `POST …/complete` (**one transaction**: snapshot + apply decisions)
+- [x] Integration tests: snapshot correctness, decisions applied atomically, a completed review is immutable
 
 **Frontend**
 - [ ] Review home: "this week" CTA + history list
@@ -339,6 +339,14 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - [ ] A week of entries + slips → start the review on context A → finish it on context B → decisions applied
 
 **Done when:** all [Module 4 acceptance criteria](modules/04-weekly-review.md#8-acceptance-criteria) pass. 🎉 v1.0.
+
+**Notes from Phase 5 (shared + backend; this phase's API PR — the UI PR is still to come)**
+- **The scoreboard reuses the Tracker's own primitive.** `buildWeekSnapshot` reads `trackingPeriods()` (Phase 3) for the requested week, so its due/done/minimum/skipped/missed and consistency can never disagree with the habit page's numbers. A `timesPerWeek` habit's row uses its pro-rated weekly target for `due` (e.g. "due 3"), not a count of 1; a `pending` or `unlogged` day isn't counted in any of the five buckets, so `due` is exactly their sum. Recoveries look at the next *settled* period wherever it falls, even into the following week.
+- **`redesign` doesn't add a field to `Habit`.** Marking a habit "needs redesign" (§4) is the one decision that doesn't change the habit record: `applyDecision` is a no-op for it, and the chosen law (`lawToFix`) is frozen on the *review's* `decisions[]` instead. Today's "needs redesign" link (frontend, next PR) reads the latest completed review for an unresolved `redesign` decision, so a later Designer edit doesn't need a flag to clear.
+- **A draft keeps the slim decision shape, not the dialog's working state.** `PUT` accepts the full `ReviewDecisionInput` (with `measure` / `schedule` / `fullVersion`, whatever level-up or scale-down needs to validate and preview), but only `reviewDecisionOf()`'s stripped shape (`habitId`, `decision`, `lawToFix`, `note`) is saved between steps — the same shape the *completed* review freezes. Resuming a draft on another device re-suggests a target rather than restoring the exact number last picked; simpler than carrying two decision shapes through the schema.
+- **`PUT` needs no `If-Match` for the very first save** (there's nothing yet to conflict with) **but does for every save after that**, including the one past `complete()` — a completed review is immutable, so both `PUT` and `POST …/complete` on it answer 409 `CONFLICT`, not a silent no-op.
+- **`complete()` re-reads habits and re-validates every decision** (`reviewDecisionIssues`: a decision can't switch a habit's measure type, and `scale-down` must actually change something) **before** writing, then applies them to the habits inside the same transaction as freezing the review. Habits are written directly (not compare-and-swap per habit): the transaction already re-read them moments before, so there's nothing stale to race against within one request.
+- `GET .../preview` is always the caller's own data, computed fresh from their habits — it was never given an `expectUserIsolation()` test the way `GET /reviews/:weekStart` was, because there's no other user's record it could leak. A decision naming another user's habit id is a 400 ("Unknown habit"), the same shape as slip-ups naming another user's plan (Phase 4).
 
 ---
 

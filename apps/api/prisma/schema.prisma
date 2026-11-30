@@ -41,6 +41,7 @@ model User {
   entries       HabitEntry[]
   obstaclePlans ObstaclePlan[]
   slipUps       SlipUp[]
+  weeklyReviews WeeklyReview[]
 
   @@map("users")
 }
@@ -250,4 +251,39 @@ model SlipUp {
   @@index([userId, date])
   @@index([habitId, date])
   @@map("slip_ups")
+}
+
+// ---------- Phase 5: Weekly Review (docs/03-data-model.md §3.6) ----------
+
+/// One review per user per week, aligned to settings.weekStartsOn. A draft until completed;
+/// completing freezes habitStats and identityVotes (a snapshot), so past reviews never change
+/// after a habit is edited later.
+model WeeklyReview {
+  /// Server-generated: the row is identified by (userId, weekStart), not a client id.
+  id            String    @id @default(uuid(7)) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The calendar day the review's week starts on (no time zone)
+  weekStart     DateTime  @map("week_start") @db.Date
+  /// 'draft' | 'completed' (CHECK constraint)
+  status        String    @default("draft")
+  /// HabitWeekStats[]. Empty while a draft; frozen by `complete`
+  habitStats    Json      @default("[]") @map("habit_stats") @db.JsonB
+  /// IdentityWeekVotes[]. Empty while a draft; frozen by `complete`
+  identityVotes Json      @default("[]") @map("identity_votes") @db.JsonB
+  /// { wins, challenges, lessons, identity }
+  reflection    Json      @default("{}") @db.JsonB
+  /// ReviewDecision[]
+  decisions     Json      @default("[]") @db.JsonB
+  focusNextWeek String    @default("") @map("focus_next_week")
+  /// 1–5 (CHECK constraint)
+  weekRating    Int?      @map("week_rating") @db.SmallInt
+  /// +1 on every change. Edits send it in If-Match; a mismatch is a 409.
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(3)
+
+  @@unique([userId, weekStart])
+  @@map("weekly_reviews")
 }

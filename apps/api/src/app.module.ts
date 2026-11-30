@@ -16,6 +16,7 @@ import { HabitsModule } from './modules/habits/habits.module.js';
 import { HealthModule } from './modules/health/health.module.js';
 import { IdentitiesModule } from './modules/identities/identities.module.js';
 import { PlansModule } from './modules/plans/plans.module.js';
+import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { SlipUpsModule } from './modules/slip-ups/slip-ups.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
@@ -57,7 +58,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ExportModule,
     PlansModule,
     SlipUpsModule,
-    // Feature modules (reviews, …) are added here phase by phase.
+    ReviewsModule,
+    // Feature modules are added here phase by phase.
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
