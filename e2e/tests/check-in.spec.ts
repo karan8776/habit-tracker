@@ -99,6 +99,8 @@ test.describe('with motion on', () => {
     const resting = await cardX(page, 'Read');
     const action = (name: string) => page.getByRole('button', { name, exact: true });
     const swipeLeft = async () => {
+      // After an action the card slides back shut (about 300 ms): start from where it rests.
+      await expect.poll(() => cardX(page, 'Read')).toBe(resting);
       const from = await grip(page, 'Read', 0.55);
       await touchDrag(page, from, { x: from.x - 180, y: from.y }, 15, 30);
       await expect(action('Skip Read')).toBeVisible();

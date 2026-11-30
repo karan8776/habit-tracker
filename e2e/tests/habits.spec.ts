@@ -6,8 +6,10 @@ import {
   range,
   scrollPageTo,
   seedAccount,
+  settledTop,
   syncStatus,
   touchDrag,
+  touchPoint,
 } from './helpers.js';
 
 /**
@@ -32,9 +34,18 @@ async function seedThree(page: Page) {
   return { api, identityId, read, run, stretch };
 }
 
+/**
+ * Opens Habits once its list has loaded and stopped moving. The list shows before the check-ins;
+ * when they come, each card gets its last 7 days and each identity its votes, so the cards grow
+ * and slide down (more with a wider font). A test that measures where a card is, or that changes
+ * the habits from "another device", waits for that first.
+ */
 async function openHabits(page: Page) {
   await page.goto('/habits');
   await expect(page.getByRole('heading', { level: 1, name: 'Habits' })).toBeVisible();
+  const lastSevenDays = page.getByRole('img', { name: /^Last 7 days/ });
+  await expect(lastSevenDays.first()).toBeVisible();
+  await settledTop(lastSevenDays.last());
 }
 
 const group = (page: Page) =>
@@ -140,14 +151,14 @@ test.describe('on a phone, with motion on', () => {
     });
 
     // A quick drag without holding is a scroll, not a move.
-    const stretch = await centreOf(card(page, 'Stretch').getByRole('link'));
+    const stretch = await touchPoint(card(page, 'Stretch').getByRole('link'));
     const readBox = (await card(page, 'Read').boundingBox())!;
     await touchDrag(page, stretch, { x: stretch.x, y: readBox.y }, 10, 16);
     await expect.poll(() => order(page)).toEqual(['Read', 'Run', 'Stretch']);
 
     // Held, then dragged below Stretch: Read lifts, the others make room, and it's saved once.
     // The finger goes down at the top of the page, which would otherwise be a pull to refresh.
-    const read = await centreOf(card(page, 'Read').getByRole('link'));
+    const read = await touchPoint(card(page, 'Read').getByRole('link'));
     const stretchBox = (await card(page, 'Stretch').boundingBox())!;
     await touchDrag(
       page,
@@ -183,7 +194,7 @@ test.describe('on a phone, with motion on', () => {
 
     const item = (name: string) =>
       reader.getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) });
-    const poems = await centreOf(reader.getByRole('link', { name: 'Poems', exact: true }));
+    const poems = await touchPoint(reader.getByRole('link', { name: 'Poems', exact: true }));
     const news = (await item('News').boundingBox())!;
     await touchDrag(page, poems, { x: poems.x, y: news.y + news.height * 0.7 }, 20, 30, () =>
       lifted(item('Poems')),
@@ -203,7 +214,7 @@ test.describe('on a phone, with motion on', () => {
   test('hold a card and let go: its actions open', async ({ page }) => {
     await seedThree(page);
     await openHabits(page);
-    const run = await centreOf(card(page, 'Run').getByRole('link'));
+    const run = await touchPoint(card(page, 'Run').getByRole('link'));
     await touchDrag(page, run, run, 1, 0, () => lifted(card(page, 'Run')));
     await expect(page.getByRole('dialog', { name: 'Run' })).toBeVisible();
     await expect(page).toHaveURL(/\/habits$/); // the release didn't open the habit
@@ -238,10 +249,10 @@ test.describe('on a phone, with motion on', () => {
       });
       // Read held up and dragged a little (motion on, so it lifts), then put back.
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      const from = await centreOf(card(page, 'Read').getByRole('link'));
+      const from = await touchPoint(card(page, 'Read').getByRole('link'));
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [from] });
-      await page.waitForTimeout(700);
+      await lifted(card(page, 'Read'));
       for (let step = 1; step <= 10; step++) {
         await cdp.send('Input.dispatchTouchEvent', {
           type: 'touchMove',

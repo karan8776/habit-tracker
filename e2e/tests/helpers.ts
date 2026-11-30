@@ -378,3 +378,22 @@ export async function centreOf(locator: Locator): Promise<Point> {
   const box = (await locator.boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
+
+/**
+ * Where a finger goes down on `target`: its centre once it has stopped moving, checked to be on it
+ * (not on something over it). A list still growing or sliding would put the finger elsewhere; if
+ * it is, the failure names what the finger would have touched.
+ */
+export async function touchPoint(target: Locator): Promise<Point> {
+  await settledTop(target);
+  const point = await centreOf(target);
+  await expect
+    .poll(() =>
+      target.evaluate((element, { x, y }) => {
+        const hit = document.elementFromPoint(x, y);
+        return hit && element.contains(hit) ? 'on it' : (hit?.outerHTML.slice(0, 160) ?? 'nothing');
+      }, point),
+    )
+    .toBe('on it');
+  return point;
+}
