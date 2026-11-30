@@ -337,10 +337,12 @@ UX-1 Foundation ─► UX-2 App shell ─► UX-3 Sheets & toasts ─► UX-4 To
 **Done when:** all [Module 1](modules/01-habit-designer.md#7-acceptance-criteria) and [Module 3](modules/03-slip-up-planner.md#6-acceptance-criteria) acceptance criteria still pass, drafts survive a reload, and Next is always visible above the keyboard.
 
 ### UX-9 · Settings, sign-in, install & loading states  `size: M`
-- [ ] Settings as `ListGroup` / `ListRow` with sub-pages (Account, Devices, Preferences, Data, About) and push transitions. Native `switch` toggles. Theme change with a view-transition crossfade
-- [ ] Sign in / Sign up: brand hero, input attributes (`autocomplete`, `inputmode`, `enterkeyhint`), sticky primary button
-- [ ] Install: "Install the app" card (Android install prompt, iPhone how-to sheet), iOS splash screens, manifest `id`, `shortcuts` and `screenshots`
-- [ ] `Skeleton` loaders instead of the loading text in `LoadState`. Empty states with small inline SVG illustrations (Phase 6 writes the educational copy)
+- [x] Settings as `ListGroup` / `ListRow` with sub-pages (Account, Devices, Preferences, Data, About) and push transitions. Native `switch` toggles. Theme change with a view-transition crossfade
+- [x] Sign in / Sign up: brand hero, input attributes (`autocomplete`, `inputmode`, `enterkeyhint`), sticky primary button
+- [x] Install: "Install the app" card (Android install prompt, iPhone how-to sheet), iOS splash screens, manifest `id`, `shortcuts` and `screenshots`
+- [x] `Skeleton` loaders instead of the loading text in `LoadState`. Empty states with small inline SVG illustrations (Phase 6 writes the educational copy)
+
+- As built (UX-9): Settings (`/settings`) lists Account, Devices, Preferences and Data, then About; each opens a sub-page (`/settings/account|devices|preferences|data|about`, `detailScreen('settings')`). The only native switch today is **Haptic feedback** (this device, Preferences); synced preferences stay chips and selects. The install card (`InstallCard`, `lib/install.ts`) sits on Settings and About. iOS splash screens (`public/splash/`, 14 sizes × light/dark) and the manifest screenshots are made by `apps/web/scripts/generate-pwa-assets.mjs` and committed; `LoadState` shows `SkeletonCards`; `EmptyState` + `components/illustrations.tsx` hold the illustrations.
 
 **Done when:** every setting is reachable in two taps from the Settings tab, the app installs with a splash screen on iPhone and the richer install sheet on Android, and no screen shows a bare "Loading…" text.
 

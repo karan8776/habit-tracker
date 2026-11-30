@@ -1,10 +1,14 @@
 import { THEMES, type Theme, type UpdateSettingsRequest, type Weekday } from '@habit/shared';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useSettings, useUpdateSettings } from '../../api/account';
 import { deviceTimeZone } from '../../api/auth';
 import { Card } from '../../components/Card';
 import { ChoiceGroup } from '../../components/ChoiceGroup';
 import { Notice } from '../../components/Notice';
+import { Skeleton } from '../../components/Skeleton';
+import { Switch } from '../../components/Switch';
+import { applyThemeAnimated } from '../../app/theme';
+import { hapticsEnabled, setHapticsEnabled, haptic } from '../../lib/haptics';
 import { SelectField } from '../../components/SelectField';
 import { weekdayNames } from '../../lib/format';
 
@@ -50,7 +54,11 @@ export function PreferencesSection() {
             </button>
           </Notice>
         ) : (
-          <p className="text-sm text-ink-muted">Loading your preferences…</p>
+          <div role="status" aria-label="Loading your preferences" className="grid gap-4">
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+          </div>
         )
       ) : (
         <div className="grid gap-6">
@@ -100,10 +108,33 @@ export function PreferencesSection() {
             legend="Theme"
             value={data.theme}
             options={THEME_OPTIONS}
-            onChange={(theme) => save({ theme })}
+            onChange={(theme) => {
+              // The screen cross-fades to the new theme right away; the saved setting follows.
+              applyThemeAnimated(theme);
+              save({ theme });
+            }}
           />
         </div>
       )}
     </Card>
+  );
+}
+
+/** This device only: touch feedback on and off (Android vibrates; iPhone can't). */
+export function HapticsSwitch() {
+  const [on, setOn] = useState(hapticsEnabled);
+  return (
+    <div className="overflow-hidden rounded-card border border-line bg-surface">
+      <Switch
+        label="Haptic feedback"
+        description="A light tap when you check in. Only on this device, and only where the phone can vibrate."
+        checked={on}
+        onCheckedChange={(next) => {
+          setHapticsEnabled(next);
+          setOn(next);
+          if (next) haptic('tick');
+        }}
+      />
+    </div>
   );
 }

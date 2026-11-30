@@ -34,6 +34,8 @@ import { useToday } from '../../lib/useToday';
 import { groupByIdentity, type HabitGroup, moveId, votesText } from './habit-list';
 import { HabitGroupList } from './HabitGroupList';
 import { HabitListCard } from './HabitListCard';
+import { EmptyState } from '../../components/EmptyState';
+import { TrayArt } from '../../components/illustrations';
 import { LoadState } from './LoadState';
 
 const FILTERS: readonly HabitStatus[] = ['active', 'paused', 'archived'];
@@ -42,10 +44,16 @@ const FILTER_LABELS: Record<HabitStatus, string> = {
   paused: 'Paused',
   archived: 'Archived',
 };
-const EMPTY_FILTER: Record<HabitStatus, string> = {
-  active: 'No active habits.',
-  paused: 'No paused habits. Pausing a habit stops its due days, so no misses build up.',
-  archived: 'No archived habits. Archiving hides a habit from Today and keeps its history.',
+const EMPTY_FILTER: Record<HabitStatus, { title: string; hint?: string }> = {
+  active: { title: 'No active habits.' },
+  paused: {
+    title: 'No paused habits.',
+    hint: 'Pausing a habit stops its due days, so no misses build up.',
+  },
+  archived: {
+    title: 'No archived habits.',
+    hint: 'Archiving hides a habit from Today and keeps its history.',
+  },
 };
 
 const LAWS = [
@@ -261,9 +269,9 @@ export function HabitsPage() {
             />
 
             {groups.length === 0 && (
-              <p className="rounded-card border border-line bg-surface p-4 text-sm text-ink-muted">
-                {EMPTY_FILTER[filter]}
-              </p>
+              <EmptyState art={<TrayArt />} title={EMPTY_FILTER[filter].title}>
+                {EMPTY_FILTER[filter].hint}
+              </EmptyState>
             )}
 
             {groups.map((group) => {

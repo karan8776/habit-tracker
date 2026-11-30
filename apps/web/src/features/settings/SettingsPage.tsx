@@ -1,36 +1,68 @@
-import { ApiStatusIndicator } from '../../components/ApiStatusIndicator';
-import { Card } from '../../components/Card';
+import { THEMES } from '@habit/shared';
+import { useProfile, useSessions, useSettings } from '../../api/account';
+import { useCurrentAccount } from '../../app/auth/auth-context';
+import { InstallCard } from '../../components/InstallCard';
+import { ListGroup, ListRow } from '../../components/ListGroup';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { AccountSection } from './AccountSection';
-import { BackupPanel } from './BackupPanel';
-import { DeleteAccountSection } from './DeleteAccountSection';
-import { DevicesSection } from './DevicesPage';
-import { PreferencesSection } from './PreferencesSection';
+import {
+  DataIcon,
+  DevicesIcon,
+  IdentityIcon,
+  InfoIcon,
+  PreferencesIcon,
+} from '../../components/icons';
 
-/** Account, preferences, devices and data (docs/04-ux-and-navigation.md §2.7). */
+const THEME_LABELS = { system: 'System', light: 'Light', dark: 'Dark' } as const;
+
+/**
+ * Settings as an inset grouped list (docs/08-mobile-app-experience.md §4.8): every setting is
+ * one row, then one sub-page, away (docs/04-ux-and-navigation.md §2.7).
+ */
 export function SettingsPage() {
+  const remembered = useCurrentAccount();
+  const profile = useProfile();
+  const user = profile.data ?? remembered;
+  const settings = useSettings();
+  const sessions = useSessions();
+  const theme = settings.data && THEMES.includes(settings.data.theme) ? settings.data.theme : null;
+
   return (
     <>
       <ScreenHeader title="Settings" sync />
 
-      <div className="space-y-4">
-        <AccountSection />
-        <PreferencesSection />
-        <DevicesSection />
+      <div className="space-y-6">
+        <InstallCard />
 
-        <BackupPanel />
+        <ListGroup label="Settings">
+          <ListRow
+            to="/settings/account"
+            icon={<IdentityIcon className="size-6" />}
+            label="Account"
+            value={user.name ?? user.email}
+          />
+          <ListRow
+            to="/settings/devices"
+            icon={<DevicesIcon className="size-6" />}
+            label="Devices"
+            value={sessions.data && `${sessions.data.length}`}
+          />
+          <ListRow
+            to="/settings/preferences"
+            icon={<PreferencesIcon className="size-6" />}
+            label="Preferences"
+            value={theme && THEME_LABELS[theme]}
+          />
+          <ListRow
+            to="/settings/data"
+            icon={<DataIcon className="size-6" />}
+            label="Data"
+            value="Export · Import"
+          />
+        </ListGroup>
 
-        <DeleteAccountSection />
-
-        <Card title="About">
-          <p className="text-sm text-ink-muted">
-            A habit tracker built on the ideas in <em>Atomic Habits</em> by James Clear.
-          </p>
-          <div className="mt-4 border-t border-line pt-4">
-            <h3 className="mb-2 text-sm font-medium text-ink-muted">System status</h3>
-            <ApiStatusIndicator />
-          </div>
-        </Card>
+        <ListGroup label="About">
+          <ListRow to="/settings/about" icon={<InfoIcon className="size-6" />} label="About" />
+        </ListGroup>
       </div>
     </>
   );

@@ -72,10 +72,21 @@ export async function scrollPageTo(page: Page, y: number): Promise<void> {
     .toBe(y);
 }
 
-export async function openSettings(page: Page): Promise<void> {
+/**
+ * Opens the Settings tab, and from its list the sub-page named `section` (Account, Preferences…).
+ * Without a section it stays on the list.
+ */
+export async function openSettings(
+  page: Page,
+  section?: 'Account' | 'Devices' | 'Preferences' | 'Data' | 'About',
+): Promise<void> {
   await mainNav(page).getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Monday' })).toBeVisible();
+  if (!section) return;
+  await page.getByRole('list', { name: 'Settings' }).getByRole('link', { name: section }).click();
+  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
+  if (section === 'Preferences')
+    await expect(page.getByRole('radio', { name: 'Monday' })).toBeVisible();
 }
 
 const next = (page: Page) => page.getByRole('button', { name: 'Next' }).click();
@@ -377,4 +388,19 @@ export async function settledTop(locator: Locator): Promise<number> {
 export async function centreOf(locator: Locator): Promise<Point> {
   const box = (await locator.boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/**
+ * Waits until the service worker controls the page, so the app can open offline. A page that
+ * loaded before the worker activated isn't controlled until it reloads, so reload once if needed
+ * (the app's data is already on the server or in the outbox, so nothing is lost).
+ */
+export async function waitForServiceWorker(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  if (await page.evaluate(() => navigator.serviceWorker.controller === null)) {
+    await page.reload();
+  }
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }

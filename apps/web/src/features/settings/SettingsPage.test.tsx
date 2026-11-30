@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { rememberedAccount } from '../../api/auth-session';
+import { hapticsEnabled, setHapticsEnabled } from '../../lib/haptics';
 import { signedInApi, testSessions, testUser } from '../../test/mock-api';
 import { renderApp } from '../../test/render-app';
 
@@ -16,9 +17,11 @@ const forbidden = (path: string) => ({
   },
 });
 
-async function openSettings() {
-  const view = renderApp('/settings');
-  await screen.findByRole('radio', { name: 'Monday' });
+/** A settings sub-page (docs/08-mobile-app-experience.md §4.8), once it has loaded. */
+async function openSettings(page: 'preferences' | 'account' = 'preferences') {
+  const view = renderApp(`/settings/${page}`);
+  if (page === 'preferences') await screen.findByRole('radio', { name: 'Monday' });
+  else await screen.findByRole('button', { name: 'Edit profile' });
   return view;
 }
 
@@ -26,6 +29,25 @@ function setOnline(online: boolean) {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
   window.dispatchEvent(new Event(online ? 'online' : 'offline'));
 }
+
+describe('Settings', () => {
+  it('lists every setting one tap from the Settings tab', async () => {
+    signedInApi();
+    renderApp('/settings');
+    const list = await screen.findByRole('list', { name: 'Settings' });
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('href')),
+    ).toEqual([
+      '/settings/account',
+      '/settings/devices',
+      '/settings/preferences',
+      '/settings/data',
+    ]);
+    expect(await within(list).findByText('System')).toBeInTheDocument();
+  });
+});
 
 describe('Settings → Preferences', () => {
   it('saves a change straight away and applies the theme', async () => {
@@ -39,6 +61,17 @@ describe('Settings → Preferences', () => {
     expect(api.callsTo('PATCH /me/settings')[0]!.body).toEqual({ theme: 'dark' });
     await waitFor(() => expect(document.documentElement.dataset['theme']).toBe('dark'));
     expect(await screen.findByRole('status', { name: 'Sync status: Synced' })).toBeInTheDocument();
+  });
+
+  it('turns haptic feedback off on this device', async () => {
+    signedInApi();
+    await openSettings();
+    const haptics = screen.getByRole('switch', { name: /Haptic feedback/ });
+    expect(haptics).toBeChecked();
+    await userEvent.click(haptics);
+    expect(haptics).not.toBeChecked();
+    expect(hapticsEnabled()).toBe(false);
+    setHapticsEnabled(true);
   });
 
   it('sends only the field that changed', async () => {
@@ -102,7 +135,7 @@ describe('Settings → Account', () => {
     const api = signedInApi({
       'PATCH /me': ({ body }) => ({ body: { ...testUser, ...(body as object) } }),
     });
-    await openSettings();
+    await openSettings('account');
     expect(screen.getByText(testUser.email)).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
@@ -119,7 +152,7 @@ describe('Settings → Account', () => {
 
   it('asks for the password to change the email, and shows a wrong one on the field', async () => {
     const api = signedInApi({ 'PATCH /me': forbidden('currentPassword') });
-    await openSettings();
+    await openSettings('account');
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
     const email = screen.getByLabelText('Email');
@@ -140,7 +173,7 @@ describe('Settings → Account', () => {
 
   it('changes the password', async () => {
     const api = signedInApi({ 'POST /auth/password/change': { status: 204 } });
-    await openSettings();
+    await openSettings('account');
 
     await userEvent.click(screen.getByRole('button', { name: 'Change password' }));
     await userEvent.type(screen.getByLabelText('Current password'), 'old password');
@@ -158,7 +191,7 @@ describe('Settings → Account', () => {
 
   it('logs out and removes the account from the device', async () => {
     const api = signedInApi();
-    const { router } = await openSettings();
+    const { router } = await openSettings('account');
 
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
 
@@ -170,9 +203,11 @@ describe('Settings → Account', () => {
 
   it('warns before logging out with changes that haven’t synced', async () => {
     signedInApi();
-    await openSettings();
+    const { router } = await openSettings();
     setOnline(false);
     await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+    await act(() => router.navigate('/settings/account'));
+    await screen.findByRole('button', { name: 'Edit profile' });
 
     await userEvent.click(screen.getByRole('button', { name: 'Log out' }));
     expect(screen.getByText(/1 change hasn’t synced yet/)).toBeInTheDocument();
@@ -182,7 +217,7 @@ describe('Settings → Account', () => {
 
   it('disables online-only actions while offline', async () => {
     signedInApi();
-    await openSettings();
+    await openSettings('account');
     setOnline(false);
     expect(await screen.findAllByText('Available when online')).not.toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Edit profile' })).toBeDisabled();
@@ -196,7 +231,7 @@ describe('Settings → Delete account', () => {
     const api = signedInApi({
       'DELETE /me': () => (attempts++ === 0 ? forbidden('password') : { status: 204 }),
     });
-    const { router } = await openSettings();
+    const { router } = await openSettings('account');
 
     await userEvent.click(screen.getByRole('button', { name: 'Delete account…' }));
     const password = screen.getByLabelText('Enter your password to confirm');

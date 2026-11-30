@@ -247,7 +247,7 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - [x] **UX-6 · Habits list** `M`: mini heatmap + consistency + never-miss-twice per card (UX §2.2), segmented filter, drag to reorder, "+" menu
 - [x] **UX-7 · Habit & identity detail** `M`: colour hero (shared element), "⋯" actions, segmented sections, animated stats, week sheet with 44 px days
 - [x] **UX-8 · Focused flows** `L`: Designer, identity form and slip-up flow full screen with step transitions, sticky action bar above the keyboard, preview peek, pickers as sheets, reusable `StepFlow` for Phase 5
-- [ ] **UX-9 · Settings, sign-in, install & loading** `M`: grouped settings with sub-pages and switches, polished auth screens, install card + iOS splash screens + manifest shortcuts, skeletons and illustrated empty states
+- [x] **UX-9 · Settings, sign-in, install & loading** `M`: grouped settings with sub-pages and switches, polished auth screens, install card + iOS splash screens + manifest shortcuts, skeletons and illustrated empty states
 
 **Done when:** every story's "done when" in [08 §6](08-mobile-app-experience.md#6-stories) holds on an iPhone and an Android phone (browser and installed), light and dark, with reduced motion on and off, and the laptop layout still works.
 

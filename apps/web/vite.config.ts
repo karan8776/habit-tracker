@@ -30,8 +30,45 @@ export default defineConfig(({ mode }) => {
           theme_color: '#f6f8f7',
           background_color: '#f6f8f7',
           display: 'standalone',
+          // A stable identity, so changing start_url later doesn't make browsers see a new app.
+          id: '/',
           start_url: '/',
           scope: '/',
+          categories: ['health', 'lifestyle', 'productivity'],
+          // Long-press the home-screen icon (Android, desktop).
+          shortcuts: [
+            {
+              name: 'Check in',
+              short_name: 'Check in',
+              description: 'See today’s habits and check them in',
+              url: '/',
+              icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'New habit',
+              short_name: 'New habit',
+              description: 'Design a new habit',
+              url: '/habits/new',
+              icons: [{ src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
+          // The richer install dialog (Android, desktop Chrome).
+          screenshots: [
+            {
+              src: 'screenshots/log-in-narrow.png',
+              sizes: '540x960',
+              type: 'image/png',
+              form_factor: 'narrow',
+              label: 'Log in',
+            },
+            {
+              src: 'screenshots/log-in-wide.png',
+              sizes: '1280x720',
+              type: 'image/png',
+              form_factor: 'wide',
+              label: 'Log in',
+            },
+          ],
           icons: [
             { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
             { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
@@ -45,6 +82,8 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+          // Splash screens are only used by iOS when it launches the app: not worth caching.
+          globIgnores: ['splash/**', 'screenshots/**'],
           navigateFallback: '/index.html',
           // API calls always go to the network. Never answer them with the cached app shell.
           navigateFallbackDenylist: [/^\/api\//],

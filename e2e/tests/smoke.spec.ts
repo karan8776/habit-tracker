@@ -22,6 +22,7 @@ test.describe('Smoke test', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Habits' })).toBeVisible();
 
     await mainNav(page).getByRole('link', { name: 'Settings' }).click();
+    await page.getByRole('list', { name: 'About' }).getByRole('link', { name: 'About' }).click();
     await expect(page.getByText('API: healthy')).toBeVisible();
   });
 

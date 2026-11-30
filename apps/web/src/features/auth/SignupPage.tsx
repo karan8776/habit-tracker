@@ -13,7 +13,7 @@ import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import { TextField } from '../../components/TextField';
 import { authErrorMessage } from './auth-errors';
-import { AuthLayout } from './AuthLayout';
+import { AuthLayout, AuthSubmit } from './AuthLayout';
 import { PasswordStrengthMeter } from './PasswordStrengthMeter';
 
 /** The same rules as the API (shared schemas). An empty name means "no name". */
@@ -90,6 +90,8 @@ export function SignupPage() {
         <TextField
           label="Name (optional)"
           autoComplete="name"
+          autoCapitalize="words"
+          enterKeyHint="next"
           error={errors.name?.message}
           {...register('name')}
         />
@@ -98,6 +100,10 @@ export function SignupPage() {
           type="email"
           autoComplete="email"
           inputMode="email"
+          enterKeyHint="next"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           error={errors.email?.message}
           {...register('email')}
         />
@@ -105,6 +111,7 @@ export function SignupPage() {
           label="Password"
           type="password"
           autoComplete="new-password"
+          enterKeyHint="go"
           error={errors.password?.message}
           hint={<PasswordStrengthMeter password={password} />}
           {...register('password')}
@@ -115,10 +122,12 @@ export function SignupPage() {
           device). You can change it later in Settings.
         </p>
 
-        <Button type="submit" busy={isSubmitting} disabled={!online}>
-          Create account
-        </Button>
-        {!online && <p className="text-center text-sm text-ink-muted">Available when online</p>}
+        <AuthSubmit>
+          <Button type="submit" busy={isSubmitting} disabled={!online}>
+            Create account
+          </Button>
+          {!online && <p className="text-center text-sm text-ink-muted">Available when online</p>}
+        </AuthSubmit>
       </form>
     </AuthLayout>
   );

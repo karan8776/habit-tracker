@@ -35,3 +35,14 @@ function syncThemeColor(theme: Theme): void {
       : tags.find((tag) => tag.getAttribute('media')?.includes(theme))?.dataset['scheme'];
   for (const tag of tags) tag.content = forced ?? tag.dataset['scheme']!;
 }
+
+/**
+ * Applies a theme the person just chose with a cross-fade of the whole screen (a view
+ * transition, docs/08-mobile-app-experience.md §4.8). Without view transitions, or with reduced
+ * motion, it simply switches.
+ */
+export function applyThemeAnimated(theme: Theme): void {
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (typeof document.startViewTransition !== 'function' || reduced) return applyTheme(theme);
+  document.startViewTransition(() => applyTheme(theme));
+}
