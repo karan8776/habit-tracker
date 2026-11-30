@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  peekDragOutcome,
   PULL_MAX_PX,
   PULL_REFRESH_PX,
   pullDistance,
   pullOutcome,
   sheetDragOutcome,
   startsAtScreenEdge,
+  stepDirection,
   swipeOutcome,
   toastSwipeOutcome,
 } from './gestures';
@@ -112,5 +114,39 @@ describe('pull to refresh', () => {
     // About 90 px of finger travel gets there.
     expect(pullOutcome(pullDistance(85))).toBe('cancel');
     expect(pullOutcome(pullDistance(90))).toBe('refresh');
+  });
+});
+
+describe('peekDragOutcome', () => {
+  const travel = 400;
+
+  it('opens once dragged up a quarter of the way, and goes back below that', () => {
+    expect(peekDragOutcome({ offset: -99, velocity: 0, travel, open: false })).toBe('closed');
+    expect(peekDragOutcome({ offset: -100, velocity: 0, travel, open: false })).toBe('open');
+    // Dragging a closed peek down does nothing.
+    expect(peekDragOutcome({ offset: 200, velocity: 0, travel, open: false })).toBe('closed');
+  });
+
+  it('closes once dragged down a quarter of the way', () => {
+    expect(peekDragOutcome({ offset: 99, velocity: 0, travel, open: true })).toBe('open');
+    expect(peekDragOutcome({ offset: 100, velocity: 0, travel, open: true })).toBe('closed');
+    expect(peekDragOutcome({ offset: -50, velocity: 0, travel, open: true })).toBe('open');
+  });
+
+  it('a flick decides on its own: up opens, down closes', () => {
+    expect(peekDragOutcome({ offset: -10, velocity: -600, travel, open: false })).toBe('open');
+    expect(peekDragOutcome({ offset: 10, velocity: 600, travel, open: true })).toBe('closed');
+    // A flick back the other way wins over the distance.
+    expect(peekDragOutcome({ offset: -300, velocity: 600, travel, open: false })).toBe('closed');
+    expect(peekDragOutcome({ offset: 300, velocity: -600, travel, open: true })).toBe('open');
+  });
+});
+
+describe('stepDirection', () => {
+  it('forward comes from the right, back from the left', () => {
+    expect(stepDirection(2, 3)).toBe(1);
+    expect(stepDirection(2, 8)).toBe(1);
+    expect(stepDirection(3, 0)).toBe(-1);
+    expect(stepDirection(4, 4)).toBe(0);
   });
 });

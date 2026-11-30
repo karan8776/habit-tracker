@@ -132,3 +132,33 @@ export function pullDistance(pulled: number): number {
 export function pullOutcome(distance: number): 'refresh' | 'cancel' {
   return distance >= PULL_REFRESH_PX ? 'refresh' : 'cancel';
 }
+
+/* ---------- A flow's preview peek (§4.6): drag it up to open, down to close ---------- */
+
+/** A peek opens (or closes) once dragged this share of the way between its two positions. */
+export const PEEK_TOGGLE_DISTANCE = 0.25;
+
+/**
+ * Letting go of a peek dragged by its handle (`offset`: how far it moved, down is positive;
+ * `travel`: the distance between closed and open). A flick decides on its own, up opens and down
+ * closes; otherwise it changes once dragged a quarter of the way, and goes back if not.
+ */
+export function peekDragOutcome({
+  offset,
+  velocity,
+  travel,
+  open,
+}: Release & { travel: number; open: boolean }): 'open' | 'closed' {
+  if (velocity <= -FLICK_VELOCITY) return 'open';
+  if (velocity >= FLICK_VELOCITY) return 'closed';
+  const moved = travel * PEEK_TOGGLE_DISTANCE;
+  if (open) return offset >= moved ? 'closed' : 'open';
+  return -offset >= moved ? 'open' : 'closed';
+}
+
+/* ---------- Steps in a flow (§4.6): which way the next one slides in ---------- */
+
+/** 1: the new step comes from the right (forward); -1: from the left (back); 0: no move. */
+export function stepDirection(from: number, to: number): -1 | 0 | 1 {
+  return to > from ? 1 : to < from ? -1 : 0;
+}

@@ -18,7 +18,7 @@ import {
   weekProgress,
 } from '@habit/shared';
 import { AnimatePresence, m } from 'motion/react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useProfile, useSettings } from '../../api/account';
 import { useHabits } from '../../api/designer';
 import { useSlipUps } from '../../api/slip-ups';
@@ -30,7 +30,9 @@ import { CheckIcon, CloudOffIcon, SyncIcon, WarningIcon } from '../../components
 import { TRANSITION } from '../../components/motion/transitions';
 import { PullIndicator, type PullResult } from '../../components/PullIndicator';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { useToast } from '../../components/toast-context';
 import { formatDay } from '../../lib/format';
+import { useAppNavigate } from '../../lib/useAppNavigate';
 import { usePullToRefresh } from '../../lib/usePullToRefresh';
 import { swipeHint } from '../../lib/useSwipeAction';
 import { useToday } from '../../lib/useToday';
@@ -38,6 +40,7 @@ import { LoadState } from '../designer/LoadState';
 import { SlipUpSheet } from '../slip-ups/SlipUpSheet';
 import { CheckInSheet } from './CheckInSheet';
 import { RecoveryBanners } from './RecoveryBanner';
+import { takeHighlight } from './highlight';
 import { DAY_PART_LABELS } from './today-text';
 import { TodayHabitCard } from './TodayHabitCard';
 import { TodaySummary } from './TodaySummary';
@@ -94,6 +97,7 @@ export function TodayPage() {
   // The one-time swipe hint, decided once per visit (the card that shows it remembers it).
   const [hintPending] = useState(swipeHint.pending);
   const pull = usePullToRefresh(useSyncNow());
+  const highlight = useSavedHabit();
 
   const header = (summary: ReactNode) => (
     <>
@@ -251,6 +255,7 @@ export function TodayPage() {
                         dayStatus(habit, log, yesterday, today) === 'unlogged'
                       }
                       hint={habit.id === hinted}
+                      highlight={habit.id === highlight}
                       onCheck={() => check(habit)}
                       onComplete={() => complete(habit)}
                       onMinimum={
@@ -304,6 +309,26 @@ export function TodayPage() {
       </AnimatePresence>
     </>
   );
+}
+
+/**
+ * Coming from the Designer, which just saved a new habit due today: the habit to highlight, and a
+ * toast that says it's saved (with a way to its page, where the saved Habit Card is).
+ */
+function useSavedHabit(): string | undefined {
+  const [habitId] = useState(takeHighlight);
+  const toast = useToast();
+  const navigate = useAppNavigate();
+  const shown = useRef(false);
+  useEffect(() => {
+    if (!habitId || shown.current) return;
+    shown.current = true;
+    toast.show({
+      message: 'Habit saved. It syncs to your other devices.',
+      action: { label: 'Open', onClick: () => void navigate(`/habits/${habitId}`) },
+    });
+  }, [habitId, navigate, toast]);
+  return habitId;
 }
 
 /** Nothing to check in: a calm card, never a blank screen. */

@@ -1,5 +1,5 @@
 import type { Habit } from '@habit/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { signedInApi } from '../../test/mock-api';
@@ -246,6 +246,31 @@ describe('Identities', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Save identity' }));
     expect(await screen.findByText(/Write who you want to become/)).toBeInTheDocument();
     expect(api.callsTo('PUT /identities/:id')).toHaveLength(0);
+  });
+
+  it('× asks before throwing away what was typed (and leaves at once when nothing was)', async () => {
+    setup({ identities: [], habits: [] });
+    const { router } = renderApp('/identities/new');
+    await userEvent.type(await screen.findByLabelText('Identity statement'), 'I am a reader');
+    await userEvent.click(screen.getByRole('link', { name: 'Close' }));
+    const ask = screen.getByRole('dialog', { name: 'Discard this identity?' });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep writing' }));
+    expect(screen.getByLabelText('Identity statement')).toHaveValue('I am a reader');
+    expect(router.state.location.pathname).toBe('/identities/new');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Close' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Discard this identity?' })).getByRole('button', {
+        name: 'Discard',
+      }),
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'Habits' })).toBeInTheDocument();
+
+    await act(() => router.navigate('/identities/new'));
+    await screen.findByLabelText('Identity statement');
+    await userEvent.click(screen.getByRole('link', { name: 'Close' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Habits' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('edits with If-Match, lists its habits, archives and restores', async () => {

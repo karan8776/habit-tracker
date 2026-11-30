@@ -53,6 +53,7 @@ export function SlipUpPage() {
           date={date}
           today={today}
           plans={plans.data ?? []}
+          headingLevel={2}
           onClose={() => void navigate(`/habits/${data.id}`)}
         />
       )}

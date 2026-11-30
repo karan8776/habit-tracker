@@ -121,11 +121,19 @@ export async function designBuildHabit(
   await step(page, 'Habit Card');
 }
 
-/** Designs a daily build habit (see designBuildHabit) and saves it. Ends on the habit's page. */
+/**
+ * Designs a daily build habit (see designBuildHabit) and saves it: Today opens with it (and a
+ * "Habit saved" toast), then its page from the toast. Ends on the habit's page.
+ */
 export async function createBuildHabit(page: Page, options: DesignOptions = {}): Promise<void> {
   await designBuildHabit(page, options);
   await page.getByRole('button', { name: 'Save habit' }).click();
   await expect(page.getByText(/Habit saved/)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { level: 1, name: options.name ?? 'Read', exact: true }),
+  ).toBeVisible();
 }
 
 interface DeviceState {

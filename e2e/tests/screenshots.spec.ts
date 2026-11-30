@@ -17,6 +17,7 @@ test('phone screenshots of the key screens', async ({ page }, testInfo) => {
 
   await signUp(page);
   await createBuildHabit(page);
+  const habitPage = new URL(page.url()).pathname;
   await mainNav(page).getByRole('link', { name: 'Today' }).click();
   await page.getByRole('button', { name: 'Mark Read done' }).click();
   // The check-in toast covers the list: let it go before taking pictures.
@@ -53,6 +54,34 @@ test('phone screenshots of the key screens', async ({ page }, testInfo) => {
     await page.goto('/habits/new');
     await expect(page.getByRole('heading', { level: 2, name: 'Identity' })).toBeVisible();
     await shoot(page, `${theme}-5-designer`);
+    // The Habit Card preview, opened from its peek above the buttons.
+    const preview = page.getByRole('button', { name: 'Preview' });
+    await preview.click();
+    await expect(preview).toHaveAttribute('aria-expanded', 'true');
+    await shoot(page, `${theme}-5b-designer-preview`);
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveAttribute('aria-expanded', 'false');
+    // Basics: choice chips, and the icon and colour rows that open grid sheets.
+    await page.getByRole('radio', { name: 'Skip for now' }).check();
+    await page.getByRole('button', { name: 'Next' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Basics' })).toBeVisible();
+    await shoot(page, `${theme}-5c-designer-basics`);
+    await page.getByRole('button', { name: /^Icon/ }).click();
+    await expect(page.getByRole('dialog', { name: 'Icon' })).toBeVisible();
+    await shoot(page, `${theme}-5d-icon-sheet`);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    // × with a draft asks first. Discarding it leaves the next pass a fresh Designer.
+    await page.getByRole('link', { name: 'Close' }).click();
+    await expect(page.getByRole('dialog', { name: 'Leave the Designer?' })).toBeVisible();
+    await shoot(page, `${theme}-5e-designer-leave`);
+    await page.getByRole('button', { name: 'Discard draft' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Habits' })).toBeVisible();
+
+    // The slip-up flow's first step, on its own page.
+    await page.goto(habitPage.replace('/habits/', '/slip/'));
+    await expect(page.getByRole('heading', { level: 2, name: 'What happened?' })).toBeVisible();
+    await shoot(page, `${theme}-5f-slip-up-flow`);
 
     await page.goto('/settings');
     await expect(page.getByText('API: healthy')).toBeVisible();

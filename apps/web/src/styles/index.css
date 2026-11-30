@@ -178,6 +178,40 @@
   --animate-burst: burst 600ms var(--ease-enter) both;
   /* Confetti (components/motion/Confetti.tsx; each piece sets its duration). Motion-safe only. */
   --animate-confetti: confetti 1s ease-out both;
+  /* A habit just designed, on Today: a ring in its colour that settles round it, then fades. */
+  --animate-highlight: highlight 2.4s var(--ease-standard) both;
+  /* The same with reduced motion: it only fades in and out. */
+  --animate-highlight-fade: highlight-fade 2.4s var(--ease-standard) both;
+
+  @keyframes highlight {
+    from {
+      opacity: 0;
+      scale: 1.06;
+    }
+    15% {
+      opacity: 1;
+      scale: 1;
+    }
+    70% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
+
+  @keyframes highlight-fade {
+    from {
+      opacity: 0;
+    }
+    15%,
+    70% {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
 
   /* From under the button, out, growing then shrinking away. */
   @keyframes burst {
@@ -298,10 +332,41 @@
   }
 
   :root:has([data-action-bar]) & {
-    bottom: calc(
-      var(--keyboard-inset, 0px) + 3.5rem + 1px +
-        max(0.75rem, calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px))) + 0.75rem
-    );
+    bottom: calc(var(--action-bar-top) + 0.75rem);
+  }
+
+  /* Above a flow's preview peek too (components/PeekPanel.tsx: its handle is 52 px). */
+  :root:has([data-action-bar]):has([data-peek]) & {
+    bottom: calc(var(--action-bar-top) + 52px + 0.75rem);
+  }
+}
+
+/* Sits right on top of a flow's ActionBar (the preview peek), so on top of the keyboard too. */
+@utility bottom-above-action-bar {
+  bottom: var(--action-bar-top, 0px);
+}
+
+/*
+ * Out of the way while the user types (a text field has focus: on a phone the keyboard is up, and
+ * the room above it is short): it fades and drops a little, and can't be tapped. The preview peek.
+ */
+@utility away-while-typing {
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    translate var(--duration-base) var(--ease-standard),
+    visibility 0s;
+
+  :root:has(:is(input:not([type='radio'], [type='checkbox']), textarea):focus) & {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity var(--duration-fast) var(--ease-standard),
+      translate var(--duration-base) var(--ease-standard),
+      visibility 0s var(--duration-fast);
+
+    @media (prefers-reduced-motion: no-preference) {
+      translate: 0 1rem;
+    }
   }
 }
 
@@ -473,6 +538,14 @@
   }
   :root:has([data-action-bar]) {
     scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom) + var(--keyboard-inset, 0px));
+    /*
+     * The top of a flow's ActionBar, from the bottom of the screen: it rides on the keyboard, and
+     * is its padding, a 44 px button and its border tall (components/ActionBar.tsx).
+     */
+    --action-bar-top: calc(
+      var(--keyboard-inset, 0px) + 3.5rem + 1px +
+        max(0.75rem, calc(env(safe-area-inset-bottom) - var(--keyboard-inset, 0px)))
+    );
   }
 
   /*

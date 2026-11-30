@@ -1,4 +1,4 @@
-import { MISSING_TWO_MINUTE_VERSION, toLocalDate } from '@habit/shared';
+import { addDays, MISSING_TWO_MINUTE_VERSION, toLocalDate } from '@habit/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -84,7 +84,8 @@ describe('Designer: a new build habit', () => {
       active: true,
     });
     expect(backend.state.plans).toHaveLength(1);
-    // The habit's page lists it.
+    // The habit's page (from the saved toast on Today) lists it.
+    await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
     expect(
       await screen.findByText(
         'If I’m exhausted after work, then I will do only the 2-minute version.',
@@ -92,8 +93,8 @@ describe('Designer: a new build habit', () => {
     ).toBeInTheDocument();
   });
 
-  it('creates an identity and a habit end to end, then shows the saved habit', async () => {
-    const backend = designerRoutes();
+  it('creates an identity and a habit end to end, then shows it on Today, highlighted', async () => {
+    const backend = trackerRoutes({ identities: [], habits: [], entries: [] });
     const api = signedInApi(backend.routes);
     const { router } = await openNewHabit();
 
@@ -103,8 +104,13 @@ describe('Designer: a new build habit', () => {
     expect(within(card).getByText('2-minute version: Read one page.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Save habit' }));
 
+    // Today, with the new habit in its list (and highlighted), and a toast that says it's saved.
     expect(await screen.findByText(/Habit saved/)).toBeInTheDocument();
-    expect(router.state.location.pathname).toMatch(/^\/habits\/[0-9a-f-]{36}$/);
+    expect(router.state.location.pathname).toBe('/');
+    const today = await screen.findByRole('list', { name: 'Today’s habits' });
+    expect(within(today).getByRole('link', { name: 'Read' })).toBeInTheDocument();
+    // The flow is done: back doesn't reopen it.
+    expect(router.state.historyAction).toBe('REPLACE');
     await waitFor(() => expect(api.callsTo('PUT /habits/:id')).toHaveLength(1));
     // In order: the identity first, then the habit that votes for it.
     const identityCall = api.callsTo('PUT /identities/:id')[0]!;
@@ -124,6 +130,40 @@ describe('Designer: a new build habit', () => {
       startDate: toLocalDate(),
     });
     expect(backend.state.habits).toHaveLength(1);
+
+    // The toast opens the saved habit, with its Habit Card.
+    await userEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Read' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toMatch(/^\/habits\/[0-9a-f-]{36}$/);
+  });
+
+  it('a new habit that isn’t due today opens its page instead', async () => {
+    signedInApi(designerRoutes().routes);
+    const { router } = await openNewHabit();
+    await userEvent.click(screen.getByRole('radio', { name: 'Skip for now' }));
+    await next();
+    await userEvent.type(await screen.findByLabelText('Habit name'), 'Read');
+    await next();
+    await userEvent.type(await screen.findByLabelText('I will…'), 'read 10 pages');
+    fireEvent.change(screen.getByLabelText('At'), { target: { value: '21:30' } });
+    await userEvent.type(screen.getByLabelText('In'), 'bed');
+    await next();
+    await next();
+    await userEvent.type(await screen.findByLabelText('2-minute version'), 'Read one page');
+    await next();
+    await next();
+    await stepHeading('Schedule');
+    // Starting tomorrow.
+    fireEvent.change(screen.getByLabelText('Start date'), {
+      target: { value: addDays(toLocalDate(), 1) },
+    });
+    await next();
+    await next();
+    await stepHeading('Habit Card');
+    await userEvent.click(screen.getByRole('button', { name: 'Save habit' }));
+
+    expect(await screen.findByText(/Habit saved/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toMatch(/^\/habits\/[0-9a-f-]{36}$/);
     expect(screen.getByRole('heading', { level: 1, name: 'Read' })).toBeInTheDocument();
   });
 
@@ -186,7 +226,12 @@ describe('Designer: a new build habit', () => {
     await next();
     await userEvent.click(await screen.findByRole('button', { name: /Reading/ }));
     expect(screen.getByLabelText('Habit name')).toHaveValue('Read');
-    expect(screen.getByRole('radio', { name: 'Icon 📖' })).toBeChecked();
+    // The icon field opens a grid sheet, on the icon chosen.
+    await userEvent.click(screen.getByRole('button', { name: /^Icon/ }));
+    const icons = await screen.findByRole('dialog', { name: 'Icon' });
+    expect(within(icons).getByRole('radio', { name: 'Icon 📖' })).toBeChecked();
+    expect(within(icons).getByRole('radio', { name: 'Icon 📖' })).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
     await next();
     expect(
       await screen.findByRole('button', { name: 'Use example: read 10 pages' }),
@@ -205,6 +250,106 @@ describe('Designer: a new build habit', () => {
     expect(screen.getByRole('radio', { name: 'I am a reader' })).toBeChecked();
     expect(within(preview()).getByText('I am a reader')).toBeInTheDocument();
     expect(api.callsTo('PUT /identities/:id')).toHaveLength(0);
+  });
+});
+
+describe('Designer: the flow', () => {
+  it('shows its steps as a segmented progress: reached steps can be jumped to', async () => {
+    signedInApi();
+    await openNewHabit();
+    const steps = screen.getByRole('navigation', { name: 'Designer steps' });
+    expect(within(steps).getByText('Step 1 of 9')).toBeInTheDocument();
+    expect(within(steps).getByRole('button', { name: '1. Identity' })).toHaveAttribute(
+      'aria-current',
+      'step',
+    );
+    expect(within(steps).getByRole('button', { name: '2. Basics' })).toBeDisabled();
+
+    await userEvent.type(screen.getByLabelText('Identity statement'), 'I am a reader');
+    await next();
+    // The new step's heading takes focus.
+    expect(await stepHeading('Basics')).toHaveFocus();
+    expect(within(steps).getByText('Step 2 of 9')).toBeInTheDocument();
+    await userEvent.click(within(steps).getByRole('button', { name: '1. Identity' }));
+    expect(await stepHeading('Identity')).toHaveFocus();
+    expect(within(steps).getByRole('button', { name: '2. Basics' })).toBeEnabled();
+  });
+
+  it('× leaves at once without a draft', async () => {
+    signedInApi();
+    const { router } = await openNewHabit();
+    await userEvent.click(screen.getByRole('link', { name: 'Close' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Habits' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/habits');
+  });
+
+  it('× asks before leaving a draft, which stays on the device unless discarded', async () => {
+    signedInApi();
+    const first = await openNewHabit();
+    await userEvent.type(screen.getByLabelText('Identity statement'), 'I am a writer');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Close' }));
+    const ask = screen.getByRole('dialog', { name: 'Leave the Designer?' });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep designing' }));
+    expect(screen.getByLabelText('Identity statement')).toHaveValue('I am a writer');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Close' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Leave the Designer?' })).getByRole('button', {
+        name: 'Leave',
+      }),
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'Habits' })).toBeInTheDocument();
+    expect(first.router.state.location.pathname).toBe('/habits');
+    first.unmount();
+
+    // The draft was kept…
+    const second = renderApp('/habits/new');
+    expect(await screen.findByText('We restored your unsaved draft.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Identity statement')).toHaveValue('I am a writer');
+    // …until it's discarded on the way out.
+    await userEvent.click(screen.getByRole('link', { name: 'Close' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Leave the Designer?' })).getByRole('button', {
+        name: 'Discard draft',
+      }),
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'Habits' })).toBeInTheDocument();
+    second.unmount();
+    renderApp('/habits/new');
+    await stepHeading('Identity');
+    expect(screen.queryByText('We restored your unsaved draft.')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Identity statement')).toHaveValue('');
+  });
+
+  it('picks a colour from a grid sheet: a tap chooses it and closes the sheet', async () => {
+    signedInApi();
+    await openNewHabit();
+    await userEvent.click(screen.getByRole('radio', { name: 'Skip for now' }));
+    await next();
+    await stepHeading('Basics');
+    const colour = screen.getByRole('button', { name: /^Colour/ });
+    expect(colour).toHaveTextContent('Teal');
+    await userEvent.click(colour);
+    const sheet = await screen.findByRole('dialog', { name: 'Colour' });
+    expect(within(sheet).getByRole('radio', { name: 'Teal' })).toBeChecked();
+    await userEvent.click(within(sheet).getByRole('radio', { name: 'Violet' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(colour).toHaveTextContent('Violet');
+    expect(colour).toHaveFocus();
+  });
+
+  it('the Habit Card preview peeks above the buttons, and opens', async () => {
+    signedInApi();
+    await openNewHabit();
+    const handle = screen.getByRole('button', { name: 'Preview' });
+    expect(handle).toHaveAttribute('aria-expanded', 'false');
+    // Its content is always there for screen readers.
+    expect(preview()).toBeInTheDocument();
+    await userEvent.click(handle);
+    expect(handle).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard('{Escape}');
+    expect(handle).toHaveAttribute('aria-expanded', 'false');
   });
 });
 

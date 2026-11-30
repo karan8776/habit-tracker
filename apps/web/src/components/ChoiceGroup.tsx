@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { CheckIcon } from './icons';
 
 interface ChoiceGroupProps<T extends string | number> {
   legend: string;
@@ -8,7 +9,11 @@ interface ChoiceGroupProps<T extends string | number> {
   disabled?: boolean;
 }
 
-/** A row of radio buttons styled as a segmented control (keyboard: Tab, then arrow keys). */
+/**
+ * A choice of a few short options, as chips (docs/08-mobile-app-experience.md §4.6): the chosen one
+ * fills with the brand colour and gets a check mark. They're radio buttons (keyboard: Tab, then
+ * the arrow keys).
+ */
 export function ChoiceGroup<T extends string | number>({
   legend,
   value,
@@ -24,15 +29,19 @@ export function ChoiceGroup<T extends string | number>({
         {options.map((option) => (
           <label
             key={String(option.value)}
-            className="press relative inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-line px-4 text-sm font-medium has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand-strong has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand has-disabled:cursor-not-allowed has-disabled:opacity-60"
+            className="group press relative inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-surface px-4 text-sm font-medium hover:bg-surface-muted has-checked:border-brand has-checked:bg-brand has-checked:text-on-brand has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand has-disabled:cursor-not-allowed has-disabled:opacity-60"
           >
             <input
               type="radio"
               name={name}
-              // Invisible but covering the whole label: the real input takes the click and focus.
-              className="absolute inset-0 cursor-pointer appearance-none opacity-0 disabled:cursor-not-allowed"
+              // Invisible but covering the whole chip: the real input takes the click and focus.
+              className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0 disabled:cursor-not-allowed"
               checked={value === option.value}
               onChange={() => onChange(option.value)}
+            />
+            <CheckIcon
+              strokeWidth={3}
+              className="-ml-1 hidden size-4 shrink-0 group-has-checked:block"
             />
             {option.label}
           </label>

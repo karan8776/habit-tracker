@@ -17,18 +17,31 @@ import {
   suggestedThenResponse,
   WHAT_HAPPENED_MAX,
 } from '@habit/shared';
+import { m } from 'motion/react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { usePlannerActions } from '../../api/slip-ups';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
-import { ActionBar } from '../../components/ActionBar';
+import { TRANSITION } from '../../components/motion/transitions';
 import { Notice } from '../../components/Notice';
+import { StepFlow } from '../../components/StepFlow';
 import { TextAreaField } from '../../components/TextAreaField';
 import { TextField } from '../../components/TextField';
 import { CategoryChips } from './ObstaclePlanForm';
 import { designerStepUrl, LAW_QUESTIONS, OUTCOME_LABELS } from './planner-text';
 
-const STEPS = ['What happened?', 'Did a plan apply?', 'Which law was weakest?', 'Your next step'];
+const STEPS = [
+  { id: 'what', title: 'What happened?' },
+  { id: 'plan', title: 'Did a plan apply?' },
+  { id: 'law', title: 'Which law was weakest?' },
+  { id: 'next', title: 'Your next step' },
+] as const;
+
+/** Under each step's heading. */
+const STEP_PROMPTS: Partial<Record<(typeof STEPS)[number]['id'], string>> = {
+  what: 'Facts, not blame.',
+  law: 'Optional. Fix the design, not your willpower: which of these was the weak spot?',
+};
 
 type UsedOutcome = Exclude<PlanOutcome, 'no-plan'>;
 const OUTCOME_OPTIONS = (Object.keys(OUTCOME_LABELS) as UsedOutcome[]).map((value) => ({
@@ -47,15 +60,24 @@ export interface SlipUpFlowProps {
   plans: readonly ObstaclePlan[];
   /** Called when the user is done (after the confirmation) or cancels. */
   onClose: () => void;
+  /** The steps' headings: h3 in the sheet (under its title), h2 on the page. */
+  headingLevel?: 2 | 3;
 }
 
 /**
  * The slip-up flow (docs/modules/03-slip-up-planner.md §3.2), in 4 short steps: what happened →
  * did a plan apply → which law was weakest (optional) → the recovery action, with "Save as a new
  * if-then plan". Logged in one go (offline too), then a short confirmation links to the weakest
- * law's step in the Designer. Facts, not blame.
+ * law's step in the Designer. Facts, not blame. The steps slide like every flow's (StepFlow).
  */
-export function SlipUpFlow({ habit, date, today, plans, onClose }: SlipUpFlowProps) {
+export function SlipUpFlow({
+  habit,
+  date,
+  today,
+  plans,
+  onClose,
+  headingLevel = 3,
+}: SlipUpFlowProps) {
   const actions = usePlannerActions();
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -81,10 +103,10 @@ export function SlipUpFlow({ habit, date, today, plans, onClose }: SlipUpFlowPro
     ...active.filter((plan) => plan.category !== category),
   ];
 
+  // StepFlow moves focus to the new step's heading.
   const goTo = (next: number) => {
     setErrors({});
     setStep(next);
-    setTimeout(() => heading.current?.focus());
   };
 
   const checkStep = (): Record<string, string> => {
@@ -157,51 +179,61 @@ export function SlipUpFlow({ habit, date, today, plans, onClose }: SlipUpFlowPro
   };
 
   if (done) {
+    const Heading = headingLevel === 2 ? 'h2' : 'h3';
     return (
-      <section aria-labelledby={headingId} className="flex flex-col gap-4">
-        <h3 id={headingId} ref={heading} tabIndex={-1} className="font-semibold outline-none">
-          Logged. Every slip makes the system stronger.
-        </h3>
-        <p className="text-sm">
-          Your next step: <span className="font-medium">{recoveryAction.trim()}</span>
-        </p>
-        {done.planSaved && (
-          <p className="text-sm text-ink-muted">Saved as a new if-then plan for next time.</p>
-        )}
-        <div className="flex flex-wrap justify-end gap-2">
-          {done.law && habit.status !== 'archived' && (
-            <ButtonLink variant="secondary" to={designerStepUrl(habit.id, done.law)}>
-              Strengthen “{LAW_TITLES[habit.kind][done.law]}” in the Designer
-            </ButtonLink>
+      // It comes in like the next step would (StepFlow's slide; a fade with reduced motion),
+      // clipped so the sheet never scrolls sideways.
+      <div className="-mx-2 overflow-x-clip px-2">
+        <m.section
+          aria-labelledby={headingId}
+          className="flex flex-col gap-4"
+          initial={{ x: '30%', opacity: 0 }}
+          animate={{ x: '0%', opacity: 1 }}
+          transition={TRANSITION.enter}
+        >
+          <Heading
+            id={headingId}
+            ref={heading}
+            tabIndex={-1}
+            className={`outline-none ${headingLevel === 2 ? 'text-title-2' : 'text-headline'}`}
+          >
+            Logged. Every slip makes the system stronger.
+          </Heading>
+          <p className="text-sm">
+            Your next step: <span className="font-medium">{recoveryAction.trim()}</span>
+          </p>
+          {done.planSaved && (
+            <p className="text-sm text-ink-muted">Saved as a new if-then plan for next time.</p>
           )}
-          <Button onClick={onClose}>Done</Button>
-        </div>
-      </section>
+          <div className="flex flex-wrap justify-end gap-2">
+            {done.law && habit.status !== 'archived' && (
+              <ButtonLink variant="secondary" to={designerStepUrl(habit.id, done.law)}>
+                Strengthen “{LAW_TITLES[habit.kind][done.law]}” in the Designer
+              </ButtonLink>
+            )}
+            <Button onClick={onClose}>Done</Button>
+          </div>
+        </m.section>
+      </div>
     );
   }
 
+  const last = step === STEPS.length - 1;
   return (
-    <form
-      noValidate
-      aria-labelledby={headingId}
-      className="flex flex-col gap-5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        next();
-      }}
+    <StepFlow
+      label="Slip-up steps"
+      steps={STEPS}
+      step={STEPS[step]!.id}
+      headingLevel={headingLevel}
+      description={STEP_PROMPTS[STEPS[step]!.id]}
+      onNext={next}
+      nextLabel={last ? 'Save' : 'Next'}
+      onBack={() => goTo(step - 1)}
+      onCancel={onClose}
+      footer={errors['form'] && <Notice tone="warning">{errors['form']}</Notice>}
     >
-      <div>
-        <p className="text-xs text-ink-muted">
-          Step {step + 1} of {STEPS.length}
-        </p>
-        <h3 id={headingId} ref={heading} tabIndex={-1} className="font-semibold outline-none">
-          {STEPS[step]}
-        </h3>
-      </div>
-
       {step === 0 && (
         <>
-          <p className="text-sm text-ink-muted">Facts, not blame.</p>
           <div>
             <CategoryChips legend="What got in the way?" value={category} onChange={setCategory} />
             <FieldError message={errors['category']} />
@@ -253,9 +285,6 @@ export function SlipUpFlow({ habit, date, today, plans, onClose }: SlipUpFlowPro
 
       {step === 2 && (
         <>
-          <p className="text-sm text-ink-muted">
-            Optional. Fix the design, not your willpower: which of these was the weak spot?
-          </p>
           <ChoiceGroupList
             legend="The weakest law"
             value={law ?? 'none'}
@@ -316,16 +345,7 @@ export function SlipUpFlow({ habit, date, today, plans, onClose }: SlipUpFlowPro
           )}
         </>
       )}
-
-      {errors['form'] && <Notice tone="warning">{errors['form']}</Notice>}
-
-      <ActionBar>
-        <Button variant="ghost" onClick={step === 0 ? onClose : () => goTo(step - 1)}>
-          {step === 0 ? 'Cancel' : 'Back'}
-        </Button>
-        <Button type="submit">{step === STEPS.length - 1 ? 'Save' : 'Next'}</Button>
-      </ActionBar>
-    </form>
+    </StepFlow>
   );
 }
 

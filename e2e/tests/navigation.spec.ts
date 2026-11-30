@@ -139,7 +139,12 @@ test.describe('Phone shell', () => {
     await expect(page.getByRole('heading', { level: 2, name: 'Basics' })).toBeVisible();
     await expect(next).toBeInViewport();
 
+    // There's a draft now: × asks first (and keeps it).
     await page.getByRole('link', { name: 'Close' }).click();
+    await page
+      .getByRole('dialog', { name: 'Leave the Designer?' })
+      .getByRole('button', { name: 'Leave', exact: true })
+      .click();
     await expect(page.getByRole('heading', { level: 1, name: 'Habits' })).toBeVisible();
     await expect(mainNav(page)).toBeVisible();
   });
