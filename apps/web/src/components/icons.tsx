@@ -119,6 +119,13 @@ export const CheckIcon = (props: IconProps) => (
   </Icon>
 );
 
+export const UndoIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M9 14 4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+  </Icon>
+);
+
 export const SyncIcon = (props: IconProps) => (
   <Icon {...props}>
     <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" />

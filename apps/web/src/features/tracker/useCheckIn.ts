@@ -16,16 +16,19 @@ import { useIdentities } from '../../api/designer';
 import { useEntries, useTrackerActions } from '../../api/tracker';
 import { useToast } from '../../components/toast-context';
 import { useToday } from '../../lib/useToday';
-import { checkInMessage, MILESTONE_MESSAGES } from './feedback';
+import { checkInMessage } from './feedback';
+import { useCelebrateMilestone } from './milestone-context';
 
 /**
  * Logs (or, with `null`, clears) one day of one habit, then gives the immediate feedback of
- * docs/modules/02-tracker.md §3.3: a toast with the streak and the identity vote, an Undo, and a
- * celebration on milestones. Returns false if the check-in was refused (the toast says why).
+ * docs/modules/02-tracker.md §3.3: a toast with the streak and the identity vote, an Undo, and on
+ * a milestone a celebration sheet (docs/08-mobile-app-experience.md §4.3). Returns false if the
+ * check-in was refused (the toast says why).
  */
 export function useCheckIn() {
   const actions = useTrackerActions();
   const toast = useToast();
+  const celebrate = useCelebrateMilestone();
   const entries = useEntries().data;
   const identities = useIdentities().data;
   const weekStartsOn: Weekday = useSettings().data?.weekStartsOn ?? 1;
@@ -59,6 +62,7 @@ export function useCheckIn() {
         { habitId: habit.id, date, status: result.input.status, value: result.input.value },
       ];
       const options = { today, weekStartsOn };
+      const identity = identities?.find((item) => item.id === habit.identityId)?.statement;
       toast.show({
         message: checkInMessage({
           habit,
@@ -66,17 +70,14 @@ export function useCheckIn() {
           streak: currentStreak(habit, after, options),
           unit: streakUnit(habit, today),
           week: weekProgress(habit, after, date, options),
-          identity: identities?.find((identity) => identity.id === habit.identityId)?.statement,
+          identity,
         }),
         action: undo,
       });
       const milestone = milestoneReached(habitVotes(habit, before), habitVotes(habit, after));
-      if (milestone) {
-        const { title, message } = MILESTONE_MESSAGES[milestone];
-        toast.show({ tone: 'celebrate', message: `🎉 ${title}! ${message}` });
-      }
+      if (milestone) celebrate({ milestone, habit, identity });
       return true;
     },
-    [actions, entries, identities, toast, today, weekStartsOn],
+    [actions, celebrate, entries, identities, toast, today, weekStartsOn],
   );
 }

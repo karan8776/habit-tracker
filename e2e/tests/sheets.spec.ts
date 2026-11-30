@@ -1,41 +1,11 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
-import { createBuildHabit, mainNav, signUp } from './helpers.js';
+import { expect, type Page, test } from '@playwright/test';
+import { centreOf, createBuildHabit, mainNav, signUp, touchDrag } from './helpers.js';
 
 /**
  * Sheets, action sheets and toasts (docs/08-mobile-app-experience.md, UX-3), with motion on and
  * real touch input: drag a sheet down to close it, swipe a toast away. Every gesture also has a
  * button (×, Cancel, Dismiss), which the other specs use.
  */
-
-interface Point {
-  x: number;
-  y: number;
-}
-
-/**
- * A finger moving from `from` to `to` in `steps` moves, `stepMs` apart, then lifting: a slow drag
- * with many steps, a flick with a few quick ones. (Playwright's touchscreen can only tap.)
- */
-async function touchDrag(page: Page, from: Point, to: Point, steps: number, stepMs: number) {
-  const cdp = await page.context().newCDPSession(page);
-  const touch = (type: 'touchStart' | 'touchMove', { x, y }: Point) =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x, y }] });
-  await touch('touchStart', from);
-  for (let step = 1; step <= steps; step++) {
-    await page.waitForTimeout(stepMs);
-    await touch('touchMove', {
-      x: from.x + ((to.x - from.x) * step) / steps,
-      y: from.y + ((to.y - from.y) * step) / steps,
-    });
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await cdp.detach();
-}
-
-async function centreOf(locator: Locator): Promise<Point> {
-  const box = (await locator.boundingBox())!;
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
 
 /** Today with one habit, "Read", checked in or not. */
 async function today(page: Page) {

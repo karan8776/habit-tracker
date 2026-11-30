@@ -1,5 +1,5 @@
 import type { Habit, HabitEntry, Measure, Schedule } from '@habit/shared';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApi } from '../../test/mock-api';
@@ -191,12 +191,42 @@ describe('Today', () => {
       }),
     );
 
-    // The target in one tap is a full "done".
+    // The target in one tap is a full "done" (UX-5: the tile logs it, no "Log it" needed).
     await userEvent.click(screen.getByRole('button', { name: 'More options for Push-ups' }));
     await userEvent.click(screen.getByRole('button', { name: /Log a number/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Target: 20' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Log it' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Log the target: 20 push-ups' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText('Done · 20 / 20 push-ups')).toBeInTheDocument();
+  });
+
+  it('the number sheet steps with − and +, and logs the 2-minute version in one tap', async () => {
+    const { api } = setup();
+    renderApp('/');
+    await todayList();
+    await userEvent.click(screen.getByRole('button', { name: 'Log Push-ups' }));
+    const pad = screen.getByRole('dialog', { name: 'Push-ups' });
+    const field = within(pad).getByLabelText('How many push-ups?');
+    const less = within(pad).getByRole('button', { name: 'One less' });
+    const more = within(pad).getByRole('button', { name: 'One more' });
+    expect(less).toBeDisabled();
+    await userEvent.click(more);
+    await userEvent.click(more);
+    await userEvent.click(more);
+    await userEvent.click(less);
+    expect(field).toHaveValue(2);
+    expect(within(pad).getByRole('button', { name: 'Log it' })).toBeEnabled();
+
+    await userEvent.click(within(pad).getByRole('button', { name: 'Log the 2-minute version' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(await screen.findByText('2-minute version logged')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.callsTo('PUT /habits/:habitId/entries/:date')[0]?.body).toEqual({
+        status: 'minimum',
+        value: null,
+        note: null,
+        skipReason: null,
+      }),
+    );
   });
 
   it('⋯ offers the 2-minute version, skip with a reason, I slipped and a note', async () => {
@@ -440,15 +470,109 @@ describe('Layout (docs/08-mobile-app-experience.md §4.2)', () => {
 });
 
 describe('Feedback', () => {
-  it('celebrates the 7th completion', async () => {
+  it('the 7th completion opens a celebration sheet; the check-in’s toast stays, with Undo', async () => {
     const six = ['03', '04', '05', '06', '07', '09'].map((day) =>
       testEntry(run.id, `2026-11-${day}`, 'done'),
     );
     setup({ entries: six });
     renderApp('/');
     await todayList();
-    await userEvent.click(screen.getByRole('button', { name: 'Mark Morning run done' }));
-    expect(within(toasts()).getByText(/🎉 7 votes!/)).toBeInTheDocument();
+    const check = screen.getByRole('button', { name: 'Mark Morning run done' });
+    await userEvent.click(check);
+
+    const sheet = await screen.findByRole('dialog', { name: '7 votes' });
+    expect(sheet).toHaveAccessibleDescription(
+      'A week of showing up. Every action is a vote for the person you want to become.',
+    );
+    expect(sheet).toHaveTextContent('Morning run · I am a runner');
+    expect(within(toasts()).getByText('🔥 2 · +1 vote for I am a runner')).toBeInTheDocument();
+    expect(within(toasts()).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Keep going' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(check).toHaveFocus();
+  });
+
+  it('checking in the last habit of the day brings the “all done” card', async () => {
+    setup({
+      entries: [
+        ...recent,
+        testEntry(run.id, '2026-11-10', 'done'),
+        testEntry(pushUps.id, '2026-11-10', 'done', { value: 20 }),
+      ],
+    });
+    renderApp('/');
+    await todayList();
+    expect(screen.queryByText(/That’s a vote for who you’re becoming/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Mark No phone in bed clean' }));
+    expect(screen.getByText('All 3 done today')).toBeInTheDocument();
+    expect(screen.getByText(/That’s a vote for who you’re becoming/)).toBeInTheDocument();
+  });
+});
+
+describe('Gestures (docs/08-mobile-app-experience.md §4.2, UX-5)', () => {
+  /** A finger on the page, pulled straight down `distance` px from near the top. */
+  function pullDown(distance: number) {
+    const finger = (y: number) => ({ touches: [{ clientX: 180, clientY: y }] });
+    const list = screen.getByRole('list', { name: 'Today’s habits' });
+    fireEvent.touchStart(list, finger(120));
+    for (let moved = 10; moved <= distance; moved += 10) {
+      fireEvent.touchMove(list, finger(120 + moved));
+    }
+    fireEvent.touchEnd(list, { touches: [] });
+  }
+
+  it('pull to refresh sends what’s waiting, refetches what’s on screen, then says “Synced”', async () => {
+    const { api } = setup();
+    renderApp('/');
+    await todayList();
+    const fetched = api.callsTo('GET /entries').length;
+
+    pullDown(40); // not far enough: nothing happens
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(screen.queryByText('Synced', { selector: '.sr-only' })).not.toBeInTheDocument();
+    expect(api.callsTo('GET /entries')).toHaveLength(fetched);
+
+    pullDown(160);
+    expect(await screen.findByText('Synced', { selector: '.sr-only' })).toBeInTheDocument();
+    expect(api.callsTo('GET /entries').length).toBeGreaterThan(fetched);
+  });
+
+  it('pull to refresh offline says what it shows instead', async () => {
+    setup();
+    renderApp('/');
+    await todayList();
+    setOnline(false);
+    pullDown(160);
+    expect(
+      await screen.findByText('Offline: showing what’s on this device', { selector: '.sr-only' }),
+    ).toBeInTheDocument();
+  });
+
+  it('holding a card opens its actions, as ⋯ does, without opening the habit', async () => {
+    setup();
+    renderApp('/');
+    await todayList();
+    const link = screen.getByRole('link', { name: 'Morning run' });
+    await userEvent.pointer({ keys: '[TouchA>]', target: link, coords: { clientX: 180 } });
+    const sheet = await screen.findByRole('dialog', { name: 'Morning run' });
+    expect(within(sheet).getByRole('button', { name: /Did the 2-minute version/ })).toBeVisible();
+    await userEvent.pointer({ keys: '[/TouchA]', target: link });
+    expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
+  });
+
+  it('a short touch is a tap: it opens the habit', async () => {
+    setup();
+    renderApp('/');
+    await todayList();
+    await userEvent.pointer({
+      keys: '[TouchA]',
+      target: screen.getByRole('link', { name: 'Morning run' }),
+      coords: { clientX: 180 },
+    });
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Morning run' }),
+    ).toBeInTheDocument();
   });
 });
 

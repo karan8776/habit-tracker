@@ -1,7 +1,6 @@
-import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { type APIRequestContext, expect, test } from '@playwright/test';
-import { mainNav, PASSWORD, scrollPageTo, uniqueEmail } from './helpers.js';
+import { expect, test } from '@playwright/test';
+import { build, day, mainNav, range, scrollPageTo, seedAccount } from './helpers.js';
 
 /**
  * UX-4 "done when" (docs/08-mobile-app-experience.md §6): on a 393 × 852 phone screen with two
@@ -12,75 +11,6 @@ import { mainNav, PASSWORD, scrollPageTo, uniqueEmail } from './helpers.js';
 const OUT = join(import.meta.dirname, '..', 'screenshots');
 
 test.use({ viewport: { width: 393, height: 852 } });
-
-const pad = (n: number) => String(n).padStart(2, '0');
-/** The device's calendar day, `offset` days from today (the browser uses the same time zone). */
-function day(offset: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-const range = (from: number, to: number) =>
-  Array.from({ length: to - from + 1 }, (_, i) => from + i);
-
-/** Signs up through the API (the refresh cookie lands in the page's browser context). */
-async function seedAccount(request: APIRequestContext) {
-  const register = await request.post('/api/v1/auth/register', {
-    data: {
-      email: uniqueEmail('today'),
-      password: PASSWORD,
-      name: 'Demo',
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    },
-  });
-  expect(register.ok(), await register.text()).toBe(true);
-  const { accessToken } = (await register.json()) as { accessToken: string };
-  const headers = { Authorization: `Bearer ${accessToken}` };
-
-  return {
-    async habit(fields: Record<string, unknown>): Promise<string> {
-      const id = randomUUID();
-      const response = await request.put(`/api/v1/habits/${id}`, {
-        headers,
-        data: {
-          startDate: day(-6),
-          measure: { type: 'check' },
-          schedule: { type: 'daily' },
-          ...fields,
-        },
-      });
-      expect(response.ok(), await response.text()).toBe(true);
-      return id;
-    },
-    async entries(habitId: string, days: number[], status = 'done', value?: number) {
-      for (const offset of days) {
-        const response = await request.put(`/api/v1/habits/${habitId}/entries/${day(offset)}`, {
-          headers,
-          data: { status, value },
-        });
-        expect(response.ok(), await response.text()).toBe(true);
-      }
-    },
-  };
-}
-
-const build = (
-  name: string,
-  icon: string,
-  color: string,
-  time: string,
-  location: string,
-  twoMinuteVersion: string,
-) => ({
-  kind: 'build',
-  name,
-  icon,
-  color,
-  design: {
-    obvious: { implementationIntention: { behavior: name.toLowerCase(), time, location } },
-    easy: { twoMinuteVersion },
-  },
-});
 
 test('Today on a phone: two never-miss-twice cards, and the first habit above the fold', async ({
   page,

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { sheetDragOutcome, startsAtScreenEdge, toastSwipeOutcome } from './gestures';
+import {
+  PULL_MAX_PX,
+  PULL_REFRESH_PX,
+  pullDistance,
+  pullOutcome,
+  sheetDragOutcome,
+  startsAtScreenEdge,
+  swipeOutcome,
+  toastSwipeOutcome,
+} from './gestures';
 
 describe('sheetDragOutcome', () => {
   const height = 400;
@@ -49,5 +58,59 @@ describe('startsAtScreenEdge', () => {
     expect(startsAtScreenEdge(24, 393)).toBe(false);
     expect(startsAtScreenEdge(369, 393)).toBe(false);
     expect(startsAtScreenEdge(370, 393)).toBe(true);
+  });
+});
+
+describe('swipeOutcome (a habit card on Today)', () => {
+  const card = { width: 360, trayWidth: 216 };
+  const release = (position: number, velocity = 0) => swipeOutcome({ ...card, position, velocity });
+
+  it('completes once swiped right past 40% of the card', () => {
+    expect(release(143)).toBe('close');
+    expect(release(144)).toBe('complete');
+    expect(release(300, 200)).toBe('complete');
+  });
+
+  it('completes on a flick right from halfway there, not from a nudge', () => {
+    expect(release(72, 500)).toBe('complete');
+    expect(release(71, 900)).toBe('close');
+    expect(release(72, 499)).toBe('close');
+  });
+
+  it('a flick back to the left cancels, however far it went', () => {
+    expect(release(300, -500)).toBe('close');
+  });
+
+  it('opens the actions once half of them show, or on a flick left', () => {
+    expect(release(-107)).toBe('close');
+    expect(release(-108)).toBe('reveal');
+    expect(release(-20, -500)).toBe('reveal');
+  });
+
+  it('closes open actions dragged or flicked back', () => {
+    // Open, the card sits at -216: dragged back past half of the actions, it closes.
+    expect(release(-216)).toBe('reveal');
+    expect(release(-100)).toBe('close');
+    expect(release(-200, 500)).toBe('close');
+    expect(release(0)).toBe('close');
+  });
+});
+
+describe('pull to refresh', () => {
+  it('follows the finger at first, then resists, never past the maximum', () => {
+    expect(pullDistance(0)).toBe(0);
+    expect(pullDistance(-40)).toBe(0);
+    expect(pullDistance(10)).toBeCloseTo(9.65, 1);
+    expect(pullDistance(100)).toBeLessThan(100);
+    expect(pullDistance(400)).toBeLessThan(PULL_MAX_PX);
+    expect(pullDistance(10_000)).toBeCloseTo(PULL_MAX_PX, 5);
+  });
+
+  it('refreshes when let go far enough down', () => {
+    expect(pullOutcome(PULL_REFRESH_PX - 1)).toBe('cancel');
+    expect(pullOutcome(PULL_REFRESH_PX)).toBe('refresh');
+    // About 90 px of finger travel gets there.
+    expect(pullOutcome(pullDistance(85))).toBe('cancel');
+    expect(pullOutcome(pullDistance(90))).toBe('refresh');
   });
 });

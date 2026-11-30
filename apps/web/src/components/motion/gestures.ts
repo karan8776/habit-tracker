@@ -60,3 +60,75 @@ export function toastSwipeOutcome({
 export function startsAtScreenEdge(clientX: number, screenWidth: number): boolean {
   return clientX < SCREEN_EDGE_PX || clientX > screenWidth - SCREEN_EDGE_PX;
 }
+
+/* ---------- Habit cards on Today (§4.2): swipe right to complete, left for more ---------- */
+
+/** A card swiped right past this share of its width completes the habit (its colour fills in). */
+export const SWIPE_COMPLETE_DISTANCE = 0.4;
+
+/** ms. Holding a card this long without moving opens its actions (like ⋯). */
+export const LONG_PRESS_MS = 500;
+
+/** px. A finger that moves further than this isn't a long press (it's a swipe or a scroll). */
+export const LONG_PRESS_TOLERANCE_PX = 10;
+
+/** Where a card swiped right is far enough to complete when let go. */
+export const completeDistance = (width: number) => width * SWIPE_COMPLETE_DISTANCE;
+
+/**
+ * Letting go of a swiped habit card (`position`: where the card is, in px from its place; right
+ * is positive). Right: past `completeDistance` it completes (a flick back keeps it); a flick right
+ * from halfway does too. Left: half the actions shown, or a flick left, opens them (it also
+ * decides for a card whose actions are already open). Anything else goes back.
+ */
+export function swipeOutcome({
+  position,
+  velocity,
+  width,
+  trayWidth,
+}: {
+  position: number;
+  /** px/s, right is positive. */
+  velocity: number;
+  width: number;
+  /** How wide the actions revealed by swiping left are. */
+  trayWidth: number;
+}): 'complete' | 'reveal' | 'close' {
+  if (position > 0) {
+    const goal = completeDistance(width);
+    if (velocity <= -FLICK_VELOCITY) return 'close';
+    if (position >= goal) return 'complete';
+    return velocity >= FLICK_VELOCITY && position >= goal / 2 ? 'complete' : 'close';
+  }
+  if (position < 0) {
+    if (velocity >= FLICK_VELOCITY) return 'close';
+    if (velocity <= -FLICK_VELOCITY) return 'reveal';
+    return position <= -trayWidth / 2 ? 'reveal' : 'close';
+  }
+  return 'close';
+}
+
+/* ---------- Pull to refresh (§2): on Today, at the top of the page ---------- */
+
+/** px. How far the indicator travels at most, however far the finger goes. */
+export const PULL_MAX_PX = 140;
+
+/** px. Let go past this (the indicator's travel, not the finger's) and it refreshes. */
+export const PULL_REFRESH_PX = 64;
+
+/** px. Where the indicator waits while refreshing. */
+export const PULL_REST_PX = 56;
+
+/**
+ * How far the indicator follows a finger pulled down `pulled` px: one to one at first, then
+ * harder and harder (a rubber band), never past `PULL_MAX_PX`.
+ */
+export function pullDistance(pulled: number): number {
+  if (!(pulled > 0)) return 0;
+  return PULL_MAX_PX * (1 - Math.exp(-pulled / PULL_MAX_PX));
+}
+
+/** Letting go of a pull: far enough refreshes, otherwise it goes back. */
+export function pullOutcome(distance: number): 'refresh' | 'cancel' {
+  return distance >= PULL_REFRESH_PX ? 'refresh' : 'cancel';
+}

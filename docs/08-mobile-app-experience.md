@@ -294,13 +294,13 @@ UX-1 Foundation ─► UX-2 App shell ─► UX-3 Sheets & toasts ─► UX-4 To
 **Done when:** on a 393 × 852 screen with two banners, the first habit is visible without scrolling. All [Module 2 acceptance criteria](modules/02-tracker.md#7-acceptance-criteria) still pass.
 
 ### UX-5 · Check-in delight & gestures  `size: L`
-- [ ] Check animation: ring stroke fill, check mark draw, particle burst in the habit's colour. Undo plays it backwards. Haptic tick
-- [ ] `AnimatedNumber` for streaks and the progress ring
-- [ ] Swipe right to complete, swipe left for 2-minute / Skip / More (`useSwipeAction`; never from the screen edge). Long-press opens the action sheet. Buttons stay
-- [ ] Quick number sheet for count and duration habits: large numerals, − / + steppers, one-tap chips for the target and the 2-minute version
-- [ ] "All done" celebration (confetti, ≤ 1.2 s) and a milestone sheet (7 / 21 / 30 / 66 / 100 votes) instead of the milestone toast
-- [ ] Pull to refresh on Today (refetch, flush the outbox, show "Synced")
-- [ ] A one-time hint that cards can be swiped (the first card "peeks" once; remembered on the device)
+- [x] Check animation: ring stroke fill, check mark draw, particle burst in the habit's colour. Undo plays it backwards. Haptic tick
+- [x] `AnimatedNumber` for streaks and the progress ring
+- [x] Swipe right to complete, swipe left for 2-minute / Skip / More (`useSwipeAction`; never from the screen edge). Long-press opens the action sheet. Buttons stay
+- [x] Quick number sheet for count and duration habits: large numerals, − / + steppers, one-tap chips for the target and the 2-minute version
+- [x] "All done" celebration (confetti, ≤ 1.2 s) and a milestone sheet (7 / 21 / 30 / 66 / 100 votes) instead of the milestone toast
+- [x] Pull to refresh on Today (refetch, flush the outbox, show "Synced")
+- [x] A one-time hint that cards can be swiped (the first card "peeks" once; remembered on the device)
 
 **Done when:** a check-in takes one tap or one swipe, feels immediate on a mid-range Android phone (no dropped frames in a performance trace), every gesture has a button alternative that the e2e tests use, and with reduced motion there is no burst, confetti or slide.
 

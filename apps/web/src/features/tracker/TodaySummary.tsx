@@ -1,8 +1,13 @@
 import type { DayOverview, LocalDate } from '@habit/shared';
-import { useState } from 'react';
+import { m } from 'motion/react';
+import { useEffect, useState } from 'react';
 import { CheckIcon } from '../../components/icons';
+import { AnimatedNumber } from '../../components/motion/AnimatedNumber';
+import { Confetti } from '../../components/motion/Confetti';
 import { ProgressRing } from '../../components/motion/ProgressRing';
+import { TRANSITION } from '../../components/motion/transitions';
 import { formatDay } from '../../lib/format';
+import { haptic } from '../../lib/haptics';
 import { quoteOfTheDay } from './quotes';
 import { greeting, progressText, weekDayLabel } from './today-text';
 
@@ -30,21 +35,53 @@ export function TodaySummary({ today, name, progress, week }: TodaySummaryProps)
           {showProgress && <p className="text-sm font-medium text-ink">{progressText(progress)}</p>}
           <QuoteOfTheDay today={today} />
         </div>
-        {showProgress && (
-          <ProgressRing
-            value={progress.completed / progress.due}
-            size={64}
-            thickness={6}
-            className="text-brand"
-          >
-            <span className="text-sm font-bold text-ink tabular-nums">
-              {progress.completed}/{progress.due}
-            </span>
-          </ProgressRing>
-        )}
+        {showProgress && <DayRing progress={progress} />}
       </div>
       {week && <WeekStrip week={week} today={today} />}
     </div>
+  );
+}
+
+/**
+ * Today's ring: completed out of due, the count rolling as it changes. When the day becomes
+ * complete on this screen (not when it already was), the ring glows and confetti bursts from it
+ * (docs/08-mobile-app-experience.md §4.3 4); with reduced motion it only glows.
+ */
+function DayRing({ progress }: { progress: { completed: number; due: number } }) {
+  const complete = progress.completed === progress.due;
+  const [celebrations, setCelebrations] = useState(0);
+  const [wasComplete, setWasComplete] = useState(complete);
+  if (complete !== wasComplete) {
+    setWasComplete(complete);
+    if (complete) setCelebrations((count) => count + 1);
+  }
+  useEffect(() => {
+    if (celebrations > 0) haptic('success');
+  }, [celebrations]);
+
+  return (
+    <span className="relative shrink-0">
+      <m.span
+        aria-hidden="true"
+        className="absolute inset-0 rounded-full bg-brand blur-lg"
+        initial={false}
+        animate={
+          complete ? { opacity: [0, 0.6, 0.3], scale: [0.6, 1.15, 1] } : { opacity: 0, scale: 0.6 }
+        }
+        transition={{ ...TRANSITION.base, duration: 0.6 }}
+      />
+      <ProgressRing
+        value={progress.completed / progress.due}
+        size={64}
+        thickness={6}
+        className="text-brand"
+      >
+        <span className="inline-flex text-sm font-bold text-ink tabular-nums">
+          <AnimatedNumber value={progress.completed} />/{progress.due}
+        </span>
+      </ProgressRing>
+      {celebrations > 0 && <Confetti key={celebrations} />}
+    </span>
   );
 }
 
