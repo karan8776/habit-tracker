@@ -6,6 +6,8 @@ import {
   hasNotStarted,
   type Identity,
   IdentityInputSchema,
+  exceedsNewHabitLimit,
+  NEW_HABIT_LIMIT,
   isDue,
   type LocalDate,
   type Weekday,
@@ -72,6 +74,8 @@ export interface DesignerWizardProps {
   initialIdentityId?: string;
   /** Open on this step (`?step=obvious`, e.g. from the slip-up diagnostic later). */
   initialStep?: StepId;
+  /** A first launch (`?welcome=1`): the very first habit, with a short welcome on the first step. */
+  welcome?: boolean;
 }
 
 /**
@@ -357,6 +361,8 @@ export function DesignerWizard(props: DesignerWizardProps) {
       plans: habit ? (savedPlans ?? []) : values.plans,
     },
   );
+  // Soft guidance (Designer rule 9): never a block, just a gentle word before a fourth new habit.
+  const crowded = mode === 'new' && exceedsNewHabitLimit(habits, today);
   const versionMoved =
     showRestored && habit && meta.baseVersion !== undefined && meta.baseVersion !== habit.version;
 
@@ -383,6 +389,22 @@ export function DesignerWizard(props: DesignerWizardProps) {
                 Start over
               </button>
             </div>
+          </Notice>
+        )}
+
+        {props.welcome && !habit && step === 'identity' && (
+          <Notice tone="info">
+            <span className="font-medium">Let’s set up your first habit.</span> Start with who you
+            want to become, then make one small habit that votes for it. It takes about two minutes,
+            and you can change everything later.
+          </Notice>
+        )}
+
+        {crowded && (
+          <Notice tone="warning">
+            You already have {NEW_HABIT_LIMIT} habits in their first two weeks. Small changes stick
+            best when you add them one at a time, so consider letting these settle first. You can
+            still save this one, or give it a later start date.
           </Notice>
         )}
 

@@ -32,6 +32,7 @@ import { SlipPatternsCard } from '../slip-ups/SlipPatternsCard';
 import { SlipUpLog } from '../slip-ups/SlipUpLog';
 import { SlipUpSheet } from '../slip-ups/SlipUpSheet';
 import { CheckInSheet } from '../tracker/CheckInSheet';
+import { PLATEAU_OF_LATENT_POTENTIAL } from '../../lib/educational-copy';
 import { Heatmap } from '../tracker/Heatmap';
 import { StatTiles } from '../tracker/StatTiles';
 import { useCheckIn } from '../tracker/useCheckIn';
@@ -334,10 +335,7 @@ export function HabitDetailPage() {
                     appear={!progressSeen}
                   />
                   {!entries.data.some((entry) => entry.habitId === data.id) && (
-                    <p className="mt-4 text-sm text-ink-muted">
-                      Habits often look like they’re doing nothing, then compound. Keep going: this
-                      is the Plateau of Latent Potential.
-                    </p>
+                    <p className="mt-4 text-sm text-ink-muted">{PLATEAU_OF_LATENT_POTENTIAL}</p>
                   )}
                 </Card>
               </div>

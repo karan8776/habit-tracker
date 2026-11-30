@@ -11,6 +11,20 @@ A personal app for **designing habits, tracking them, planning for slip-ups and 
 Phase 2 (Habit Designer) added identities and Four Laws habit design; Phase 1 (Accounts & sync) accounts on every device, synced preferences, an offline cache and a persisted queue for offline changes; Phase 0 (Foundation) the monorepo, NestJS API, React PWA shell, database, tests and CI.
 Next up: **Phase 4, Slip-up Planner**. We build **one phase at a time** (see the [Roadmap](docs/05-roadmap.md)).
 
+## Install the app on your phone or laptop
+
+Habit Tracker is a PWA: open its web address and install it, no app store needed. It then opens in its own window, works offline and keeps your habits in sync with every other device you are logged in on. (Settings → About also has an **Install the app** card.)
+
+| Device | Steps |
+|--------|-------|
+| **Android** (Chrome) | Open the app, tap **Install the app** on the card in Settings (or ⋮ → **Install app** / **Add to Home screen**), then **Install**. |
+| **iPhone / iPad** (Safari) | Open the app **in Safari** (other iPhone browsers can't install it). Tap **Share** → **Add to Home Screen** → **Add**. |
+| **Desktop** (Chrome or Edge) | Click the install icon at the right of the address bar (or ⋮ → **Install Habit Tracker**), then **Install**. |
+| **Desktop** (Safari on a Mac) | **File** → **Add to Dock**. |
+| **Firefox** | Firefox on desktop can't install web apps: use the site in a tab, or install it with Chrome or Edge. |
+
+The first launch shows three short cards about identity, the Four Laws and never missing twice, then you create an account and design your first habit.
+
 ## Getting started
 
 **Requirements:** Node.js 22.22+ (24 recommended, see `.nvmrc`), pnpm 10 (`corepack enable`), Docker (for the local database).

@@ -615,3 +615,46 @@ describe('Offline and the date', () => {
     expect(screen.getByText('0 of 4 done today')).toBeInTheDocument();
   });
 });
+
+describe('First launch (docs/04-ux-and-navigation.md Flow A)', () => {
+  const settings = (onboardingDone: boolean) => ({
+    'GET /me/settings': {
+      body: {
+        weekStartsOn: 1,
+        reviewDay: 0,
+        timezone: 'UTC',
+        theme: 'system',
+        onboardingDone,
+        updatedAt: '2026-11-28T08:00:00.000Z',
+      },
+    },
+  });
+
+  it('a new account with no habit goes straight to designing the first one, once', async () => {
+    const api = signedInApi({ ...trackerRoutes().routes, ...settings(false) });
+    const { router } = renderApp('/');
+    expect(await screen.findByText(/Let’s set up your first habit/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/habits/new');
+    await waitFor(() =>
+      expect(api.callsTo('PATCH /me/settings')[0]?.body).toMatchObject({ onboardingDone: true }),
+    );
+  });
+
+  it('leaves an account that finished onboarding on Today, with an educational empty state', async () => {
+    signedInApi({ ...trackerRoutes().routes, ...settings(true) });
+    const { router } = renderApp('/');
+    expect(await screen.findByText('No active habits yet.')).toBeInTheDocument();
+    expect(screen.getByText(/1% better each day/)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('doesn’t redirect an account that already has a habit', async () => {
+    signedInApi({
+      ...trackerRoutes({ identities: [runner], habits: [run], entries: [] }).routes,
+      ...settings(false),
+    });
+    const { router } = renderApp('/');
+    expect(await todayList()).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/');
+  });
+});

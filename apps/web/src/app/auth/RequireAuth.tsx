@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router';
 import { BrandMark } from '../../components/icons';
 import { usePageTransitions } from '../page-transitions';
 import { useAuth } from './auth-context';
+import { markWelcomeSeen, welcomeSeen } from '../../lib/welcome';
 import { loginPathFor, safeNextPath } from './next-path';
 
 /** Shown for the moment the app checks the session at start-up. */
@@ -21,6 +22,10 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
   if (state.status === 'loading') return <SplashScreen />;
   if (state.status === 'unauthenticated') {
+    // A first launch (nothing asked for but the app itself) starts with the welcome cards.
+    if (location.pathname === '/' && !location.search && !welcomeSeen()) {
+      return <Navigate to="/welcome" replace />;
+    }
     return <Navigate to={loginPathFor(location.pathname, location.search)} replace />;
   }
   return children;
@@ -30,7 +35,12 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 export function GuestOnly() {
   const { state } = useAuth();
   const [params] = useSearchParams();
+  const { pathname } = useLocation();
   usePageTransitions();
+  // Going straight to Log in or Sign up means the welcome cards aren't needed on this device.
+  useEffect(() => {
+    if (pathname !== '/welcome') markWelcomeSeen();
+  }, [pathname]);
 
   if (state.status === 'loading') return <SplashScreen />;
   if (state.status === 'authenticated') {

@@ -266,6 +266,31 @@ describe('Designer: a new build habit', () => {
   });
 });
 
+describe('Designer: the soft limit on new habits', () => {
+  const startedToday = (index: number) =>
+    testHabit({
+      id: `9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c0${index}`,
+      name: `New habit ${index}`,
+      startDate: toLocalDate(new Date()),
+    });
+  const warning = /habits in their first two weeks/;
+
+  it('warns gently before a fourth habit in its first two weeks, but doesn’t block it', async () => {
+    const habits = [1, 2, 3].map(startedToday);
+    signedInApi(designerRoutes({ identities: [testIdentity()], habits }).routes);
+    await openNewHabit();
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeEnabled();
+  });
+
+  it('says nothing with fewer than three', async () => {
+    const habits = [1, 2].map(startedToday);
+    signedInApi(designerRoutes({ identities: [testIdentity()], habits }).routes);
+    await openNewHabit();
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+  });
+});
+
 describe('Designer: the flow', () => {
   it('shows its steps as a segmented progress: reached steps can be jumped to', async () => {
     signedInApi();

@@ -3,13 +3,55 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { rememberAccount } from '../api/auth-session';
 import { authResponse, signedInApi, signedOutApi, testUser } from '../test/mock-api';
+import { markWelcomeSeen } from '../lib/welcome';
 import { renderApp } from '../test/render-app';
 
 const mainNavs = () => screen.getAllByRole('navigation', { name: 'Main' });
 
+describe('first launch', () => {
+  it('starts with the three welcome cards, then Sign up', async () => {
+    signedOutApi();
+    const { router } = renderApp('/');
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Welcome to Habit Tracker' }),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/welcome');
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Identity' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Four Laws' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Never miss twice' }),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Create your account' }),
+    ).toBeInTheDocument();
+  });
+
+  it('is shown once: the next visit goes to Log in', async () => {
+    signedOutApi();
+    const first = renderApp('/');
+    await screen.findByRole('heading', { level: 1, name: 'Welcome to Habit Tracker' });
+    first.unmount();
+    const { router } = renderApp('/');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Log in' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
+  });
+
+  it('can be left for Log in', async () => {
+    signedOutApi();
+    renderApp('/welcome');
+    await userEvent.click(await screen.findByRole('link', { name: 'Log in' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Log in' })).toBeInTheDocument();
+  });
+});
+
 describe('when signed out', () => {
   it('shows Log in instead of the app', async () => {
     signedOutApi();
+    markWelcomeSeen();
     const { router } = renderApp('/');
     expect(await screen.findByRole('heading', { level: 1, name: 'Log in' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');

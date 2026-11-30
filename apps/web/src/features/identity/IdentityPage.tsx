@@ -285,7 +285,8 @@ export function IdentityPage() {
           </div>
           {linked.length === 0 ? (
             <p className="rounded-card border border-dashed border-line px-4 py-3 text-sm text-ink-muted">
-              No habits yet.
+              No habits yet. Every habit you add here is a vote for this identity: small votes add
+              up.
             </p>
           ) : (
             <ul className="flex flex-col gap-2">

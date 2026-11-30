@@ -78,6 +78,7 @@ export function DesignerPage() {
       habit={habit.data}
       initialIdentityId={params.get('identity') ?? undefined}
       initialStep={isStep(step) ? step : undefined}
+      welcome={params.get('welcome') === '1'}
     />
   );
 }

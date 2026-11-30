@@ -3,7 +3,7 @@ import { mainNav, signUp } from './helpers.js';
 
 test.describe('Smoke test', () => {
   test('a visitor sees Log in, and deep links come back after logging in', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/login');
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Log in' })).toBeVisible();
     await expect(page).toHaveTitle('Log in · Habit Tracker');
