@@ -2,8 +2,10 @@ import {
   type AuthResponse,
   AuthResponseSchema,
   describeUserAgent,
+  type ForgotPasswordRequest,
   type LoginRequest,
   type RegisterRequest,
+  type ResetPasswordRequest,
 } from '@habit/shared';
 import { apiRequest, NoContentSchema } from './client';
 
@@ -32,4 +34,22 @@ export function register(input: RegisterRequest): Promise<AuthResponse> {
 /** Ends this device's session on the server (uses the refresh cookie). */
 export async function logout(): Promise<void> {
   await apiRequest('/auth/logout', NoContentSchema, { method: 'POST', auth: false });
+}
+
+/** Emails a reset link. Always succeeds for a well-formed address (the API never says who has an account). */
+export async function forgotPassword(input: ForgotPasswordRequest): Promise<void> {
+  await apiRequest('/auth/password/forgot', NoContentSchema, {
+    method: 'POST',
+    auth: false,
+    json: input,
+  });
+}
+
+/** Sets a new password with the token from the email link. Signs out every device. */
+export async function resetPassword(input: ResetPasswordRequest): Promise<void> {
+  await apiRequest('/auth/password/reset', NoContentSchema, {
+    method: 'POST',
+    auth: false,
+    json: input,
+  });
 }

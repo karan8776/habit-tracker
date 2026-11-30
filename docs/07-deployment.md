@@ -78,7 +78,7 @@ Add `app.yourdomain.com` in Vercel (Project → Domains) and update `CORS_ORIGIN
 | Name | Where | Required | Notes |
 |------|-------|----------|-------|
 | `DATABASE_URL` | Render | ✅ | Neon pooled connection string |
-| `DIRECT_DATABASE_URL` | Render | recommended | Neon direct string, for `prisma migrate deploy` |
+| `DIRECT_DATABASE_URL` | Render | recommended | Neon direct string, for `prisma migrate deploy` **and the reminder job queue** (pg-boss needs advisory locks and `LISTEN`, which Neon's pooled `-pooler` host does not support) |
 | `CORS_ORIGINS` | Render | ✅ | Set in `render.yaml`. Comma-separated web app addresses |
 | `LOG_LEVEL` | Render | optional | Set to `info` in `render.yaml` |
 | `JWT_SECRET` | Render | ✅ | Signs access tokens, at least 32 characters. `render.yaml` has Render generate it (`generateValue`). Rotating it is safe: devices get a 401 and silently refresh their access token with their session cookie |
@@ -86,10 +86,29 @@ Add `app.yourdomain.com` in Vercel (Project → Domains) and update `CORS_ORIGIN
 | `COOKIE_SECURE` | Render | optional | `Secure` flag on the refresh cookie. On by default in production |
 | `JWT_ACCESS_TTL_SECONDS` · `REFRESH_TOKEN_TTL_DAYS` | Render | optional | Defaults: 900 (15 minutes) and 30 days |
 | `RATE_LIMIT_PER_MINUTE` · `RATE_LIMIT_AUTH_PER_MINUTE` | Render | optional | Per client IP. Defaults: 300 and 10 |
+| `APP_URL` | Render | optional | The web app's address, used in links inside emails. Defaults to the first `CORS_ORIGINS` entry |
+| `RESEND_API_KEY` · `EMAIL_FROM` | Render | for password reset | Without a key, the API logs "email was not sent" and nobody can reset a password. `EMAIL_FROM` must be on a domain verified in Resend (the default only reaches the account owner) |
+| `PASSWORD_RESET_TTL_MINUTES` | Render | optional | How long a reset link works. Default 60 |
+| `VAPID_PUBLIC_KEY` · `VAPID_PRIVATE_KEY` | Render | for reminders | A key pair from `pnpm --filter @habit/api vapid`. Without them reminders are off and the app hides the switch. Keep the pair: changing it makes every saved subscription invalid |
+| `VAPID_SUBJECT` | Render | optional | A `mailto:` or `https:` contact for push services. Defaults to `APP_URL` |
+| `RUN_WORKER` | Render | optional | `true` (in `render.yaml`) runs the reminder worker inside the API. Leave it off if you run `node dist/worker.js` as its own service |
 | `APP_VERSION` | Render | optional | Shown by `/api/v1/health` |
 | `ENABLE_SWAGGER` | Render | optional | Off in production by default |
 | `PORT` | Render | automatic | Render provides it, and the API listens on it |
 | `VITE_API_URL` | Vercel | no | Only if you stop using the `/api` rewrite |
+
+## Password-reset email and push reminders (Phase 6)
+
+Both are optional and off until configured.
+
+**Email.** Create a [Resend](https://resend.com) account, verify a sending domain, and set `RESEND_API_KEY` and `EMAIL_FROM` on the API. Any other provider can be added behind the `Mailer` class (`apps/api/src/common/mail/`). Until a key is set, "Forgot password" still answers normally (it never says which emails exist), but nothing is sent; the log says so.
+
+**Reminders.** Run `pnpm --filter @habit/api vapid` once, and put the two keys in `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`. The worker (pg-boss, in the same database) wakes every minute, so there is nothing else to provision. Either:
+
+- **`RUN_WORKER=true`** (the `render.yaml` default): the API process sends reminders. Simple, but **Render's free web service sleeps after 15 minutes without traffic, and a sleeping API sends nothing.** Keep it awake with an uptime check on `/api/v1/health` (every 5 minutes), or
+- run `node dist/worker.js` as its own always-on service (a Render *background worker* is a paid plan) with the same environment, and leave `RUN_WORKER` off.
+
+Reminders arrive at the habit's intention time in the user's time zone, up to 30 minutes late if the worker was down. A reminder that was missed is not sent later. On iPhone, notifications work only once the app is installed to the Home Screen (iOS 16.4 or newer).
 
 ## Other hosts
 

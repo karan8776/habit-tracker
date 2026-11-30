@@ -68,6 +68,9 @@ export function LoginPage() {
       }
     >
       <form noValidate onSubmit={(event) => void onSubmit(event)} className="flex flex-col gap-4">
+        {params.get('reset') === '1' && !error && (
+          <Notice tone="info">Your password was changed. Log in with the new one.</Notice>
+        )}
         {reason && !error && <Notice tone={REASONS[reason].tone}>{REASONS[reason].text}</Notice>}
         {error && <Notice tone="error">{error}</Notice>}
 
@@ -91,6 +94,12 @@ export function LoginPage() {
           error={errors.password?.message}
           {...register('password')}
         />
+        <Link
+          to="/forgot-password"
+          className="press -mt-2 self-start py-2 text-sm font-medium text-brand underline-offset-4 hover:underline"
+        >
+          Forgot password?
+        </Link>
 
         <AuthSubmit>
           <Button type="submit" busy={isSubmitting} disabled={!online}>

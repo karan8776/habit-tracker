@@ -297,6 +297,12 @@ export const PreferencesIcon = (props: IconProps) => (
   </Icon>
 );
 
+export const BellIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16ZM10 20a2 2 0 0 0 4 0" />
+  </Icon>
+);
+
 export const DataIcon = (props: IconProps) => (
   <Icon {...props}>
     <ellipse cx="12" cy="6" rx="7" ry="3" />

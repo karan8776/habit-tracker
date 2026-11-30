@@ -52,7 +52,8 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | GET | `/auth/sessions` | `{ items: [{ id, deviceName, createdAt, lastUsedAt, expiresAt, current }] }`: the user's active devices, most recently used first |
 | DELETE | `/auth/sessions` | Sign out all **other** devices (keeps this one) |
 | DELETE | `/auth/sessions/:id` | Sign out one device. `404` for an unknown id or another user's session |
-| POST | `/auth/password/forgot` · `/auth/password/reset` | Password reset by email *(Phase 6)* |
+| POST | `/auth/password/forgot` | `{ email }` → **always `204`**, whether or not the address has an account (nothing to enumerate; the email is sent in the background, so the timing doesn't say either). If it has one, a single-use link is emailed (`<APP_URL>/reset-password?token=…`, valid 60 minutes). Asking again replaces the earlier link, and an account gets at most one email a minute. Public, strict rate limit |
+| POST | `/auth/password/reset` | `{ token, newPassword }` → `204`. Sets the password, spends the link and **signs out every device**. `400 INVALID_RESET_TOKEN` for a wrong, expired, used or replaced link (a weak password is `400 VALIDATION_FAILED` and does not spend the link). Public, strict rate limit |
 | GET · PATCH | `/me` | Profile `{ id, email, name, createdAt }`. `PATCH { name?, email?, currentPassword? }`: changing the email needs `currentPassword`. `name: null` clears it |
 | DELETE | `/me` | `{ password }` → `204`. Deletes the account and **all** of its data (every table cascades from `users`) |
 | GET · PATCH | `/me/settings` | `{ weekStartsOn, reviewDay, timezone, theme, onboardingDone, updatedAt }`. `PATCH` takes only the changed fields, and each field is last-write-wins |
@@ -117,11 +118,14 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | GET | `/export` | All of the user's data as one JSON file: `{ format: "habit-tracker-export", version: 1, exportedAt, account: { email, name }, settings, identities, habits, entries, obstaclePlans, slipUps }`, with every id, version and timestamp (`Content-Disposition: attachment`). Deleted plans are included (with `deletedAt`), because slip-ups point at them. Files from before Phase 4 have no `obstaclePlans` / `slipUps` and import as before |
 | POST | `/import?mode=merge\|replace` | Restore from an export (validated, transactional) → `{ mode, imported: { identities, habits, entries, obstaclePlans, slipUps }, skipped: {…} }`. The whole file is checked first (`400` lists every issue): references inside the file (a slip-up's plans are its habit's), one entry per habit and day, the Designer's rules for every habit, no future or pre-start days. Then one transaction: **merge** (the default) adds what's missing and keeps what the account has (same id, or an entry for that habit and day); **replace** deletes the account's identities, habits, check-ins, plans and slip-ups and restores the file exactly, preferences included. Ids taken by *another* account get new ones, and references follow (so a file can be imported into a second account). This route alone accepts up to **10 MB** (`413 PAYLOAD_TOO_LARGE` above); every other route keeps 100 kB |
 
-### 2.9 Push notifications *(Phase 6)*
+### 2.9 Push notifications
 | Method | Path | Purpose |
 |--------|------|---------|
-| POST | `/push/subscriptions` | Register this device's Web Push subscription |
-| DELETE | `/push/subscriptions/:id` | Remove it |
+| GET | `/push/config` | `{ enabled, publicKey }`. `enabled` is false when the server has no VAPID keys (the app then hides the reminders switch). `publicKey` is what `pushManager.subscribe({ applicationServerKey })` needs |
+| POST | `/push/subscriptions` | `{ endpoint, keys: { p256dh, auth } }` (what `PushSubscription.toJSON()` gives) → `{ id }`. `201` for a new browser, `200` when the endpoint is known (keys are refreshed; the subscription moves to whoever registers it now, because the endpoint belongs to the browser, not the account). The subscription is tied to this device's session: once that device is signed out, it gets no reminders. `400` for a non-HTTPS endpoint, `503 SERVICE_UNAVAILABLE` without VAPID keys |
+| DELETE | `/push/subscriptions/:id` | Stop reminders on this browser. `204`; `404` for an unknown id or another user's |
+
+**What is sent.** The worker (not an endpoint) sends `{ title, body, url, tag }` (`PushPayloadSchema`). A habit reminder goes out at the habit's intention time in the user's time zone, for habits that are active, due today and not yet checked in (a done, minimum, skipped or missed day is "handled"). The review reminder goes out at 18:00 on the user's review day unless a review was completed in the last 6 days. Each reminder is sent once (`reminders_sent`), and at most 30 minutes (3 hours for the review) after its time, so a restarted worker catches up but never sends yesterday's. The rules are `dueReminders()` in `@habit/shared`.
 
 ## 3. Example: check-in
 

@@ -1,3 +1,4 @@
+import { forgetPushSubscription } from '../../lib/push';
 import type { AuthResponse } from '@habit/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
@@ -100,6 +101,8 @@ export function AuthProvider({ outbox, clearLocalData, children }: AuthProviderP
       login: async (input) => signedIn(await authApi.login(input)),
       register: async (input) => signedIn(await authApi.register(input)),
       logout: async () => {
+        // Fire and forget: this browser must not keep getting this account's reminders.
+        void forgetPushSubscription();
         // Best effort: even offline, this device forgets the account.
         await authApi
           .logout()

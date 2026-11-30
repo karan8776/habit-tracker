@@ -82,6 +82,8 @@ export const EnvSchema = z
     /** `log` writes emails to the log (development, tests). Defaults to `resend` when a key is set. */
     EMAIL_PROVIDER: z.enum(['log', 'resend']).optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
+    /** Resend's send endpoint. Only changes for tests (the e2e suite points it at a fake server). */
+    RESEND_API_URL: z.url().default('https://api.resend.com/emails'),
     /** The sender shown on emails. Must be on a domain verified with the provider. */
     EMAIL_FROM: z.string().min(3).default('Habit Tracker <onboarding@resend.dev>'),
     /** How long a password-reset link works. */

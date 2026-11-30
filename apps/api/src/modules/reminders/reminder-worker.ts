@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PgBoss } from 'pg-boss';
 import type { Env } from '../../config/env.js';
+import { PushSender } from '../push/push-sender.js';
 import { RemindersService } from './reminders.service.js';
 
 export const REMINDER_QUEUE = 'reminders.tick';
@@ -19,11 +20,18 @@ export class ReminderWorker implements OnApplicationShutdown {
 
   constructor(
     private readonly reminders: RemindersService,
+    private readonly sender: PushSender,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
   async start(): Promise<void> {
     if (this.boss) return;
+    if (!this.sender.enabled) {
+      this.logger.warn(
+        'Push reminders are off: set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to turn them on',
+      );
+      return;
+    }
     const connectionString =
       this.config.get('DIRECT_DATABASE_URL', { infer: true }) ??
       this.config.get('DATABASE_URL', { infer: true });

@@ -263,7 +263,7 @@ interface Session {         // one per logged-in device
   revokedAt?: ISODateTime;
 }
 
-interface PushSubscription { // Phase 6
+interface PushSubscription {
   id: ID; userId: ID; sessionId?: ID;
   endpoint: string; p256dh: string; auth: string;
   createdAt: ISODateTime;
@@ -299,7 +299,9 @@ Defined in Prisma (`apps/api/prisma/schema.prisma`). Columns are `snake_case`. N
 | `obstacle_plans` | `id`, `user_id`, `habit_id → habits` (`ON DELETE CASCADE`), `category`, `if_trigger`, `then_response`, `times_used`, `active`, `version`, `deleted_at` | `INDEX(user_id, habit_id)`, `CHECK` on `category`, `times_used ≥ 0` and `version` |
 | `slip_ups` | `id`, `user_id`, `habit_id → habits` (`ON DELETE CASCADE`), `date date`, `category`, `what_happened`, `obstacle_plan_id → obstacle_plans`, `plan_outcome`, `law_to_strengthen`, `recovery_action`, `new_plan_created → obstacle_plans` (both `ON DELETE SET NULL`), `version` | `INDEX(user_id, date)`, `INDEX(habit_id, date)`, `CHECK` on `category`, `plan_outcome`, `law_to_strengthen`, `version`, and "no plan names no plan" |
 | `weekly_reviews` | `id`, `user_id`, `week_start date`, `status`, `version`; **JSONB**: `habit_stats`, `identity_votes`, `reflection`, `decisions` | **`UNIQUE(user_id, week_start)`** |
-| `push_subscriptions` *(Phase 6)* | `id`, `user_id`, `endpoint`, keys | `UNIQUE(endpoint)` |
+| `push_subscriptions` | `id`, `user_id → users`, `session_id → sessions` (nullable), `endpoint`, `p256dh`, `auth` | `UNIQUE(endpoint)`, `INDEX(user_id)`, `INDEX(session_id)`; all `ON DELETE CASCADE` |
+| `reminders_sent` | `user_id → users`, `key`, `sent_at` | `PRIMARY KEY(user_id, key)`, `INDEX(sent_at)`. Rows older than 3 days are deleted |
+| `password_reset_tokens` | `id`, `user_id → users`, `token_hash`, `expires_at`, `used_at` | `UNIQUE(token_hash)` (SHA-256: the token itself is never stored), `INDEX(user_id)` |
 
 **Rules**
 - Every child table has `user_id` (denormalised on purpose), so every query and index can filter by owner directly.

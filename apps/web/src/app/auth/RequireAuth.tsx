@@ -31,8 +31,11 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return children;
 }
 
-/** Log in and Sign up: a signed-in account goes straight to the app. */
-export function GuestOnly() {
+/**
+ * Log in and Sign up: a signed-in account goes straight to the app. `allowSignedIn` is for the
+ * password-reset link, which must open even on a device that is still logged in.
+ */
+export function GuestOnly({ allowSignedIn = false }: { allowSignedIn?: boolean }) {
   const { state } = useAuth();
   const [params] = useSearchParams();
   const { pathname } = useLocation();
@@ -43,7 +46,7 @@ export function GuestOnly() {
   }, [pathname]);
 
   if (state.status === 'loading') return <SplashScreen />;
-  if (state.status === 'authenticated') {
+  if (state.status === 'authenticated' && !allowSignedIn) {
     return <Navigate to={safeNextPath(params.get('next'))} replace />;
   }
   return <Outlet />;

@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { type EmailMessage, Mailer } from './mailer.js';
 
-const RESEND_URL = 'https://api.resend.com/emails';
 const TIMEOUT_MS = 10_000;
 
 /** Sends through Resend's HTTP API (https://resend.com/docs/api-reference/emails/send-email). */
@@ -10,12 +9,13 @@ export class ResendMailer extends Mailer {
   constructor(
     private readonly apiKey: string,
     private readonly from: string,
+    private readonly url = 'https://api.resend.com/emails',
   ) {
     super();
   }
 
   async send(message: EmailMessage): Promise<void> {
-    const response = await fetch(RESEND_URL, {
+    const response = await fetch(this.url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({

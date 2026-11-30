@@ -43,6 +43,7 @@ describe('Settings', () => {
       '/settings/account',
       '/settings/devices',
       '/settings/preferences',
+      '/settings/notifications',
       '/settings/data',
     ]);
     expect(await within(list).findByText('System')).toBeInTheDocument();

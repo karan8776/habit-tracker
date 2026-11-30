@@ -5,6 +5,7 @@ import { InstallCard } from '../../components/InstallCard';
 import { ListGroup, ListRow } from '../../components/ListGroup';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import {
+  BellIcon,
   DataIcon,
   DevicesIcon,
   IdentityIcon,
@@ -51,6 +52,11 @@ export function SettingsPage() {
             icon={<PreferencesIcon className="size-6" />}
             label="Preferences"
             value={theme && THEME_LABELS[theme]}
+          />
+          <ListRow
+            to="/settings/notifications"
+            icon={<BellIcon className="size-6" />}
+            label="Reminders"
           />
           <ListRow
             to="/settings/data"
