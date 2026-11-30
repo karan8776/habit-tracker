@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { entry, log, trackedHabit } from './fixtures.test-utils.js';
 import {
   consistency,
+  habitOverview,
   habitStats,
   habitVotes,
   identityVotes,
@@ -197,5 +198,67 @@ describe('habitStats', () => {
     });
     expect(stats.consistency.last7.rate).toBe(4 / 6);
     expect(stats.consistency.allTime.rate).toBe(0.75);
+  });
+});
+
+describe('habitOverview (the Habits list, UX §2.2)', () => {
+  it('shows the last 7 days, today last, with the page’s 30-day consistency', () => {
+    const overview = habitOverview(daily, fixture, { today });
+    expect(overview.recent).toEqual([
+      { date: '2026-11-09', status: 'done' },
+      { date: '2026-11-10', status: 'done' },
+      { date: '2026-11-11', status: 'missed' },
+      { date: '2026-11-12', status: 'missed' },
+      { date: '2026-11-13', status: 'done' },
+      { date: '2026-11-14', status: 'minimum' },
+      { date: '2026-11-15', status: 'pending' },
+    ]);
+    expect(overview.consistency).toEqual(habitStats(daily, fixture, { today }).consistency.last30);
+    expect(overview.neverMissTwice.state).toBe('on-track');
+  });
+
+  it('days before the start or off the schedule aren’t due', () => {
+    const habit = trackedHabit({
+      startDate: '2026-11-11',
+      schedule: { type: 'specificDays', days: [1, 3, 5] }, // Mon, Wed, Fri
+    });
+    const statuses = habitOverview(habit, [], { today: '2026-11-16' }).recent.map(
+      (day) => day.status,
+    );
+    // Tue 10 → Mon 16: before the start, Wed 11, Thu, Fri 13, Sat, Sun, Mon 16 (today)
+    expect(statuses).toEqual([
+      'not-due',
+      'missed',
+      'not-due',
+      'missed',
+      'not-due',
+      'not-due',
+      'pending',
+    ]);
+  });
+
+  it('says when a habit needs never miss twice', () => {
+    const missed = habitOverview(daily, log('2026-11-02', 'dddd'), { today: '2026-11-08' });
+    expect(missed.neverMissTwice).toMatchObject({ state: 'missed-twice', missedInRow: 2 });
+    // Showing up today puts it back on track at once.
+    const recovered = habitOverview(daily, log('2026-11-02', 'dddd..d'), { today: '2026-11-08' });
+    expect(recovered.neverMissTwice.state).toBe('on-track');
+  });
+
+  it('timesPerWeek: a day without a check-in is open, not missed', () => {
+    const habit = trackedHabit({ schedule: { type: 'timesPerWeek', times: 3 } });
+    const { recent, consistency: week } = habitOverview(habit, log('2026-11-09', 'd.d'), {
+      today: '2026-11-12',
+    });
+    expect(recent.map((day) => day.status)).toEqual([
+      'open', // Fri 6
+      'open',
+      'open',
+      'done', // Mon 9
+      'open',
+      'done',
+      'pending', // today
+    ]);
+    expect(week.rate).toBe(0); // the week of 2 Nov had no completions; this one is still running
   });
 });

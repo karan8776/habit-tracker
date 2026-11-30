@@ -79,7 +79,12 @@ test.describe('Page transitions', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Habits' })).toBeVisible();
     expect((await nextTransition(page)).nav).toBe('pop');
 
-    await page.getByRole('link', { name: 'New habit' }).click();
+    // "+" → New habit (a link in an action sheet).
+    await page.getByRole('button', { name: 'New habit or identity' }).click();
+    await page
+      .getByRole('dialog', { name: 'Create' })
+      .getByRole('link', { name: 'New habit' })
+      .click();
     await expect(page.getByRole('heading', { level: 1, name: 'New habit' })).toBeVisible();
     expect((await nextTransition(page)).nav).toBe('push');
 
@@ -127,6 +132,7 @@ test.describe('Phone shell', () => {
   test('a focused flow hides the tab bar and keeps Next on screen', async ({ page }) => {
     await signUp(page);
     await mainNav(page).getByRole('link', { name: 'Habits' }).click();
+    // Nothing yet: the empty state's own link.
     await page.getByRole('link', { name: 'New habit' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'New habit' })).toBeVisible();
 

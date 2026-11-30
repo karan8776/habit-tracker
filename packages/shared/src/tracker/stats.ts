@@ -2,6 +2,9 @@ import { addDays, compareLocalDates, type DateRange, type LocalDate } from '../d
 import type { Habit } from '../designer/schemas.js';
 import { isCompletion, type EntryFacts } from './schemas.js';
 import {
+  type DayStatus,
+  dayStatusFrom,
+  entriesByDate,
   isSettled,
   type TrackingOptions,
   type TrackingPeriod,
@@ -243,5 +246,43 @@ export function habitStats(
     recovery: recoveryFromPeriods(periods, today),
     votes: habitVotes(habit, entries),
     neverMissTwice: neverMissTwiceFromPeriods(periods, todayEntry),
+  };
+}
+
+/** The window of the consistency a habit's page and its card in the list lead with. */
+export const HEADLINE_CONSISTENCY_DAYS = 30;
+/** Days a habit's card in the list shows (its mini heatmap). */
+export const RECENT_DAYS = 7;
+
+export interface HabitOverview {
+  /** The last `RECENT_DAYS` days, oldest first, today last, as the heatmap shows them. */
+  recent: { date: LocalDate; status: DayStatus }[];
+  /** Over the last `HEADLINE_CONSISTENCY_DAYS` days. */
+  consistency: Consistency;
+  /** From the periods it was tracked: a paused habit's is how it stood when it was paused. */
+  neverMissTwice: NeverMissTwice;
+}
+
+/**
+ * A habit's card in the Habits list (docs/04-ux-and-navigation.md §2.2): its last 7 days,
+ * its consistency and its never-miss-twice state, from one pass over its history. The numbers are
+ * the habit page's (`habitStats`), so the two never disagree.
+ */
+export function habitOverview(
+  habit: TrackedHabit,
+  entries: readonly EntryFacts[],
+  options: TrackingOptions,
+): HabitOverview {
+  const { today } = options;
+  const periods = trackingPeriods(habit, entries, options);
+  const byDate = entriesByDate(habit, entries);
+  const recent = Array.from({ length: RECENT_DAYS }, (_, index) => {
+    const date = addDays(today, index - (RECENT_DAYS - 1));
+    return { date, status: dayStatusFrom(habit, byDate, date, today) };
+  });
+  return {
+    recent,
+    consistency: consistencyFromPeriods(periods, today, { days: HEADLINE_CONSISTENCY_DAYS }),
+    neverMissTwice: neverMissTwiceFromPeriods(periods, byDate.get(today)),
   };
 }

@@ -1,14 +1,10 @@
 import type { Habit } from '@habit/shared';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signedInApi } from '../../test/mock-api';
-import {
-  type DesignerState,
-  designerRoutes,
-  testHabit,
-  testIdentity,
-} from '../../test/mock-designer-api';
+import { testHabit, testIdentity } from '../../test/mock-designer-api';
+import { testEntry, type TrackerState, trackerRoutes } from '../../test/mock-tracker-api';
 import { renderApp } from '../../test/render-app';
 
 const runner = testIdentity();
@@ -37,13 +33,32 @@ const phone: Habit = testHabit({
   sortOrder: 2,
 });
 
-function setup(state: DesignerState = { identities: [runner], habits: [run, stretch, phone] }) {
-  const backend = designerRoutes(state);
+function setup(
+  state: Omit<TrackerState, 'entries'> & Partial<Pick<TrackerState, 'entries'>> = {
+    identities: [runner],
+    habits: [run, stretch, phone],
+  },
+) {
+  const backend = trackerRoutes({ entries: [], ...state });
   const api = signedInApi(backend.routes);
   return { backend, api };
 }
 
 const group = (name: string) => screen.findByRole('region', { name });
+const card = async (name: RegExp) => {
+  const link = await screen.findByRole('link', { name });
+  return link.closest('li')!;
+};
+
+beforeEach(() => {
+  // Only the clock is fake: timers (and so React, the outbox and user-event) run for real.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 13, 9, 0)); // Friday 13 November 2026
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('Habits list', () => {
   it('groups habits by identity, with their cue and schedule', async () => {
@@ -62,6 +77,49 @@ describe('Habits list', () => {
     expect(within(loose).getByRole('link', { name: /No phone in bed/ })).toBeInTheDocument();
     expect(within(loose).getByText('Every day · stay clean')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Active (3)' })).toBeChecked();
+  });
+
+  it('shows each habit’s last 7 days, consistency and never miss twice, and each identity’s votes', async () => {
+    setup({
+      identities: [runner],
+      habits: [run, stretch, phone],
+      entries: [
+        // Morning run (Mon · Wed · Fri): done Mon 2, Wed 4, Fri 6, a 2-minute version Mon 9;
+        // Wed 11 missed. Today is Friday 13.
+        testEntry(run.id, '2026-11-02', 'done', { value: 2 }),
+        testEntry(run.id, '2026-11-04', 'done', { value: 2 }),
+        testEntry(run.id, '2026-11-06', 'done', { value: 2 }),
+        testEntry(run.id, '2026-11-09', 'minimum'),
+        // Stretch (also Mon · Wed · Fri): nothing since the start.
+        // No phone in bed: clean every day so far.
+        ...Array.from({ length: 12 }, (_, i) =>
+          testEntry(phone.id, `2026-11-${String(i + 1).padStart(2, '0')}`, 'done'),
+        ),
+      ],
+    });
+    renderApp('/habits');
+
+    const runCard = await card(/Morning run/);
+    // Seven days, today last, each with its state (never colour alone).
+    expect(
+      await within(runCard).findByRole('img', {
+        name: 'Last 7 days: Saturday not due, Sunday not due, Monday 2-minute version, Tuesday not due, Wednesday missed, Thursday not due, today not logged yet',
+      }),
+    ).toBeInTheDocument();
+    // 4 of the 5 due days before today (2, 4, 6 and 9 of 2, 4, 6, 9 and 11 November).
+    expect(within(runCard).getByText('80% consistency, last 30 days')).toBeInTheDocument();
+    expect(within(runCard).getByText('Never miss twice')).toBeInTheDocument();
+
+    const stretchCard = await card(/Stretch/);
+    expect(within(stretchCard).getByText('0% consistency, last 30 days')).toBeInTheDocument();
+    expect(within(stretchCard).getByText('Restart small')).toBeInTheDocument();
+
+    const phoneCard = await card(/No phone in bed/);
+    expect(within(phoneCard).getByText('100% consistency, last 30 days')).toBeInTheDocument();
+    expect(within(phoneCard).queryByText(/Never miss twice|Restart small/)).toBeNull();
+
+    // Every completion of the identity's habits is a vote (the 2-minute version too).
+    expect(within(await group('I am a runner')).getByText('4 votes')).toBeInTheDocument();
   });
 
   it('filters by Active, Paused and Archived, and resumes or restores from the list', async () => {
@@ -87,15 +145,35 @@ describe('Habits list', () => {
     expect(await screen.findByRole('radio', { name: 'Active (3)' })).toBeInTheDocument();
   });
 
-  it('reorders habits within an identity', async () => {
+  it('keeps the filter in the URL', async () => {
+    setup({ identities: [runner], habits: [run, { ...stretch, status: 'paused' }] });
+    renderApp('/habits?show=paused');
+    expect(await screen.findByRole('radio', { name: 'Paused (1)' })).toBeChecked();
+    expect(await screen.findByRole('button', { name: 'Resume Stretch' })).toBeInTheDocument();
+  });
+
+  it('reorders habits within an identity from a card’s actions (Move up / Move down)', async () => {
     const { api, backend } = setup();
     renderApp('/habits');
     const runnerGroup = await group('I am a runner');
-    expect(within(runnerGroup).getByRole('button', { name: 'Move Morning run up' })).toBeDisabled();
+    // Dragging is a touch gesture: the items themselves aren't extra tab stops.
+    for (const item of within(runnerGroup).getAllByRole('listitem')) {
+      expect(item).not.toHaveAttribute('tabindex');
+    }
 
+    // The first card can only go down.
     await userEvent.click(
-      within(runnerGroup).getByRole('button', { name: 'Move Morning run down' }),
+      within(runnerGroup).getByRole('button', { name: 'More options for Morning run' }),
     );
+    const sheet = screen.getByRole('dialog', { name: 'Morning run' });
+    expect(within(sheet).queryByRole('button', { name: 'Move up' })).toBeNull();
+    expect(within(sheet).getByRole('link', { name: 'Edit design' })).toHaveAttribute(
+      'href',
+      `/habits/${run.id}/edit`,
+    );
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Move down' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
     await waitFor(() => expect(api.callsTo('PUT /habits/order')).toHaveLength(1));
     expect(api.callsTo('PUT /habits/order')[0]!.body).toEqual({ ids: [stretch.id, run.id] });
     const names = within(runnerGroup)
@@ -105,6 +183,60 @@ describe('Habits list', () => {
     await waitFor(() =>
       expect(backend.state.habits.find((h) => h.id === run.id)?.sortOrder).toBe(1),
     );
+
+    // Now last, it can only go back up.
+    await userEvent.click(
+      within(runnerGroup).getByRole('button', { name: 'More options for Morning run' }),
+    );
+    const again = screen.getByRole('dialog', { name: 'Morning run' });
+    expect(within(again).queryByRole('button', { name: 'Move down' })).toBeNull();
+    await userEvent.click(within(again).getByRole('button', { name: 'Move up' }));
+    await waitFor(() => expect(api.callsTo('PUT /habits/order')).toHaveLength(2));
+    expect(api.callsTo('PUT /habits/order')[1]!.body).toEqual({ ids: [run.id, stretch.id] });
+  });
+
+  it('a habit alone in its group has no moves', async () => {
+    setup();
+    renderApp('/habits');
+    const loose = await group('Habits without an identity');
+    await userEvent.click(
+      within(loose).getByRole('button', { name: 'More options for No phone in bed' }),
+    );
+    const sheet = screen.getByRole('dialog', { name: 'No phone in bed' });
+    expect(within(sheet).queryByRole('button', { name: /Move/ })).toBeNull();
+    expect(within(sheet).getByRole('link', { name: 'Edit design' })).toBeInTheDocument();
+  });
+
+  it('holding a card (touch) opens its actions; a mouse doesn’t', async () => {
+    setup();
+    renderApp('/habits');
+    const loose = await group('Habits without an identity');
+    const [item] = within(loose).getAllByRole('listitem');
+    const link = within(item!).getByRole('link');
+
+    fireEvent.pointerDown(link, { pointerType: 'mouse', isPrimary: true });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    fireEvent.pointerUp(window, { pointerType: 'mouse' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(link, { pointerType: 'touch', isPrimary: true });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    expect(screen.getByRole('dialog', { name: 'No phone in bed' })).toBeInTheDocument();
+  });
+
+  it('"+" offers a new habit or a new identity', async () => {
+    setup();
+    const { router } = renderApp('/habits');
+    await group('I am a runner');
+    await userEvent.click(screen.getByRole('button', { name: 'New habit or identity' }));
+    const sheet = screen.getByRole('dialog', { name: 'Create' });
+    expect(within(sheet).getByRole('link', { name: 'New identity' })).toHaveAttribute(
+      'href',
+      '/identities/new',
+    );
+    await userEvent.click(within(sheet).getByRole('link', { name: 'New habit' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'New habit' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/habits/new');
   });
 
   it('explains how to start when there is nothing yet', async () => {
@@ -125,6 +257,7 @@ describe('Habits list', () => {
       'href',
       `/habits/new?identity=${runner.id}`,
     );
+    expect(within(runnerGroup).getByText('0 votes')).toBeInTheDocument();
   });
 });
 
