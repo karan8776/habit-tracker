@@ -102,7 +102,10 @@ describe('focused flows', () => {
 
   it('keep an inline form’s buttons in the page outside a flow', async () => {
     setup(`/identities/${runner.id}`);
-    await userEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await userEvent.click(
+      await screen.findByRole('button', { name: `More options for ${runner.statement}` }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
     expect(screen.getByRole('button', { name: 'Save changes' }).closest('[data-action-bar]')).toBe(
       null,
     );

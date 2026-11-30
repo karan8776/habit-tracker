@@ -84,8 +84,17 @@ describe('Designer: a new build habit', () => {
       active: true,
     });
     expect(backend.state.plans).toHaveLength(1);
-    // The habit's page (from the saved toast on Today) lists it.
+    // The habit's page (from the saved toast on Today) opens on its Habit Card, which lists it,
+    // and its Plans too.
     await userEvent.click(await screen.findByRole('button', { name: 'Open' }));
+    expect(await screen.findByRole('tab', { name: 'Design' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(
+      screen.getByText('If I’m exhausted after work → do only the 2-minute version.'),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Plans' }));
     expect(
       await screen.findByText(
         'If I’m exhausted after work, then I will do only the 2-minute version.',
@@ -131,10 +140,12 @@ describe('Designer: a new build habit', () => {
     });
     expect(backend.state.habits).toHaveLength(1);
 
-    // The toast opens the saved habit, with its Habit Card.
+    // The toast opens the saved habit, with its Habit Card (the Design section).
     await userEvent.click(screen.getByRole('button', { name: 'Open' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Read' })).toBeInTheDocument();
     expect(router.state.location.pathname).toMatch(/^\/habits\/[0-9a-f-]{36}$/);
+    expect(router.state.location.hash).toBe('#design');
+    expect(screen.getByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('a new habit that isn’t due today opens its page instead', async () => {
@@ -165,6 +176,8 @@ describe('Designer: a new build habit', () => {
     expect(await screen.findByText(/Habit saved/)).toBeInTheDocument();
     expect(router.state.location.pathname).toMatch(/^\/habits\/[0-9a-f-]{36}$/);
     expect(screen.getByRole('heading', { level: 1, name: 'Read' })).toBeInTheDocument();
+    // On its Habit Card.
+    expect(router.state.location.hash).toBe('#design');
   });
 
   it('won’t go past Obvious and Easy without the intention and the 2-minute version', async () => {
@@ -442,7 +455,7 @@ describe('Designer: editing', () => {
 
   it('sends only the changed fields with If-Match and today', async () => {
     const api = signedInApi(designerRoutes({ identities: [], habits: [started] }).routes);
-    renderApp(`/habits/${started.id}/edit`);
+    const { router } = renderApp(`/habits/${started.id}/edit`);
     await stepHeading('Basics');
     expect(screen.getByRole('radio', { name: 'Build a habit' })).toBeDisabled();
 
@@ -467,6 +480,9 @@ describe('Designer: editing', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Evening run' }),
     ).toBeInTheDocument();
+    // Its page opens on the Habit Card, which shows the change.
+    expect(router.state.location.hash).toBe('#design');
+    expect(screen.getByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('opens on the step asked for (e.g. from a slip-up diagnostic)', async () => {

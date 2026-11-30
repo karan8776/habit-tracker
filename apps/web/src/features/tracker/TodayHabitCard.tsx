@@ -18,7 +18,7 @@ import { useGoneAfter } from '../../components/motion/useGoneAfter';
 import { prefersReducedMotion } from '../../lib/reduced-motion';
 import { useSwipeAction } from '../../lib/useSwipeAction';
 import { cueText, stackText } from '../designer/habit-text';
-import { useCardTitleTransition } from '../designer/habit-transition';
+import { useCardTransition } from '../designer/habit-transition';
 import { CheckButton } from './CheckButton';
 import { valueText } from './feedback';
 import { STATUS_LABELS } from './status-text';
@@ -81,7 +81,7 @@ export function TodayHabitCard({
   hint = false,
   highlight = false,
 }: TodayHabitCardProps) {
-  const titleTransition = useCardTitleTransition(habit.id);
+  const transition = useCardTransition(habit.id);
   const colors = HABIT_COLOR_CLASSES[habit.color];
   const completed = isCompletion(entry?.status);
   const measure = measureOn(habit, today);
@@ -140,7 +140,7 @@ export function TodayHabitCard({
       .join(' · ');
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative [view-transition-class:habit-card]" style={transition.card}>
       {highlight && <HighlightRing className={colors.border} />}
       {swipe.side === 'complete' && (
         <SwipeComplete
@@ -164,13 +164,18 @@ export function TodayHabitCard({
         <div className="min-w-0 flex-1">
           <p className="flex min-w-0 items-center gap-2">
             {habit.icon ? (
-              <span aria-hidden="true" className="shrink-0 text-lg leading-none">
+              <span
+                aria-hidden="true"
+                className="shrink-0 text-lg leading-none [view-transition-class:habit-icon]"
+                style={transition.icon}
+              >
                 {habit.icon}
               </span>
             ) : (
               <span
                 aria-hidden="true"
-                className={`size-2.5 shrink-0 rounded-full ${colors.swatch}`}
+                className={`size-2.5 shrink-0 rounded-full [view-transition-class:habit-icon] ${colors.swatch}`}
+                style={transition.icon}
               />
             )}
             {/* The whole card opens the habit: the link stretches over it (its buttons sit above). */}
@@ -180,7 +185,7 @@ export function TodayHabitCard({
               draggable={false}
               className="min-w-0 truncate text-headline after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brand"
             >
-              <span className="[view-transition-class:habit-title]" style={titleTransition}>
+              <span className="[view-transition-class:habit-title]" style={transition.title}>
                 {habit.name}
               </span>
             </Link>

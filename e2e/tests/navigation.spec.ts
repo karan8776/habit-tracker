@@ -96,7 +96,7 @@ test.describe('Page transitions', () => {
   test.describe('with motion on', () => {
     test.use({ reducedMotion: 'no-preference' });
 
-    test('a habit’s name moves from its card into its page’s title, and back', async ({
+    test('a habit’s card grows into its page’s hero (name and emoji too), and back', async ({
       page,
       isMobile,
     }) => {
@@ -110,8 +110,14 @@ test.describe('Page transitions', () => {
       await page.getByRole('link', { name: 'Read', exact: true }).click();
       const opening = await nextTransition(page);
       expect(opening.nav).toBe('push');
+      // The card grows into the habit page's hero; its emoji and name move into the hero's.
       expect(opening.names).toEqual(
-        expect.arrayContaining(['root', expect.stringMatching(/^habit-/)]),
+        expect.arrayContaining([
+          'root',
+          expect.stringMatching(/^habit-card-/),
+          expect.stringMatching(/^habit-icon-/),
+          expect.stringMatching(/^habit-[0-9a-f]{8}-/),
+        ]),
       );
       // The tab bar (or sidebar) is captured on its own, so it stays put while the screen moves.
       expect(opening.names).toContain(isMobile ? 'tab-bar' : 'sidebar');
@@ -119,7 +125,12 @@ test.describe('Page transitions', () => {
       await page.goBack();
       const closing = await nextTransition(page);
       expect(closing.nav).toBe('pop');
-      expect(closing.names).toEqual(expect.arrayContaining([expect.stringMatching(/^habit-/)]));
+      expect(closing.names).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^habit-card-/),
+          expect.stringMatching(/^habit-[0-9a-f]{8}-/),
+        ]),
+      );
     });
   });
 });

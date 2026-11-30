@@ -1,4 +1,11 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { ChevronLeftIcon } from './icons';
 import { Link } from './Link';
 import { SyncPill, SyncProblems } from './SyncStatus';
@@ -16,8 +23,20 @@ interface ScreenHeaderProps {
   actions?: ReactNode;
   /** Names the title for a shared-element transition (a habit's card → its page). */
   titleTransitionName?: string;
+  /** The title in a card tinted with a colour (a habit's or an identity's page). */
+  hero?: Hero;
   /** Under the title: a subtitle, a short intro. */
   children?: ReactNode;
+}
+
+interface Hero {
+  /** Its colour, from the tokens: `var(--habit-teal)`, `var(--brand)`… */
+  tint: string;
+  /** Above the title, large: the habit's emoji. */
+  icon?: ReactNode;
+  /** Shared-element names for the card and its icon (a habit's card → its page). */
+  transitionName?: string;
+  iconTransitionName?: string;
 }
 
 /**
@@ -27,6 +46,10 @@ interface ScreenHeaderProps {
  * bar it gets a blurred background; once the large title has gone under it, the bar shows the
  * title in small. The large title itself shrinks and fades as it goes, where the browser has
  * scroll-driven animations (CSS, styles/index.css).
+ *
+ * With `hero`, the title sits in a card tinted with the habit's (or the identity's) colour, its
+ * emoji above it (docs/08-mobile-app-experience.md §4.5): a habit's card on Today or Habits morphs
+ * into it. The whole card scrolls away under the bar.
  */
 export function ScreenHeader({
   title,
@@ -35,6 +58,7 @@ export function ScreenHeader({
   sync = false,
   actions,
   titleTransitionName,
+  hero,
   children,
 }: ScreenHeaderProps) {
   const top = useRef<HTMLDivElement>(null);
@@ -90,19 +114,64 @@ export function ScreenHeader({
         </div>
       </div>
 
-      <header className="mb-6 pt-1">
+      <header className={hero ? 'mb-4 pt-1' : 'mb-6 pt-1'}>
         {eyebrow && !eyebrowInBar && (
           <div className="mb-1 text-sm font-medium text-ink-muted">{eyebrow}</div>
         )}
-        <h1 ref={heading} className="large-title-collapse text-large-title">
-          <span
-            className="[view-transition-class:habit-title]"
-            style={titleTransitionName ? { viewTransitionName: titleTransitionName } : undefined}
+        {hero ? (
+          <div
+            className="hero-tint relative overflow-hidden rounded-card border p-5 [view-transition-class:habit-card]"
+            style={
+              {
+                '--hero': hero.tint,
+                viewTransitionName: hero.transitionName,
+              } as CSSProperties
+            }
           >
-            {title}
-          </span>
-        </h1>
-        {children && <div className="mt-2 text-ink-muted">{children}</div>}
+            {hero.icon && (
+              <div
+                aria-hidden="true"
+                className="mb-3 grid size-14 place-items-center rounded-2xl bg-surface/80 text-3xl leading-none shadow-raised"
+              >
+                <span
+                  className="[view-transition-class:habit-icon]"
+                  style={
+                    hero.iconTransitionName
+                      ? { viewTransitionName: hero.iconTransitionName }
+                      : undefined
+                  }
+                >
+                  {hero.icon}
+                </span>
+              </div>
+            )}
+            <h1 ref={heading} className="text-large-title [overflow-wrap:anywhere]">
+              <span
+                className="[view-transition-class:habit-title]"
+                style={
+                  titleTransitionName ? { viewTransitionName: titleTransitionName } : undefined
+                }
+              >
+                {title}
+              </span>
+            </h1>
+            {children && <div className="mt-2 text-ink">{children}</div>}
+          </div>
+        ) : (
+          <>
+            <h1 ref={heading} className="large-title-collapse text-large-title">
+              <span
+                className="[view-transition-class:habit-title]"
+                style={
+                  titleTransitionName ? { viewTransitionName: titleTransitionName } : undefined
+                }
+              >
+                {title}
+              </span>
+            </h1>
+            {children && <div className="mt-2 text-ink-muted">{children}</div>}
+          </>
+        )}
         {sync && (
           <div className="mt-2 empty:hidden">
             <SyncProblems />

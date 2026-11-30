@@ -71,12 +71,12 @@ Identity → Basics → 1 Obvious → 2 Attractive → 3 Easy → 4 Satisfying �
 ```
 
 ### 2.4 Habit detail
-- Header: name, identity, level, status actions (pause / archive / edit).
-- Stats: current streak, best streak, consistency (7d / 30d / all), recovery rate.
-- **Calendar heatmap** (about 12 weeks): full = solid, minimum = half, skipped = hatched, missed = outline, future = empty. Tap a day to edit it.
-- **Habit Card**: the Four Laws design written out as sentences.
-- **If-then plans** list (add / edit / disable).
-- **Slip-up log**, newest first.
+- Header: a hero in the habit's colour with its emoji, name, identity, kind and level. **⋯** holds the status actions (edit design / pause or resume / archive or restore); a paused or archived habit also says so under the hero, with Resume / Restore.
+- Four sections (a segmented control; a link can open one with `#design`, `#plans` or `#slip-ups`):
+  - **Progress.** Stats: consistency (7d / 30d / all) and recovery rate first, then current and best streak, and votes. **Calendar heatmap** (about 12 weeks): full = solid, minimum = half, skipped = hatched, missed = outline, future = empty. Tap a week to open its days, then a day to edit it.
+  - **Design.** The **Habit Card**: the Four Laws design written out as sentences.
+  - **Plans.** **If-then plans** list (add / edit / disable).
+  - **Slip-ups.** Patterns and the **slip-up log**, newest first.
 
 ### 2.5 Slip-up flow (bottom sheet)
 `What happened? (category + note)` → `Did an if-then plan apply?` → `Which law failed?` → `Recovery action for next time` → optionally `Save as a new if-then plan`. Detail is in the [Slip-up Planner spec](modules/03-slip-up-planner.md).

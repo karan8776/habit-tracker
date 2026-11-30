@@ -261,23 +261,67 @@ describe('Habits list', () => {
   });
 });
 
+/** The habit page's ⋯: its actions sheet. */
+async function openActions(name = 'Morning run') {
+  await userEvent.click(await screen.findByRole('button', { name: `More options for ${name}` }));
+  return screen.getByRole('dialog', { name });
+}
+
 describe('Habit page: pause, archive and restore', () => {
-  it('shows the Habit Card and the identity it votes for', async () => {
+  it('shows the Habit Card (Design) and the identity it votes for (the hero)', async () => {
     setup();
     renderApp(`/habits/${run.id}`);
+    expect(await screen.findByRole('link', { name: 'I am a runner' })).toHaveAttribute(
+      'href',
+      `/identities/${runner.id}`,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Design' }));
     const card = await screen.findByRole('region', { name: '🏃 Morning run' });
     expect(within(card).getByText('I will run 2 km at 7:00 in the park.')).toBeInTheDocument();
     expect(within(card).getByText('Identity:')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'I am a runner' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Edit design' })).toHaveAttribute(
+      'href',
+      `/habits/${run.id}/edit`,
+    );
+  });
+
+  it('⋯ offers what fits the habit’s status', async () => {
+    setup({
+      identities: [runner],
+      habits: [run, { ...stretch, status: 'paused' }, { ...phone, status: 'archived' }],
+    });
+    const names = async (path: string, habitName: string) => {
+      const { unmount } = renderApp(path);
+      const sheet = await openActions(habitName);
+      const actions = within(sheet)
+        .getAllByRole('listitem')
+        .map((item) => item.querySelector('button, a')!.getAttribute('aria-labelledby'))
+        .map((id) => document.getElementById(id!)!.textContent);
+      unmount();
+      return actions;
+    };
+    expect(await names(`/habits/${run.id}`, 'Morning run')).toEqual([
+      'Edit design',
+      'Pause',
+      'Archive',
+    ]);
+    expect(await names(`/habits/${stretch.id}`, 'Stretch')).toEqual([
+      'Edit design',
+      'Resume',
+      'Archive',
+    ]);
+    expect(await names(`/habits/${phone.id}`, 'No phone in bed')).toEqual(['Restore']);
   });
 
   it('pauses and resumes', async () => {
     const { api, backend } = setup();
     renderApp(`/habits/${run.id}`);
-    await userEvent.click(await screen.findByRole('button', { name: 'Pause' }));
+    await userEvent.click(within(await openActions()).getByRole('button', { name: 'Pause' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText(/Paused: no days are due/)).toBeInTheDocument();
     await waitFor(() => expect(backend.state.habits[0]?.status).toBe('paused'));
 
+    // The status line under the hero has the way back.
     await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(await screen.findByText(/· Active/)).toBeInTheDocument();
     await waitFor(() => expect(api.callsTo('POST /habits/:id/:action')).toHaveLength(2));
@@ -305,20 +349,23 @@ describe('Habit page: pause, archive and restore', () => {
     expect(within(today).getByRole('link', { name: /Morning run/ })).toBeInTheDocument();
 
     await router.navigate(`/habits/${run.id}`);
+    // (Today has a ⋯ with the same name: wait for the habit's page.)
+    await screen.findByRole('tab', { name: 'Progress' });
     // Archiving asks first; Cancel leaves the habit as it was.
-    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }));
+    await userEvent.click(within(await openActions()).getByRole('button', { name: 'Archive' }));
     const confirm = screen.getByRole('dialog', { name: 'Archive “Morning run”?' });
     await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByText(/· Active/)).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    await userEvent.click(within(await openActions()).getByRole('button', { name: 'Archive' }));
     await userEvent.click(
       within(screen.getByRole('dialog', { name: 'Archive “Morning run”?' })).getByRole('button', {
         name: 'Archive habit',
       }),
     );
     expect(await screen.findByText(/Archived: hidden from Today/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Design' }));
     expect(screen.queryByRole('link', { name: 'Edit design' })).not.toBeInTheDocument();
     await waitFor(() => expect(backend.state.habits[0]?.status).toBe('archived'));
 
@@ -411,8 +458,15 @@ describe('Identities', () => {
     renderApp(`/identities/${runner.id}`);
     const habits = await screen.findByRole('region', { name: 'Habits that vote for it' });
     expect(within(habits).getAllByRole('listitem')).toHaveLength(2);
+    // As cards, like on Habits: each opens its habit.
+    expect(within(habits).getByRole('link', { name: /Morning run/ })).toHaveAttribute(
+      'href',
+      `/habits/${run.id}`,
+    );
 
-    await userEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    await userEvent.click(
+      within(await openActions(runner.statement)).getByRole('button', { name: 'Edit' }),
+    );
     const statement = screen.getByLabelText('Identity statement');
     await userEvent.clear(statement);
     await userEvent.type(statement, 'I am a marathon runner');
@@ -425,15 +479,25 @@ describe('Identities', () => {
     expect(patch.headers.get('If-Match')).toBe('1');
     expect(patch.body).toEqual({ statement: 'I am a marathon runner' });
 
-    await userEvent.click(screen.getByRole('button', { name: 'Archive' }));
+    await userEvent.click(
+      within(await openActions('I am a marathon runner')).getByRole('button', {
+        name: 'Archive',
+      }),
+    );
     await userEvent.click(
       within(screen.getByRole('dialog', { name: 'Archive “I am a marathon runner”?' })).getByRole(
         'button',
         { name: 'Archive identity' },
       ),
     );
-    expect(await screen.findByText('Archived')).toBeInTheDocument();
+    expect(await screen.findByText(/Archived: its habits keep going/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Design a habit for it' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Restore' }));
-    expect(await screen.findByRole('button', { name: 'Archive' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByText(/Archived: its habits keep going/)).not.toBeInTheDocument(),
+    );
+    expect(
+      within(await openActions('I am a marathon runner')).getByRole('button', { name: 'Archive' }),
+    ).toBeInTheDocument();
   });
 });

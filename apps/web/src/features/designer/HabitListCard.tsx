@@ -11,7 +11,7 @@ import { HABIT_COLOR_CLASSES } from '../../components/habit-colors';
 import { Link } from '../../components/Link';
 import { consistencyLabel, percentText, recentDaysLabel } from './habit-list';
 import { cueText, scheduleSummary, stackText } from './habit-text';
-import { useCardTitleTransition } from './habit-transition';
+import { useCardTransition } from './habit-transition';
 
 const STATUS_LABELS = { paused: 'Paused', archived: 'Archived' } as const;
 
@@ -44,14 +44,15 @@ export function HabitListCard({
   actions,
 }: HabitListCardProps) {
   const cue = [cueText(habit), stackText(habit, habits)].filter(Boolean).join(' · ');
-  const titleTransition = useCardTitleTransition(habit.id);
+  const transition = useCardTransition(habit.id);
   const colors = HABIT_COLOR_CLASSES[habit.color];
   const nmt = habit.status === 'active' ? overview?.neverMissTwice.state : undefined;
   const rate = overview?.consistency.rate ?? null;
 
   return (
     <div
-      className={`relative flex gap-3 rounded-card border border-line bg-surface py-3 pr-3 pl-4 select-none [-webkit-touch-callout:none] motion-safe:transition-shadow motion-safe:duration-(--duration-base) ${
+      style={transition.card}
+      className={`relative flex gap-3 rounded-card border border-line bg-surface py-3 pr-3 pl-4 select-none [-webkit-touch-callout:none] [view-transition-class:habit-card] motion-safe:transition-shadow motion-safe:duration-(--duration-base) ${
         lifted ? 'z-10 shadow-overlay' : 'press-card'
       }`}
     >
@@ -65,16 +66,21 @@ export function HabitListCard({
             className="flex min-w-0 items-center text-headline after:absolute after:inset-0 after:rounded-card focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-brand"
           >
             {habit.icon ? (
-              <span aria-hidden="true" className="mr-1.5 shrink-0">
+              <span
+                aria-hidden="true"
+                className="mr-1.5 shrink-0 [view-transition-class:habit-icon]"
+                style={transition.icon}
+              >
                 {habit.icon}{' '}
               </span>
             ) : (
               <span
                 aria-hidden="true"
-                className={`mr-2 size-2.5 shrink-0 rounded-full ${colors.swatch}`}
+                className={`mr-2 size-2.5 shrink-0 rounded-full [view-transition-class:habit-icon] ${colors.swatch}`}
+                style={transition.icon}
               />
             )}
-            <span className="truncate [view-transition-class:habit-title]" style={titleTransition}>
+            <span className="truncate [view-transition-class:habit-title]" style={transition.title}>
               {habit.name}
             </span>
           </Link>

@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
 import { HABIT_COLOR_CLASSES } from '../../components/habit-colors';
 import { ChevronDownIcon } from '../../components/icons';
+import { habitSectionUrl } from '../designer/habit-sections';
 import { recoveryText } from './feedback';
 
 export interface Recovery {
@@ -192,7 +193,7 @@ function RecoveryBanner({
               </ButtonLink>
             )}
             {twice && (
-              <ButtonLink variant="ghost" to={`/habits/${habit.id}#plans`}>
+              <ButtonLink variant="ghost" to={habitSectionUrl(habit.id, 'plans')}>
                 Add an if-then plan
               </ButtonLink>
             )}

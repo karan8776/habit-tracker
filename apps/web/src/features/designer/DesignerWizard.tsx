@@ -54,6 +54,7 @@ import {
 } from './designer-draft';
 import { StepContent } from './DesignerSteps';
 import { HabitCard } from './HabitCard';
+import { habitSectionUrl } from './habit-sections';
 
 export interface DesignerWizardProps {
   /** The flow's title ("New habit", "Edit “Read”"). */
@@ -322,7 +323,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
       // isn't due today wouldn't be there: its page, as before.
       const next: Finish = dueToday(result.input, today)
         ? { to: '/', replace: true, highlight: id }
-        : { to: `/habits/${id}`, state: { saved: 'created' } };
+        : { to: habitSectionUrl(id, 'design'), state: { saved: 'created' } };
       if (celebrate) setFinish(next);
       else goOn(next);
       return;
@@ -332,7 +333,8 @@ export function DesignerWizard(props: DesignerWizardProps) {
     if (Object.keys(changes).length > 0) {
       actions.updateHabit(habit, changes, meta.baseVersion ?? habit.version);
     }
-    void navigate(`/habits/${habit.id}`, {
+    // Its page's Design, where the Habit Card shows the change.
+    void navigate(habitSectionUrl(habit.id, 'design'), {
       state: { saved: Object.keys(changes).length > 0 ? 'updated' : 'unchanged' },
     });
   };

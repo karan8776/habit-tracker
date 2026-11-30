@@ -1,37 +1,14 @@
-import {
-  addDays,
-  type DayStatus,
-  dayStatus,
-  eachDayOfRange,
-  type EntryFacts,
-  type Habit,
-  type LocalDate,
-  startOfWeek,
-  type Weekday,
-  weekdayOf,
-} from '@habit/shared';
+import type { DayStatus, EntryFacts, Habit, LocalDate, Weekday } from '@habit/shared';
+import { type CSSProperties, useMemo } from 'react';
 import { formatDay } from '../../lib/format';
-import { dayStatusLabel } from './status-text';
-
-export const HEATMAP_WEEKS = 12;
-
-/*
- * Each state differs in fill as well as colour (docs/04-ux-and-navigation.md §5): full = solid,
- * minimum = half, skipped = hatched, missed = outline. Every cell also has a text label.
- */
-const CELL_STYLES: Record<DayStatus, string> = {
-  done: 'bg-brand border border-brand',
-  minimum:
-    'border border-brand bg-[linear-gradient(to_top,var(--color-brand)_50%,var(--color-surface)_50%)]',
-  skipped:
-    'border border-ink-muted bg-[repeating-linear-gradient(45deg,var(--color-ink-muted)_0_1.5px,transparent_1.5px_5px)]',
-  missed: 'border-2 border-ink-muted bg-surface',
-  unlogged: 'border border-dashed border-ink-muted bg-surface',
-  open: 'border border-line bg-surface-muted',
-  pending: 'border-2 border-dashed border-brand bg-surface',
-  'not-due': '',
-  future: '',
-};
+import {
+  CELL_STYLES,
+  cellColor,
+  HEATMAP_WEEKS,
+  heatmapDayLabel,
+  heatmapWeeks,
+  isEditableDay,
+} from './heatmap';
 
 const LEGEND: { status: DayStatus; label: string }[] = [
   { status: 'done', label: 'Full' },
@@ -40,67 +17,104 @@ const LEGEND: { status: DayStatus; label: string }[] = [
   { status: 'missed', label: 'Missed' },
 ];
 
+/** On first view the days come in week after week, top to bottom: about a third of a second. */
+const WEEK_STAGGER_MS = 25;
+const DAY_STAGGER_MS = 8;
+
 interface HeatmapProps {
   habit: Habit;
   entries: readonly EntryFacts[];
   today: LocalDate;
   weekStartsOn: Weekday;
-  /** Tap a day to edit it; leave out to show the heatmap read-only (archived habits). */
-  onSelectDay?: (date: LocalDate) => void;
+  /** Tap a week to open it (its days, to edit); leave out to show it read-only (archived). */
+  onSelectWeek?: (weekStart: LocalDate) => void;
+  /** The days come in one week after another (the habit page's first view). */
+  appear?: boolean;
 }
 
 /**
  * About 12 weeks of one habit (docs/modules/02-tracker.md §3.4): rows are weekdays, columns are
- * weeks, the current week on the right. Days that aren't due stay blank.
+ * weeks, the current week on the right. Days that aren't due stay blank. Each day is labelled
+ * for screen readers; a whole week (a column) is the tap target, and opens the week's days in a
+ * sheet with full-size rows (docs/08-mobile-app-experience.md §4.5): a single day is only 20–24 px.
  */
-export function Heatmap({ habit, entries, today, weekStartsOn, onSelectDay }: HeatmapProps) {
-  const own = entries.filter((entry) => entry.habitId === habit.id);
-  const first = addDays(startOfWeek(today, weekStartsOn), -7 * (HEATMAP_WEEKS - 1));
-  const days = eachDayOfRange({ start: first, end: addDays(first, 7 * HEATMAP_WEEKS - 1) });
-  const weekdays = days.slice(0, 7).map(weekdayOf);
-  const label = (kind: Habit['kind'], status: DayStatus) =>
-    status === 'done' && kind === 'build' ? 'full version' : dayStatusLabel(kind, status);
+export function Heatmap({
+  habit,
+  entries,
+  today,
+  weekStartsOn,
+  onSelectWeek,
+  appear = false,
+}: HeatmapProps) {
+  const weeks = useMemo(
+    () => heatmapWeeks(habit, entries, { today, weekStartsOn, weeks: HEATMAP_WEEKS }),
+    [habit, entries, today, weekStartsOn],
+  );
+  const firstWeek = weeks[0]?.days ?? [];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" style={cellColor(habit.color)}>
       <div className="flex gap-2">
         <div aria-hidden="true" className="grid grid-rows-7 gap-1 text-[0.65rem] text-ink-muted">
-          {weekdays.map((weekday, row) => (
-            <span key={weekday} className="flex h-5 items-center sm:h-6">
-              {row % 2 === 0 ? formatDay(days[row]!, { weekday: 'short' }) : ''}
+          {firstWeek.map(({ date }, row) => (
+            <span key={date} className="flex h-5 items-center sm:h-6">
+              {row % 2 === 0 ? formatDay(date, { weekday: 'short' }) : ''}
             </span>
           ))}
         </div>
-        <ol
-          aria-label={`${habit.name}, last ${HEATMAP_WEEKS} weeks`}
-          className="grid grid-flow-col grid-rows-7 gap-1"
-        >
-          {days.map((date) => {
-            const status = dayStatus(habit, own, date, today);
-            const name = `${formatDay(date)}: ${label(habit.kind, status)}`;
-            const blank = status === 'not-due' || status === 'future';
-            const cell = `block size-5 rounded-sm sm:size-6 ${CELL_STYLES[status]} ${
-              date === today ? 'outline-2 outline-offset-1 outline-ink' : ''
-            }`;
-            return (
-              <li key={date} className="flex">
-                {blank || !onSelectDay ? (
-                  <span
-                    className={cell}
-                    {...(blank ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
+        <div className="relative">
+          <ol
+            aria-label={`${habit.name}, last ${HEATMAP_WEEKS} weeks`}
+            className="grid grid-flow-col grid-rows-7 gap-1"
+          >
+            {weeks.flatMap((week, column) =>
+              week.days.map(({ date, status }, row) => {
+                const blank = !isEditableDay(status);
+                return (
+                  <li key={date} className="flex">
+                    <span
+                      className={`block size-5 rounded-sm sm:size-6 ${CELL_STYLES[status]} ${
+                        date === today ? 'outline-2 outline-offset-1 outline-ink' : ''
+                      } ${appear && !blank ? 'motion-safe:animate-cell-in' : ''}`}
+                      style={
+                        appear
+                          ? ({
+                              '--cell-delay': `${column * WEEK_STAGGER_MS + row * DAY_STAGGER_MS}ms`,
+                            } as CSSProperties)
+                          : undefined
+                      }
+                      {...(blank
+                        ? { 'aria-hidden': true }
+                        : {
+                            role: 'img',
+                            'aria-label': `${formatDay(date)}: ${heatmapDayLabel(habit.kind, status)}`,
+                          })}
+                    />
+                  </li>
+                );
+              }),
+            )}
+          </ol>
+          {/* A button over each week's column: it lines up with the cells (same columns and gap). */}
+          {onSelectWeek && (
+            <div className="absolute inset-0 grid auto-cols-[1.25rem] grid-flow-col gap-1 sm:auto-cols-[1.5rem]">
+              {weeks.map((week) =>
+                week.days.some(({ status }) => isEditableDay(status)) ? (
+                  <button
+                    key={week.start}
+                    type="button"
+                    aria-label={`Edit the week of ${formatDay(week.start, { day: 'numeric', month: 'long' })}`}
+                    aria-haspopup="dialog"
+                    onClick={() => onSelectWeek(week.start)}
+                    className="press -mx-0.5 -my-1 rounded-md hover:bg-ink/5 active:bg-ink/10"
                   />
                 ) : (
-                  <button
-                    type="button"
-                    aria-label={`${name}. Edit`}
-                    onClick={() => onSelectDay(date)}
-                    className={`press ${cell} hover:opacity-80`}
-                  />
-                )}
-              </li>
-            );
-          })}
-        </ol>
+                  <span key={week.start} aria-hidden="true" />
+                ),
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
       <ul aria-label="Legend" className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-ink-muted">

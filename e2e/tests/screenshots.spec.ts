@@ -42,14 +42,39 @@ test('phone screenshots of the key screens', async ({ page }, testInfo) => {
 
     await page.getByRole('link', { name: 'Read', exact: true }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'Read' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Read, last 12 weeks' })).toBeVisible();
     await shoot(page, `${theme}-4-habit-detail`);
 
-    // A confirmation as an action sheet.
-    await page.getByRole('button', { name: 'Archive' }).click();
+    // This week of the heatmap, its days full size.
+    await page
+      .getByRole('button', { name: /^Edit the week of/ })
+      .last()
+      .click();
+    await expect(page.getByRole('dialog', { name: 'This week' })).toBeVisible();
+    await shoot(page, `${theme}-4c-week-sheet`);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+
+    // ⋯: its actions. Archive asks first, in an action sheet.
+    await page.getByRole('button', { name: 'More options for Read' }).click();
+    const actions = page.getByRole('dialog', { name: 'Read' });
+    await expect(actions).toBeVisible();
+    await shoot(page, `${theme}-4d-habit-actions`);
+    await actions.getByRole('button', { name: 'Archive' }).click();
     await expect(page.getByRole('dialog', { name: 'Archive “Read”?' })).toBeVisible();
     await shoot(page, `${theme}-4b-archive-confirmation`);
     await page.getByRole('button', { name: 'Cancel' }).click();
     await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+
+    // The Design section: its Habit Card.
+    await page.getByRole('tab', { name: 'Design' }).click();
+    await expect(page.getByRole('link', { name: 'Edit design' })).toBeVisible();
+    await shoot(page, `${theme}-4e-habit-design`);
+
+    // The identity it votes for, from the hero.
+    await page.getByRole('link', { name: 'I am a reader' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'I am a reader' })).toBeVisible();
+    await shoot(page, `${theme}-4f-identity`);
 
     await page.goto('/habits/new');
     await expect(page.getByRole('heading', { level: 2, name: 'Identity' })).toBeVisible();
