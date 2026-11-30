@@ -1,4 +1,4 @@
-import type { LocalDate } from '../dates.js';
+import { compareLocalDates, eachDayOfRange, type LocalDate, weekRange } from '../dates.js';
 import type { Habit } from '../designer/schemas.js';
 import { isCompletion, type EntryFacts } from './schemas.js';
 import { type TrackingOptions } from './periods.js';
@@ -33,12 +33,27 @@ export function isOnToday(
   entries: readonly EntryFacts[],
   options: TrackingOptions,
 ): boolean {
-  const { today } = options;
-  if (habit.status !== 'active' || !isDue(habit, today)) return false;
-  if (scheduleOn(habit, today).type !== 'timesPerWeek') return true;
-  if (entries.some((e) => e.habitId === habit.id && e.date === today)) return true;
-  // No entry today, so every completion this week was on an earlier day.
-  return !weekProgress(habit, entries, today, options)?.reached;
+  return isOnDay(habit, entries, options.today, options);
+}
+
+/**
+ * Was the habit on Today on `date` (today or a past day), by the same rules as `isOnToday`? A
+ * habit paused or archived since then was still due before its pause began (its pause periods say
+ * so); a `timesPerWeek` habit counts only the week's completions before that day.
+ */
+export function isOnDay(
+  habit: TodayHabit,
+  entries: readonly EntryFacts[],
+  date: LocalDate,
+  options: TrackingOptions,
+): boolean {
+  if (!isDue(habit, date)) return false;
+  if (date === options.today && habit.status !== 'active') return false;
+  if (scheduleOn(habit, date).type !== 'timesPerWeek') return true;
+  const own = entries.filter((e) => e.habitId === habit.id);
+  if (own.some((e) => e.date === date)) return true;
+  const earlier = own.filter((e) => compareLocalDates(e.date, date) < 0);
+  return !weekProgress(habit, earlier, date, options)?.reached;
 }
 
 /** The habits due today, in Today's order. */
@@ -68,4 +83,60 @@ export function dayProgress(
     if (isCompletion(entry?.status)) completed++;
   }
   return { completed, due };
+}
+
+/** One day of the week strip on Today: how much of that day's Today was completed. */
+export interface DayOverview {
+  date: LocalDate;
+  /** After today: nothing to show yet (`completed` and `due` are 0). */
+  future: boolean;
+  completed: number;
+  /** The day's habits, without skipped ones (as `dayProgress`). 0: nothing was due. */
+  due: number;
+}
+
+/**
+ * The calendar week of `today` (from the user's first weekday), day by day, for Today's week
+ * strip: each past day and today as `dayProgress` of the habits that were on Today that day.
+ */
+export function weekOverview(
+  habits: readonly TodayHabit[],
+  entries: readonly EntryFacts[],
+  options: TrackingOptions,
+): DayOverview[] {
+  const { today, weekStartsOn = 1 } = options;
+  return eachDayOfRange(weekRange(today, weekStartsOn)).map((date) => {
+    if (compareLocalDates(date, today) > 0) return { date, future: true, completed: 0, due: 0 };
+    const onDay = habits.filter((habit) => isOnDay(habit, entries, date, options));
+    return { date, future: false, ...dayProgress(onDay, entries, date) };
+  });
+}
+
+/** Today's sections, in order: by the intention's time, then the habits with no time. */
+export const DAY_PARTS = ['morning', 'afternoon', 'evening', 'anytime'] as const;
+export type DayPart = (typeof DAY_PARTS)[number];
+
+/** Morning before 12:00, afternoon before 17:00, evening after. No time (`HH:MM`): anytime. */
+export function dayPartOf(time: string | undefined): DayPart {
+  if (time === undefined) return 'anytime';
+  if (time < '12:00') return 'morning';
+  if (time < '17:00') return 'afternoon';
+  return 'evening';
+}
+
+export interface TodaySection<T> {
+  part: DayPart;
+  habits: T[];
+}
+
+/**
+ * Today's habits in sections by the time of their implementation intention (Morning, Afternoon,
+ * Evening, Anytime), each still in Today's order. Empty sections are left out.
+ */
+export function todaySections<T extends TodayHabit>(habits: readonly T[]): TodaySection<T>[] {
+  const sorted = [...habits].sort(compareForToday);
+  return DAY_PARTS.map((part) => ({
+    part,
+    habits: sorted.filter((habit) => dayPartOf(timeOf(habit)) === part),
+  })).filter((section) => section.habits.length > 0);
 }
