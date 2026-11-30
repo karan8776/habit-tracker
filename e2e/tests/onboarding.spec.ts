@@ -25,14 +25,15 @@ test.describe('Onboarding (Flow A)', () => {
     await page.getByLabel('Habit name').fill('Read');
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByLabel('I will…').fill('read 10 pages');
-    await page.getByLabel('At').fill('21:30');
-    await page.getByLabel('In').fill('bed');
+    await page.getByLabel('At', { exact: true }).fill('21:30');
+    await page.getByLabel('In', { exact: true }).fill('bed');
     await page.getByRole('button', { name: 'Next' }).click(); // Obvious
     await page.getByRole('button', { name: 'Next' }).click(); // Attractive
     await page.getByLabel('2-minute version').fill('Read one page');
     await page.getByRole('button', { name: 'Next' }).click(); // Easy
     await page.getByRole('button', { name: 'Next' }).click(); // Satisfying
     await page.getByRole('button', { name: 'Next' }).click(); // Schedule
+    await page.getByRole('button', { name: 'Next' }).click(); // Slip-up plans
     await page.getByRole('button', { name: 'Save habit' }).click();
 
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
