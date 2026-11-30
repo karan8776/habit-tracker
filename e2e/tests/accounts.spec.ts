@@ -25,12 +25,12 @@ test.describe('Accounts & sync across devices', () => {
 
     const laptopContext = await newLaptop(browser, baseURL);
     const laptop = await laptopContext.newPage();
-    await logIn(laptop, email, '/settings');
-    await expect(laptop.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await logIn(laptop, email, '/settings/preferences');
+    await expect(laptop.getByRole('heading', { level: 1, name: 'Preferences' })).toBeVisible();
     await expect(laptop.getByRole('radio', { name: 'Monday' })).toBeChecked();
 
     // Change preferences on the phone.
-    await openSettings(phone);
+    await openSettings(phone, 'Preferences');
     await phone.getByRole('radio', { name: 'Sunday' }).check();
     await phone.getByLabel('Weekly review day').selectOption({ label: 'Saturday' });
     await expect(syncStatus(phone, 'Synced')).toBeVisible();
@@ -84,13 +84,19 @@ test.describe('Accounts & sync across devices', () => {
     baseURL,
   }) => {
     const email = await signUp(phone);
-    await openSettings(phone);
+    await openSettings(phone, 'Preferences');
     await expect(syncStatus(phone, 'Synced')).toBeVisible();
 
     await context.setOffline(true);
     await phone.getByRole('radio', { name: 'Dark' }).check();
     await expect(syncStatus(phone, 'Offline · 1 change waiting')).toBeVisible();
     await expect(phone.locator('html')).toHaveAttribute('data-theme', 'dark');
+    // Online-only actions are off: Account is one tap away, offline too.
+    await phone.getByRole('link', { name: 'Back to Settings' }).click();
+    await phone
+      .getByRole('list', { name: 'Settings' })
+      .getByRole('link', { name: 'Account' })
+      .click();
     await expect(phone.getByRole('button', { name: 'Edit profile' })).toBeDisabled();
 
     await context.setOffline(false);
@@ -98,7 +104,7 @@ test.describe('Accounts & sync across devices', () => {
 
     const laptopContext = await newLaptop(browser, baseURL);
     const laptop = await laptopContext.newPage();
-    await logIn(laptop, email, '/settings');
+    await logIn(laptop, email, '/settings/preferences');
     await expect(laptop.getByRole('radio', { name: 'Dark' })).toBeChecked();
     await expect(laptop.locator('html')).toHaveAttribute('data-theme', 'dark');
     await laptopContext.close();
@@ -106,12 +112,12 @@ test.describe('Accounts & sync across devices', () => {
 
   test('log out, then delete the account for good', async ({ page }) => {
     const email = await signUp(page, uniqueEmail('delete'));
-    await openSettings(page);
+    await openSettings(page, 'Account');
     await page.getByRole('button', { name: 'Log out' }).click();
     await expect(page.getByText('You’re logged out.')).toBeVisible();
 
-    await logIn(page, email, '/login?next=%2Fsettings');
-    await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
+    await logIn(page, email, '/login?next=%2Fsettings%2Faccount');
+    await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
     await page.getByRole('button', { name: 'Delete account…' }).click();
     await page.getByLabel('Enter your password to confirm').fill(PASSWORD);
     await page.getByRole('button', { name: 'Delete my account' }).click();

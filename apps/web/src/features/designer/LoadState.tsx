@@ -1,19 +1,20 @@
-import type { ReactNode } from 'react';
 import { Notice } from '../../components/Notice';
+import { SkeletonCards } from '../../components/Skeleton';
 import { serverErrorMessage } from '../settings/form-errors';
 
 /**
- * What a screen shows before its data is there: "Loading…", or an error with Try again.
+ * What a screen shows before its data is there: a skeleton in the shape of the list (no "Loading…" text), or an error with Try again.
  * Cached data (also offline) is shown at once, so this only appears on a first load.
  */
 export function LoadState({
   error,
   onRetry,
-  children = 'Loading…',
+  rows = 3,
 }: {
   error?: unknown;
   onRetry?: () => void;
-  children?: ReactNode;
+  /** How many placeholder cards to show. */
+  rows?: number;
 }) {
   if (error) {
     return (
@@ -32,8 +33,8 @@ export function LoadState({
     );
   }
   return (
-    <p role="status" className="text-sm text-ink-muted">
-      {children}
-    </p>
+    <div role="status" aria-label="Loading">
+      <SkeletonCards count={rows} />
+    </div>
   );
 }

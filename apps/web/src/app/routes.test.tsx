@@ -178,6 +178,7 @@ describe('when signed in', () => {
 
     await userEvent.click(within(firstNav!).getByRole('link', { name: 'Settings' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: /About/ }));
     expect(await screen.findByText('API: healthy')).toBeInTheDocument();
   });
 

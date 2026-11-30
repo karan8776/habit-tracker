@@ -72,10 +72,21 @@ export async function scrollPageTo(page: Page, y: number): Promise<void> {
     .toBe(y);
 }
 
-export async function openSettings(page: Page): Promise<void> {
+/**
+ * Opens the Settings tab, and from its list the sub-page named `section` (Account, Preferences…).
+ * Without a section it stays on the list.
+ */
+export async function openSettings(
+  page: Page,
+  section?: 'Account' | 'Devices' | 'Preferences' | 'Data' | 'About',
+): Promise<void> {
   await mainNav(page).getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-  await expect(page.getByRole('radio', { name: 'Monday' })).toBeVisible();
+  if (!section) return;
+  await page.getByRole('list', { name: 'Settings' }).getByRole('link', { name: section }).click();
+  await expect(page.getByRole('heading', { level: 1, name: section })).toBeVisible();
+  if (section === 'Preferences')
+    await expect(page.getByRole('radio', { name: 'Monday' })).toBeVisible();
 }
 
 const next = (page: Page) => page.getByRole('button', { name: 'Next' }).click();

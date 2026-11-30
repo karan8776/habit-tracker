@@ -108,6 +108,26 @@ export const routes: RouteObject[] = [
         handle: tabScreen('settings'),
       },
       {
+        path: 'settings/account',
+        lazy: screen(() => import('../features/settings/SettingsSubPages'), 'AccountPage'),
+        handle: detailScreen('settings'),
+      },
+      {
+        path: 'settings/preferences',
+        lazy: screen(() => import('../features/settings/SettingsSubPages'), 'PreferencesPage'),
+        handle: detailScreen('settings'),
+      },
+      {
+        path: 'settings/data',
+        lazy: screen(() => import('../features/settings/SettingsSubPages'), 'DataPage'),
+        handle: detailScreen('settings'),
+      },
+      {
+        path: 'settings/about',
+        lazy: screen(() => import('../features/settings/SettingsSubPages'), 'AboutPage'),
+        handle: detailScreen('settings'),
+      },
+      {
         path: 'settings/devices',
         lazy: screen(() => import('../features/settings/DevicesPage'), 'DevicesPage'),
         handle: detailScreen('settings'),

@@ -169,9 +169,11 @@ test.describe('Phone shell', () => {
   test('each tab keeps its scroll position, and tapping the active tab scrolls to the top', async ({
     page,
   }) => {
+    // Settings is a short list now: a short window makes it scroll.
+    await page.setViewportSize({ width: 390, height: 340 });
     await signUp(page);
     await openSettings(page);
-    await scrollPageTo(page, 400);
+    await scrollPageTo(page, 150);
 
     await mainNav(page).getByRole('link', { name: 'Today' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
@@ -179,13 +181,14 @@ test.describe('Phone shell', () => {
 
     await mainNav(page).getByRole('link', { name: 'Settings' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
-    await expect.poll(() => scrollY(page)).toBe(400);
+    await expect.poll(() => scrollY(page)).toBe(150);
 
     await mainNav(page).getByRole('link', { name: 'Settings' }).click();
     await expect.poll(() => scrollY(page)).toBe(0);
   });
 
   test('the title moves into the top bar on scroll', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 340 });
     await signUp(page);
     await openSettings(page);
     const status = page.getByRole('status', { name: 'Sync status: Synced' });
@@ -194,7 +197,7 @@ test.describe('Phone shell', () => {
     await expect(smallTitle).toHaveText('Settings');
     await expect(smallTitle).toHaveCSS('opacity', '0');
 
-    await scrollPageTo(page, 300);
+    await scrollPageTo(page, 150);
     await expect(bar).toHaveAttribute('data-collapsed');
     await expect(smallTitle).toHaveCSS('opacity', '1');
     await expect(bar).toBeInViewport();
@@ -208,7 +211,7 @@ test('the status bar colour follows the app’s theme, from the first paint', as
       .locator('meta[name="theme-color"]')
       .evaluateAll((tags) => tags.map((tag) => (tag as HTMLMetaElement).content));
   await signUp(page);
-  await openSettings(page);
+  await openSettings(page, 'Preferences');
   expect(await colours()).toEqual(['#f6f8f7', '#0b1513']);
 
   await page.getByRole('radio', { name: 'Dark' }).check();

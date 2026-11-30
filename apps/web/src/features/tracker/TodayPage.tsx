@@ -36,6 +36,8 @@ import { useAppNavigate } from '../../lib/useAppNavigate';
 import { swipeHint } from '../../lib/useSwipeAction';
 import { useToday } from '../../lib/useToday';
 import { habitSectionUrl } from '../designer/habit-sections';
+import { EmptyState } from '../../components/EmptyState';
+import { MoonArt, SproutArt } from '../../components/illustrations';
 import { LoadState } from '../designer/LoadState';
 import { ReviewReadyBanner, RedesignBanners } from '../review/TodayReviewBanners';
 import { SlipUpSheet } from '../slip-ups/SlipUpSheet';
@@ -195,14 +197,14 @@ export function TodayPage() {
         />
 
         {active.length === 0 ? (
-          <EmptyState icon="🌱" title="No active habits yet.">
+          <EmptyState art={<SproutArt />} title="No active habits yet.">
             <p>Start small: one habit, designed on purpose.</p>
             <ButtonLink to="/habits/new" className="mt-4">
               Design a habit
             </ButtonLink>
           </EmptyState>
         ) : due.length === 0 ? (
-          <EmptyState icon="🌙" title="Nothing is due today.">
+          <EmptyState art={<MoonArt />} title="Nothing is due today.">
             <p>Rest is part of the plan: see you tomorrow.</p>
           </EmptyState>
         ) : (
@@ -332,28 +334,4 @@ function useSavedHabit(): string | undefined {
     });
   }, [habitId, navigate, toast]);
   return habitId;
-}
-
-/** Nothing to check in: a calm card, never a blank screen. */
-function EmptyState({
-  icon,
-  title,
-  children,
-}: {
-  icon: string;
-  title: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col items-center rounded-card border border-line bg-surface px-6 py-8 text-center">
-      <span
-        aria-hidden="true"
-        className="grid size-14 place-items-center rounded-full bg-brand-soft text-2xl"
-      >
-        {icon}
-      </span>
-      <p className="mt-3 text-headline">{title}</p>
-      <div className="mt-1 flex flex-col items-center text-sm text-ink-muted">{children}</div>
-    </div>
-  );
 }

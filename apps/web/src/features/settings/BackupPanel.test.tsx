@@ -28,7 +28,7 @@ const jsonFile = (content: unknown, name = 'backup.json') =>
   });
 
 async function openData() {
-  renderApp('/settings');
+  renderApp('/settings/data');
   return screen.findByRole('region', { name: 'Your data' });
 }
 

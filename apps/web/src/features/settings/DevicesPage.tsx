@@ -3,8 +3,8 @@ import { useSessions, useSignOutDevice, useSignOutOtherDevices } from '../../api
 import { useOnline } from '../../api/online';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { Link } from '../../components/Link';
 import { Notice } from '../../components/Notice';
+import { Skeleton } from '../../components/Skeleton';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { formatDate, formatTimeAgo } from '../../lib/format';
 import { serverErrorMessage } from './form-errors';
@@ -14,33 +14,6 @@ const devices = (count: number) => `${count} ${count === 1 ? 'device' : 'devices
 /** This device first, then the most recently used. */
 const sortDevices = (sessions: Session[]) =>
   [...sessions].sort((a, b) => Number(b.current) - Number(a.current));
-
-/** Settings → Devices summary card. */
-export function DevicesSection() {
-  const sessions = useSessions();
-  return (
-    <Card
-      title="Devices"
-      description="Each phone, tablet or computer you log in on."
-      action={
-        <Link
-          to="/settings/devices"
-          className="press rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"
-        >
-          Manage devices
-        </Link>
-      }
-    >
-      <p className="text-sm">
-        {sessions.data
-          ? `${devices(sessions.data.length)} logged in.`
-          : sessions.isError
-            ? 'Couldn’t load your devices.'
-            : 'Loading…'}
-      </p>
-    </Card>
-  );
-}
 
 /** `/settings/devices`: every logged-in device, with sign-out for each (UX §2.7). */
 export function DevicesPage() {
@@ -68,7 +41,10 @@ export function DevicesPage() {
 
         <Card title={sessions.data ? `${devices(list.length)} logged in` : 'Logged-in devices'}>
           {!sessions.data ? (
-            <p className="text-sm text-ink-muted">Loading…</p>
+            <div role="status" aria-label="Loading your devices" className="grid gap-3">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
           ) : (
             <ul aria-label="Logged-in devices" className="divide-y divide-line">
               {list.map((session) => (

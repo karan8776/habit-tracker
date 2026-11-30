@@ -10,7 +10,7 @@ import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import { TextField } from '../../components/TextField';
 import { authErrorMessage } from './auth-errors';
-import { AuthLayout } from './AuthLayout';
+import { AuthLayout, AuthSubmit } from './AuthLayout';
 
 const LoginFormSchema = LoginRequestSchema.pick({ email: true, password: true });
 
@@ -76,6 +76,10 @@ export function LoginPage() {
           type="email"
           autoComplete="email"
           inputMode="email"
+          enterKeyHint="next"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           error={errors.email?.message}
           {...register('email')}
         />
@@ -83,14 +87,17 @@ export function LoginPage() {
           label="Password"
           type="password"
           autoComplete="current-password"
+          enterKeyHint="go"
           error={errors.password?.message}
           {...register('password')}
         />
 
-        <Button type="submit" busy={isSubmitting} disabled={!online}>
-          Log in
-        </Button>
-        {!online && <p className="text-center text-sm text-ink-muted">Available when online</p>}
+        <AuthSubmit>
+          <Button type="submit" busy={isSubmitting} disabled={!online}>
+            Log in
+          </Button>
+          {!online && <p className="text-center text-sm text-ink-muted">Available when online</p>}
+        </AuthSubmit>
       </form>
     </AuthLayout>
   );
