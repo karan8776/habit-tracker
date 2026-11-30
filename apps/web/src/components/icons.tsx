@@ -257,3 +257,26 @@ export const IdentityIcon = (props: IconProps) => (
     <path d="M4 20a8 8 0 0 1 16 0" />
   </Icon>
 );
+
+/* Habit detail's ⋯ (features/designer/HabitDetailPage.tsx). */
+
+export const PauseIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M9 6v12M15 6v12" />
+  </Icon>
+);
+
+/** Resume: play. */
+export const PlayIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M8 5.5v13l10-6.5Z" />
+  </Icon>
+);
+
+/** Restore: back from the archive. */
+export const RestoreIcon = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5" />
+    <path d="M4 4v4.5h4.5" />
+  </Icon>
+);

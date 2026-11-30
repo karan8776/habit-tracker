@@ -35,6 +35,7 @@ import { formatDay } from '../../lib/format';
 import { useAppNavigate } from '../../lib/useAppNavigate';
 import { swipeHint } from '../../lib/useSwipeAction';
 import { useToday } from '../../lib/useToday';
+import { habitSectionUrl } from '../designer/habit-sections';
 import { LoadState } from '../designer/LoadState';
 import { ReviewReadyBanner, RedesignBanners } from '../review/TodayReviewBanners';
 import { SlipUpSheet } from '../slip-ups/SlipUpSheet';
@@ -326,7 +327,8 @@ function useSavedHabit(): string | undefined {
     shown.current = true;
     toast.show({
       message: 'Habit saved. It syncs to your other devices.',
-      action: { label: 'Open', onClick: () => void navigate(`/habits/${habitId}`) },
+      // Its page's Design: the Habit Card, the design written out.
+      action: { label: 'Open', onClick: () => void navigate(habitSectionUrl(habitId, 'design')) },
     });
   }, [habitId, navigate, toast]);
   return habitId;

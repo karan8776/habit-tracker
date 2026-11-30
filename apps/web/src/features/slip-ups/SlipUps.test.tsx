@@ -248,8 +248,10 @@ describe('Never miss twice + slip-ups (§3.3)', () => {
 describe('If-then plans on the habit’s page (SP-1, SP-2)', () => {
   it('add from a starter example, edit, disable and delete a plan', async () => {
     const { api } = setup();
-    renderApp(`/habits/${run.id}`);
-    const card = await screen.findByRole('region', { name: 'If-then plans' });
+    // The link to #plans (the restart-small card's "Add an if-then plan") opens Plans.
+    renderApp(`/habits/${run.id}#plans`);
+    let card = await screen.findByRole('region', { name: 'If-then plans' });
+    expect(screen.getByRole('tab', { name: 'Plans' })).toHaveAttribute('aria-selected', 'true');
     expect(within(card).getByText(/No if-then plans yet/)).toBeInTheDocument();
 
     await click('Add an if-then plan', card);
@@ -265,10 +267,13 @@ describe('If-then plans on the habit’s page (SP-1, SP-2)', () => {
     const list = within(card).getByRole('list', { name: 'If-then plans for Morning run' });
     expect(within(list).getByText(sentence)).toBeInTheDocument();
     expect(within(list).getByText('Not used yet')).toBeInTheDocument();
-    // The Habit Card lists it too.
+    // The Habit Card (Design) lists it too.
+    await userEvent.click(screen.getByRole('tab', { name: 'Design' }));
     expect(
       screen.getByText('If I’m travelling → do a 10-minute hotel-room version.'),
     ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Plans' }));
+    card = screen.getByRole('region', { name: 'If-then plans' });
     await waitFor(() => expect(api.callsTo('PUT /plans/:id')).toHaveLength(1));
     expect(api.callsTo('PUT /plans/:id')[0]!.body).toEqual({
       habitId: run.id,
@@ -328,7 +333,7 @@ describe('If-then plans on the habit’s page (SP-1, SP-2)', () => {
         }),
       ],
     });
-    renderApp(`/habits/${run.id}`);
+    renderApp(`/habits/${run.id}#slip-ups`);
     const log = await screen.findByRole('list', { name: 'Slip-ups for Morning run' });
     const items = within(log).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Heavy rain');
@@ -347,6 +352,7 @@ describe('If-then plans on the habit’s page (SP-1, SP-2)', () => {
     expect(patterns).toHaveTextContent('Weakest lawObvious');
     expect(patterns).toHaveTextContent('Plans, when usedHelped 1 of 2 times');
     // The plan's use comes from the slip-ups.
+    await userEvent.click(screen.getByRole('tab', { name: 'Plans' }));
     const plans = screen.getByRole('list', { name: 'If-then plans for Morning run' });
     expect(within(plans).getByText('Used once · helped 1')).toBeInTheDocument();
   });

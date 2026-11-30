@@ -94,11 +94,18 @@ test.describe('Habit Designer', () => {
   test('pause, archive and restore; archived habits are not on Today', async ({ page }) => {
     await signUp(page);
     await createBuildHabit(page, { name: 'Stretch' });
+    // The habit's actions are in its ⋯ sheet.
+    const actions = async () => {
+      await page.getByRole('button', { name: 'More options for Stretch' }).click();
+      return page.getByRole('dialog', { name: 'Stretch' });
+    };
 
-    await page.getByRole('button', { name: 'Pause' }).click();
+    await (await actions()).getByRole('button', { name: 'Pause' }).click();
     await expect(page.getByText(/Paused: no days are due/)).toBeVisible();
+    // The status line under the hero has the way back.
     await page.getByRole('button', { name: 'Resume' }).click();
-    await page.getByRole('button', { name: 'Archive' }).click();
+    await expect(page.getByText(/Paused: no days are due/)).toBeHidden();
+    await (await actions()).getByRole('button', { name: 'Archive' }).click();
     // Archiving asks first.
     await page
       .getByRole('dialog', { name: /^Archive “/ })

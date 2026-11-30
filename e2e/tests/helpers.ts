@@ -324,8 +324,10 @@ export interface Point {
 
 /**
  * A finger moving from `from` to `to` in `steps` moves, `stepMs` apart, then lifting: a slow drag
- * with many steps, a flick with a few quick ones. `holdMs`: it stays still that long first (a
- * long press, then a drag). (Playwright's touchscreen can only tap.)
+ * with many steps, a flick with a few quick ones. `hold`: it stays still first (a long press,
+ * then a drag), for that many ms, or until the promise it returns settles: wait for what the
+ * long press does (e.g. a card lifted), so a slow machine whose timer fires late doesn't move the
+ * finger too soon. (Playwright's touchscreen can only tap.)
  */
 export async function touchDrag(
   page: Page,
@@ -333,13 +335,14 @@ export async function touchDrag(
   to: Point,
   steps: number,
   stepMs: number,
-  holdMs = 0,
+  hold: number | (() => Promise<unknown>) = 0,
 ) {
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove', { x, y }: Point) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x, y }] });
   await touch('touchStart', from);
-  if (holdMs > 0) await page.waitForTimeout(holdMs);
+  if (typeof hold === 'function') await hold();
+  else if (hold > 0) await page.waitForTimeout(hold);
   for (let step = 1; step <= steps; step++) {
     await page.waitForTimeout(stepMs);
     await touch('touchMove', {
@@ -349,6 +352,26 @@ export async function touchDrag(
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
+}
+
+/**
+ * An element's top (rounded, in px) once it has stopped moving: the same in two readings 100 ms
+ * apart. For something a spring or a transition is still carrying when the test looks at it.
+ */
+export async function settledTop(locator: Locator): Promise<number> {
+  let last: number | undefined;
+  await expect
+    .poll(
+      async () => {
+        const top = Math.round((await locator.boundingBox())!.y);
+        const settled = top === last;
+        last = top;
+        return settled;
+      },
+      { intervals: [100] },
+    )
+    .toBe(true);
+  return last!;
 }
 
 export async function centreOf(locator: Locator): Promise<Point> {

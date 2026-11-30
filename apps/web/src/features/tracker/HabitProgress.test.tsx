@@ -39,7 +39,7 @@ const stat = async (label: string) => {
   const term = await screen.findByText(label, { selector: 'dt' });
   return term.parentElement!;
 };
-const day = (name: RegExp) => screen.getByRole('button', { name });
+const week = (start: string) => screen.getByRole('button', { name: `Edit the week of ${start}` });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -77,38 +77,46 @@ describe('Habit page: heatmap', () => {
     setup();
     renderApp(`/habits/${run.id}`);
     const map = await screen.findByRole('list', { name: 'Morning run, last 12 weeks' });
+    expect(within(map).getByRole('img', { name: /November 3: full version/ })).toBeInTheDocument();
     expect(
-      within(map).getByRole('button', { name: /November 3: full version/ }),
+      within(map).getByRole('img', { name: /November 4: 2-minute version/ }),
     ).toBeInTheDocument();
+    expect(within(map).getByRole('img', { name: /November 7: skipped/ })).toBeInTheDocument();
+    expect(within(map).getByRole('img', { name: /November 11: missed/ })).toBeInTheDocument();
     expect(
-      within(map).getByRole('button', { name: /November 4: 2-minute version/ }),
+      within(map).getByRole('img', { name: /November 15: not logged yet/ }),
     ).toBeInTheDocument();
-    expect(within(map).getByRole('button', { name: /November 7: skipped/ })).toBeInTheDocument();
-    expect(within(map).getByRole('button', { name: /November 11: missed/ })).toBeInTheDocument();
-    expect(
-      within(map).getByRole('button', { name: /November 15: not logged yet/ }),
-    ).toBeInTheDocument();
-    // Before the start and after today: blank, and not offered for editing.
-    expect(within(map).queryByRole('button', { name: /November 1:/ })).not.toBeInTheDocument();
-    expect(within(map).queryByRole('button', { name: /November 16:/ })).not.toBeInTheDocument();
+    // Before the start and after today: blank.
+    expect(within(map).queryByRole('img', { name: /November 1:/ })).not.toBeInTheDocument();
+    expect(within(map).queryByRole('img', { name: /November 16:/ })).not.toBeInTheDocument();
     expect(within(map).getAllByRole('listitem')).toHaveLength(12 * 7);
+    // A whole week is the tap target: only weeks with a day to edit (the habit began Nov 2).
+    expect(
+      screen
+        .getAllByRole('button', { name: /^Edit the week of/ })
+        .map((button) => button.ariaLabel),
+    ).toEqual(['Edit the week of November 2', 'Edit the week of November 9']);
     expect(
       within(screen.getByRole('list', { name: 'Legend' })).getAllByRole('listitem'),
     ).toHaveLength(4);
   });
 
-  it('tap a past day to edit or back-fill it, and the stats recompute', async () => {
+  it('tap a week, then a past day, to edit or back-fill it, and the stats recompute', async () => {
     const { api } = setup();
     renderApp(`/habits/${run.id}`);
     await screen.findByRole('list', { name: 'Morning run, last 12 weeks' });
 
-    await userEvent.click(day(/November 6: missed/));
+    await userEvent.click(week('November 2'));
+    const days = screen.getByRole('dialog', { name: 'Week of November 2' });
+    await userEvent.click(within(days).getByRole('button', { name: /November 6: missed/ }));
     const sheet = screen.getByRole('dialog', { name: 'Morning run' });
     expect(sheet).toHaveTextContent(/Friday, November 6/);
     await userEvent.click(within(sheet).getByRole('button', { name: /^Done/ }));
 
-    expect(day(/November 6: full version/)).toBeInTheDocument();
-    expect(await stat('Consistency, 30 days')).toHaveTextContent(/^Consistency, 30 days83%8 full/);
+    // The week stays open, with the change; the heatmap shows it too.
+    expect(within(days).getByRole('button', { name: /November 6: full version/ })).toHaveFocus();
+    expect(screen.getByRole('img', { name: /November 6: full version/ })).toBeInTheDocument();
+    expect(await stat('Consistency, 30 days')).toHaveTextContent(/83%8 full/);
     expect(await stat('Recovery rate')).toHaveTextContent('50%1 of 2 misses');
     await waitFor(() =>
       expect(api.callsTo('PUT /habits/:habitId/entries/:date')[0]).toMatchObject({
@@ -123,6 +131,7 @@ describe('Habit page: heatmap', () => {
     renderApp(`/habits/${run.id}`);
     const map = await screen.findByRole('list', { name: 'Morning run, last 12 weeks' });
     expect(within(map).queryAllByRole('button')).toEqual([]);
+    expect(screen.queryByRole('button', { name: /^Edit the week of/ })).not.toBeInTheDocument();
     expect(within(map).getByRole('img', { name: /November 3: full version/ })).toBeInTheDocument();
     expect(screen.getByText('Restore the habit to edit its days.')).toBeInTheDocument();
   });

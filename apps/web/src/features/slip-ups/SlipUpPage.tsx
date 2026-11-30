@@ -7,6 +7,7 @@ import { Notice } from '../../components/Notice';
 import { formatDay } from '../../lib/format';
 import { useAppNavigate } from '../../lib/useAppNavigate';
 import { useToday } from '../../lib/useToday';
+import { habitSectionUrl } from '../designer/habit-sections';
 import { LoadState } from '../designer/LoadState';
 import { SlipUpFlow } from './SlipUpFlow';
 
@@ -25,7 +26,8 @@ export function SlipUpPage() {
   // Today, or a past day: never a future one (§4, rule 1).
   const date = asked && isLocalDate(asked) && compareLocalDates(asked, today) <= 0 ? asked : today;
 
-  const closeTo = habitId ? `/habits/${habitId}` : '/habits';
+  // Back to the habit's Slip-ups, where the slip just logged is.
+  const closeTo = habitId ? habitSectionUrl(habitId, 'slip-ups') : '/habits';
 
   if (!habit.data) {
     return (
@@ -54,7 +56,7 @@ export function SlipUpPage() {
           today={today}
           plans={plans.data ?? []}
           headingLevel={2}
-          onClose={() => void navigate(`/habits/${data.id}`)}
+          onClose={() => void navigate(habitSectionUrl(data.id, 'slip-ups'))}
         />
       )}
     </FlowLayout>

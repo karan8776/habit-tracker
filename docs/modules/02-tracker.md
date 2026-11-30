@@ -49,7 +49,7 @@ For count and duration habits, logging a value ≥ target means `done`. A value 
 
 ### 3.4 Habit detail: stats & heatmap
 - Current and best streak, consistency 7d / 30d / all-time (full vs minimum split), recovery rate, total identity votes.
-- About 12-week heatmap (rows = weekdays, columns = weeks). Not-due days are blank. Tap a day to edit its entry.
+- About 12-week heatmap (rows = weekdays, columns = weeks). Not-due days are blank. Tap a week to open its days (full-size rows), then a day to edit its entry.
 
 ### 3.5 Never-miss-twice engine
 Uses `neverMissTwiceState()` from [Data Model §5.4](../03-data-model.md#54-never-miss-twice-state-nevermisstwicestatehabit-entries-today).

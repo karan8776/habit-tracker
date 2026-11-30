@@ -212,6 +212,8 @@ function ReorderableItem({
       }}
       initial={false}
       animate={lifted ? LIFTED : RESTING}
+      // Held up (the e2e gestures wait for it rather than for a fixed time).
+      data-lifted={lifted || undefined}
       className="relative"
     >
       {children(lifted)}

@@ -182,6 +182,18 @@
   --animate-highlight: highlight 2.4s var(--ease-standard) both;
   /* The same with reduced motion: it only fades in and out. */
   --animate-highlight-fade: highlight-fade 2.4s var(--ease-standard) both;
+  /*
+   * A heatmap day coming in on a habit's first view; each sets its delay (`--cell-delay`) so they
+   * arrive week after week. Motion-safe only.
+   */
+  --animate-cell-in: cell-in var(--duration-base) var(--ease-enter) var(--cell-delay, 0ms) both;
+
+  @keyframes cell-in {
+    from {
+      opacity: 0;
+      scale: 0.4;
+    }
+  }
 
   @keyframes highlight {
     from {
@@ -371,6 +383,27 @@
 }
 
 /*
+ * The hero at the top of a habit's (or an identity's) page (components/ScreenHeader.tsx): a card
+ * tinted with its colour, `--hero` (a token: `var(--habit-teal)`, `var(--brand)`…), stronger in
+ * the top corner, where its emoji sits.
+ */
+@utility hero-tint {
+  border-color: color-mix(in oklab, var(--hero) 28%, transparent);
+  background-color: var(--color-surface);
+  background-image:
+    radial-gradient(
+      120% 100% at 0% 0%,
+      color-mix(in oklab, var(--hero) 30%, transparent),
+      transparent 75%
+    ),
+    linear-gradient(
+      160deg,
+      color-mix(in oklab, var(--hero) 18%, var(--color-surface)),
+      color-mix(in oklab, var(--hero) 6%, var(--color-surface))
+    );
+}
+
+/*
  * The large title on every screen (components/ScreenHeader.tsx) shrinks and fades as it scrolls
  * under the top bar, following the scroll, where the browser has scroll-driven animations.
  * Elsewhere, and with reduced motion, it scrolls away as it is and the bar's small title appears.
@@ -455,10 +488,32 @@
   display: block;
 }
 
-/* A habit's name moves from its card into the title of its page, and back. */
+/*
+ * A habit's card grows into the hero of its page, and its emoji and name move into the hero's
+ * icon and title; back, the other way (features/designer/habit-transition.ts).
+ */
+::view-transition-group(*.habit-card),
+::view-transition-group(*.habit-icon),
 ::view-transition-group(*.habit-title) {
   animation-duration: var(--duration-slow);
 }
+/*
+ * The card is clipped to the box as it grows, and each side is drawn at its own size from the top
+ * left (not stretched): the hero is uncovered as the card grows, and they crossfade.
+ */
+::view-transition-group(*.habit-card) {
+  overflow: clip;
+  border-radius: var(--radius-card);
+}
+::view-transition-old(*.habit-card),
+::view-transition-new(*.habit-card) {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: none;
+  object-position: left top;
+}
+::view-transition-old(*.habit-icon),
+::view-transition-new(*.habit-icon),
 ::view-transition-old(*.habit-title),
 ::view-transition-new(*.habit-title) {
   /* Scale with the text's height, so the name grows from card size to title size. */
@@ -484,10 +539,16 @@
   :root[data-nav='tab']::view-transition-group(*),
   :root[data-nav='tab']::view-transition-old(*),
   :root[data-nav='tab']::view-transition-new(*),
+  ::view-transition-group(*.habit-card),
+  ::view-transition-new(*.habit-card),
+  ::view-transition-group(*.habit-icon),
+  ::view-transition-new(*.habit-icon),
   ::view-transition-group(*.habit-title),
   ::view-transition-new(*.habit-title) {
     animation: none;
   }
+  ::view-transition-old(*.habit-card),
+  ::view-transition-old(*.habit-icon),
   ::view-transition-old(*.habit-title) {
     display: none;
   }

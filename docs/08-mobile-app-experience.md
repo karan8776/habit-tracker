@@ -167,6 +167,7 @@ Sources are listed at the end of this document.
 │  ■■■■□■■■■■■■  12-week heatmap       │  Cells appear with a short stagger.
 │  ■■■■■■■■◧■■■                        │  Tap a week → week sheet with 44 px days
 ```
+- As built (UX-7): the whole card (not only the name) morphs into the hero, and its emoji into the hero's icon. Consistency and recovery stay the first tiles, larger and in the habit's colour (they're the headline metrics, Goodhart's Law), then the streaks and the votes. The sections are tabs with a hash each (`#design`, `#plans`, `#slip-ups`; none for Progress). Paused and archived habits get a line under the hero with **Resume** / **Restore**, as well as ⋯. The identity page has the same hero (in the brand colour, with its votes) and lists its habits as the Habits list's cards.
 
 ### 4.6 Focused flows (Designer, identity, slip-up, Weekly Review)
 ```
@@ -316,12 +317,12 @@ UX-1 Foundation ─► UX-2 App shell ─► UX-3 Sheets & toasts ─► UX-4 To
 **Done when:** reorder works by drag on a phone and by the action sheet with a keyboard or screen reader, and the existing Habits tests pass.
 
 ### UX-7 · Habit & identity detail  `size: M`
-- [ ] Hero header in the habit's colour, the shared-element target from UX-2. Identity chip
-- [ ] Actions (Edit design · Pause · Archive · Restore) in a "⋯" action sheet
-- [ ] Sections as a segmented control: Progress · Design · Plans · Slip-ups (the `#plans` deep link opens Plans)
-- [ ] Stat tiles with `AnimatedNumber`. Heatmap cells appear with a short stagger
-- [ ] Tap a week in the heatmap → a week sheet with 44 px day targets to edit or back-fill (closes the Phase 3 tap-target note)
-- [ ] Identity page with the same header and list styles
+- [x] Hero header in the habit's colour, the shared-element target from UX-2. Identity chip
+- [x] Actions (Edit design · Pause · Archive · Restore) in a "⋯" action sheet
+- [x] Sections as a segmented control: Progress · Design · Plans · Slip-ups (the `#plans` deep link opens Plans)
+- [x] Stat tiles with `AnimatedNumber`. Heatmap cells appear with a short stagger
+- [x] Tap a week in the heatmap → a week sheet with 44 px day targets to edit or back-fill (closes the Phase 3 tap-target note)
+- [x] Identity page with the same header and list styles
 
 **Done when:** every action from before is still reachable, day editing works from the week sheet, and links into Habit detail (from the slip-up diagnostic and the banner) still land on the right section.
 

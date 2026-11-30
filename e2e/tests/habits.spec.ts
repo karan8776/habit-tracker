@@ -113,6 +113,12 @@ test('"+" offers a new habit or a new identity', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+/**
+ * Waits for a held card to lift (the long press, 500 ms), before the finger moves or lets go: on
+ * a busy machine the press's timer can fire late, and a finger moved before it is a scroll.
+ */
+const lifted = (item: Locator) => expect(item).toHaveAttribute('data-lifted', 'true');
+
 test.describe('on a phone, with motion on', () => {
   test.skip(({ isMobile }) => !isMobile, 'Touch gestures are for phones');
   test.use({ reducedMotion: 'no-preference' });
@@ -149,7 +155,7 @@ test.describe('on a phone, with motion on', () => {
       { x: read.x, y: stretchBox.y + stretchBox.height * 0.8 },
       24,
       30,
-      700,
+      () => lifted(card(page, 'Read')),
     );
     await expect.poll(() => order(page)).toEqual(['Run', 'Stretch', 'Read']);
     await expect.poll(() => saves).toEqual([expect.stringContaining('"ids"')]);
@@ -175,12 +181,13 @@ test.describe('on a phone, with motion on', () => {
     await expect(reader.getByRole('link', { name: 'Comics', exact: true })).toBeVisible();
     await scrollPageTo(page, 120);
 
+    const item = (name: string) =>
+      reader.getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) });
     const poems = await centreOf(reader.getByRole('link', { name: 'Poems', exact: true }));
-    const news = (await reader
-      .getByRole('listitem')
-      .filter({ has: page.getByRole('link', { name: 'News', exact: true }) })
-      .boundingBox())!;
-    await touchDrag(page, poems, { x: poems.x, y: news.y + news.height * 0.7 }, 20, 30, 700);
+    const news = (await item('News').boundingBox())!;
+    await touchDrag(page, poems, { x: poems.x, y: news.y + news.height * 0.7 }, 20, 30, () =>
+      lifted(item('Poems')),
+    );
 
     await expect
       .poll(() =>
@@ -197,7 +204,7 @@ test.describe('on a phone, with motion on', () => {
     await seedThree(page);
     await openHabits(page);
     const run = await centreOf(card(page, 'Run').getByRole('link'));
-    await touchDrag(page, run, run, 1, 0, 700);
+    await touchDrag(page, run, run, 1, 0, () => lifted(card(page, 'Run')));
     await expect(page.getByRole('dialog', { name: 'Run' })).toBeVisible();
     await expect(page).toHaveURL(/\/habits$/); // the release didn't open the habit
   });

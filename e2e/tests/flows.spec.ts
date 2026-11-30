@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { centreOf, designBuildHabit, signUp, touchDrag } from './helpers.js';
+import { centreOf, designBuildHabit, settledTop, signUp, touchDrag } from './helpers.js';
 
 /**
  * Focused flows (docs/08-mobile-app-experience.md §4.6, UX-8), in a real browser: the Designer's
@@ -80,12 +80,13 @@ test.describe('on a phone', () => {
       const handle = page.getByRole('button', { name: 'Preview' });
       const preview = page.getByRole('region', { name: 'Habit Card preview' });
       const next = page.getByRole('button', { name: 'Next' });
-      // Only the handle shows, right above the buttons.
+      // Only the handle shows, right above the buttons. (It slides back in once the field is
+      // left: measure it where it stops.)
       await page.getByRole('heading', { level: 2, name: 'Identity' }).click();
       await expect(handle).toBeInViewport();
       await expect(preview).not.toBeInViewport();
-      expect((await handle.boundingBox())!.y + 40).toBeLessThan((await next.boundingBox())!.y);
-      const closedAt = Math.round((await handle.boundingBox())!.y);
+      const closedAt = await settledTop(handle);
+      expect(closedAt + 40).toBeLessThan((await next.boundingBox())!.y);
 
       // A short drag up: not far enough, so it goes back.
       let start = await centreOf(handle);
@@ -98,9 +99,8 @@ test.describe('on a phone', () => {
       await expect(handle).toHaveAttribute('aria-expanded', 'true');
       await expect(preview).toBeInViewport();
       await expect(preview.getByText('I am a runner')).toBeVisible();
-      await expect
-        .poll(async () => Math.round((await handle.boundingBox())!.y))
-        .toBeLessThan(closedAt - 100);
+      // Where the spring has taken it: the finger must land on the handle, not on the preview.
+      expect(await settledTop(handle)).toBeLessThan(closedAt - 100);
 
       // Dragged down: it closes.
       start = await centreOf(handle);

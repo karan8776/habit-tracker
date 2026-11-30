@@ -18,6 +18,8 @@ const PLAN = 'If I’m exhausted after work, then I will do only the 2-minute ve
 const NEW_PLAN = 'If fell asleep on the sofa, then I will do the 2-minute version: read one page.';
 
 const banner = (page: Page) => page.getByRole('region', { name: 'Never miss twice: Read' });
+/** A section of the habit's page (Progress · Design · Plans · Slip-ups). */
+const section = (page: Page, name: string) => page.getByRole('tab', { name }).click();
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'What got in the way?' });
 
 /** Step 7 of the Designer: one if-then plan from the starter example for "Energy". */
@@ -54,11 +56,13 @@ test.describe('Slip-up Planner', () => {
     await page.clock.install({ time: now - 2 * DAY_MS });
     await signUp(page);
     await createBuildHabit(page, { atPlans: addEnergyPlan });
-    // The plan was saved with the habit, and the Habit Card lists it.
-    await expect(page.getByRole('list', { name: 'If-then plans for Read' })).toContainText(PLAN);
+    // The plan was saved with the habit: the Habit Card (the page opens on it) lists it, and so
+    // do the habit's Plans.
     await expect(
       page.getByText('If I’m exhausted after work → do only the 2-minute version.'),
     ).toBeVisible();
+    await section(page, 'Plans');
+    await expect(page.getByRole('list', { name: 'If-then plans for Read' })).toContainText(PLAN);
 
     await openToday(page);
     await page.getByRole('button', { name: 'Mark Read done' }).click();
@@ -94,16 +98,18 @@ test.describe('Slip-up Planner', () => {
       'Your next step: Today: read one page at 21:30 in bed',
     );
 
-    // The habit's page: the slip in the log, the new plan, and the plan's use.
+    // The habit's page: the new plan and the plan's use (Plans), the slip in the log (Slip-ups).
     await page.getByRole('link', { name: 'Read', exact: true }).click();
-    const log = page.getByRole('list', { name: 'Slip-ups for Read' });
-    await expect(log).toContainText('Fell asleep on the sofa');
-    await expect(log).toContainText(`Plan used, but it didn’t help this time: ${PLAN}`);
+    await section(page, 'Plans');
     const plans = page.getByRole('list', { name: 'If-then plans for Read' });
     await expect(plans).toContainText(NEW_PLAN);
     await expect(plans.getByRole('listitem').filter({ hasText: PLAN })).toContainText(
       'Used once · helped 0',
     );
+    await section(page, 'Slip-ups');
+    const log = page.getByRole('list', { name: 'Slip-ups for Read' });
+    await expect(log).toContainText('Fell asleep on the sofa');
+    await expect(log).toContainText(`Plan used, but it didn’t help this time: ${PLAN}`);
 
     // The law diagnostic links to the right Designer step.
     await log.getByRole('link', { name: 'Strengthen it' }).click();
@@ -154,6 +160,7 @@ test.describe('Slip-up Planner', () => {
       'slip',
     ]);
     await page.getByRole('link', { name: 'Read', exact: true }).click();
+    await section(page, 'Slip-ups');
     await expect(
       page.getByRole('list', { name: 'Slip-ups for Read' }).getByRole('listitem'),
     ).toHaveCount(1);
