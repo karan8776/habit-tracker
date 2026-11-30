@@ -329,14 +329,14 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - [x] Integration tests: snapshot correctness, decisions applied atomically, a completed review is immutable
 
 **Frontend**
-- [ ] Review home: "this week" CTA + history list
-- [ ] Wizard steps 1–7 (Scoreboard → Wins → Slips & patterns → Habit decisions → Identity → Focus → Summary)
-- [ ] Level change dialog (level up / scale down). "Redesign" flag + Today link to the Designer
-- [ ] Review-day banner on Today. Offer unreviewed past weeks (up to 4)
-- [ ] Read-only view of completed reviews
+- [x] Review home: "this week" CTA + history list
+- [x] Wizard steps 1–7 (Scoreboard → Wins → Slips & patterns → Habit decisions → Identity → Focus → Summary)
+- [x] Level change dialog (level up / scale down). "Redesign" flag + Today link to the Designer
+- [x] Review-day banner on Today. Offer unreviewed past weeks (up to 4)
+- [x] Read-only view of completed reviews
 
 **E2E**
-- [ ] A week of entries + slips → start the review on context A → finish it on context B → decisions applied
+- [x] A week of entries + slips → start the review on context A → finish it on context B → decisions applied
 
 **Done when:** all [Module 4 acceptance criteria](modules/04-weekly-review.md#8-acceptance-criteria) pass. 🎉 v1.0.
 
@@ -347,6 +347,15 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - **`PUT` needs no `If-Match` for the very first save** (there's nothing yet to conflict with) **but does for every save after that**, including the one past `complete()` — a completed review is immutable, so both `PUT` and `POST …/complete` on it answer 409 `CONFLICT`, not a silent no-op.
 - **`complete()` re-reads habits and re-validates every decision** (`reviewDecisionIssues`: a decision can't switch a habit's measure type, and `scale-down` must actually change something) **before** writing, then applies them to the habits inside the same transaction as freezing the review. Habits are written directly (not compare-and-swap per habit): the transaction already re-read them moments before, so there's nothing stale to race against within one request.
 - `GET .../preview` is always the caller's own data, computed fresh from their habits — it was never given an `expectUserIsolation()` test the way `GET /reviews/:weekStart` was, because there's no other user's record it could leak. A decision naming another user's habit id is a 400 ("Unknown habit"), the same shape as slip-ups naming another user's plan (Phase 4).
+
+**Notes from Phase 5 (frontend; the UI PR)**
+- **The web app never calls `GET .../preview`.** The habits, check-ins and slip-ups it needs are already fully cached (Phase 3 and 4), so `buildReviewPreview()` (`features/review/preview.ts`) runs the very same shared functions the API's `preview()` does, on the device — the scoreboard works offline, like every other Tracker number. The endpoint stays (other clients, and it's what the integration tests check against), just unused from here.
+- **A saved review is one more short list, kept whole** (`queryKeys.reviews`), exactly like plans and slip-ups: `GET /reviews?limit=100` (about two years' worth) is the one query behind `useReviews()`, `useReview(weekStart)`, the history list and the Today banners alike. Saving a draft (`review.save-draft`) goes through the outbox — shown at once, works offline, resumes on another device — using the version already in that cache to decide whether to send `If-Match` at all (none on the very first save). **Completing a review is its own `useMutation`, not the outbox** (§5 rule 3: it needs a connection): it `outbox.flush()`es first and reads the saved version back with a plain `GET`, so it can't send a stale `If-Match` behind a draft save still queued from the same session.
+- **`unreviewedWeeks()` takes an optional `since`** (the earliest habit's start date): without it, a brand-new account's lookback (4 weeks) would always include weeks before any habit existed, since 3 weeks back's review day has, by construction, always already passed. Both the Today banner and Review home pass `earliestStart(habits)`.
+- **Routes mirror the Habit detail / Designer edit split:** `/review` (home), `/review/:weekStart` (read-only once completed; otherwise a live-scoreboard launcher into the wizard), `/review/:weekStart/edit` (the wizard itself, a `flow` screen like the Designer). A completed review redirects out of `/edit` — it's immutable.
+- **"Needs redesign" is read, not stored**, same as the backend decided: Today's banner (`latestRedesigns()`) reads whichever habits the *most recently completed* review flagged, filtered to still-active ones. The next completed review, whatever it decides for that habit, is what Today reads next — there's nothing to clear by hand.
+- **Not yet verified:** the "≤ 10 minutes" acceptance criterion needs a person timing an actual run; everything else in [§8](modules/04-weekly-review.md#8-acceptance-criteria) is covered by tests.
+- `e2e/tests/helpers.ts` gained `seedAccount`'s `email` (so a second device can log in as the same seeded account) and `entryOn` / `slipUp` / `datesOfWeek` / `weekStartOf` (exact calendar dates, not "N days from today" — a review needs a specific week, whatever day the suite happens to run).
 
 ---
 

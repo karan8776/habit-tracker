@@ -198,11 +198,29 @@ export function day(offset: number): string {
 export const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
+/** The Monday starting the calendar week that contains day(offset) (the app's default week start). */
+export function weekStartOf(offset: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + offset);
+  date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** The calendar dates (`YYYY-MM-DD`) of the 7-day week starting `weekStart`. */
+export function datesOfWeek(weekStart: string): string[] {
+  const [year, month, dayOfMonth] = weekStart.split('-').map(Number) as [number, number, number];
+  return range(0, 6).map((i) => {
+    const date = new Date(year, month - 1, dayOfMonth + i);
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  });
+}
+
 /** Signs up through the API (the refresh cookie lands in the page's browser context). */
-export async function seedAccount(request: APIRequestContext) {
+export async function seedAccount(request: APIRequestContext, label = 'today') {
+  const email = uniqueEmail(label);
   const register = await request.post('/api/v1/auth/register', {
     data: {
-      email: uniqueEmail('today'),
+      email,
       password: PASSWORD,
       name: 'Demo',
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -213,6 +231,7 @@ export async function seedAccount(request: APIRequestContext) {
   const headers = { Authorization: `Bearer ${accessToken}` };
 
   return {
+    email,
     async habit(fields: Record<string, unknown>): Promise<string> {
       const id = randomUUID();
       const response = await request.put(`/api/v1/habits/${id}`, {
@@ -235,6 +254,35 @@ export async function seedAccount(request: APIRequestContext) {
         });
         expect(response.ok(), await response.text()).toBe(true);
       }
+    },
+    /** Like `entries`, but for an exact calendar date rather than an offset from today. */
+    async entryOn(habitId: string, date: string, status = 'done', value?: number) {
+      const response = await request.put(`/api/v1/habits/${habitId}/entries/${date}`, {
+        headers,
+        data: { status, value },
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+    },
+    /** Logs a slip-up for an exact calendar date (also marks that day's check-in missed). */
+    async slipUp(habitId: string, date: string, fields: Record<string, unknown> = {}) {
+      const id = randomUUID();
+      const response = await request.put(`/api/v1/slip-ups/${id}`, {
+        headers,
+        data: {
+          habitId,
+          date,
+          category: 'time',
+          whatHappened: 'Ran out of time',
+          obstaclePlanId: null,
+          planOutcome: 'no-plan',
+          lawToStrengthen: null,
+          recoveryAction: 'Try again tomorrow',
+          newPlan: null,
+          ...fields,
+        },
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+      return id;
     },
   };
 }

@@ -62,13 +62,13 @@ All of this happens **server-side in one transaction** (`POST /reviews/:weekStar
 **Components:** `ReviewHome` (this week CTA + history), `ReviewWizard`, `Scoreboard`, `PromptStep`, `SlipPatternsCard` (shared with Module 3), `HabitDecisionCard`, `LevelChangeDialog`, `ReviewSummary`.
 
 ## 8. Acceptance criteria
-- [ ] On the review day, Today shows "Weekly review ready".
-- [ ] The scoreboard numbers match the Tracker stats for the same week.
-- [ ] Each habit shows a Goldilocks suggestion that follows the documented thresholds.
-- [ ] Completing the review applies the decisions (level, target, status) correctly.
-- [ ] A completed review's snapshot doesn't change after the habit is edited.
-- [ ] A draft survives reload, and I can complete a review for a past week.
-- [ ] The full review can be finished in ≤ 10 minutes in a test run.
+- [x] On the review day, Today shows "Weekly review ready". *(`ReviewReadyBanner`, `TodayReviewBanners.test.tsx`)*
+- [x] The scoreboard numbers match the Tracker stats for the same week. *(`buildWeekSnapshot` reuses `trackingPeriods()`; `snapshot.test.ts`, `preview.test.ts`, API integration tests)*
+- [x] Each habit shows a Goldilocks suggestion that follows the documented thresholds. *(`goldilocks.test.ts`, `HabitDecisionCard.test.tsx`)*
+- [x] Completing the review applies the decisions (level, target, status) correctly. *(`decisions.test.ts`, API integration tests, e2e `weekly-review.spec.ts`)*
+- [x] A completed review's snapshot doesn't change after the habit is edited. *(frozen at `complete()`; a completed review is immutable — API integration tests)*
+- [x] A draft survives reload, and I can complete a review for a past week. *(the draft is saved server-side through the outbox; e2e `weekly-review.spec.ts` resumes it on a second device, strictly harder than a reload on one, and for a week two weeks in the past)*
+- [ ] The full review can be finished in ≤ 10 minutes in a test run. *(not yet timed by a person; the wizard is 7 short steps, mostly optional text)*
 
 ## 9. Later extensions
 Monthly review (trends across 4 weeks), annual review and integrity report (identity and values check), and printing or exporting a review as PDF or Markdown.

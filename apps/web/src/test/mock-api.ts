@@ -1,6 +1,7 @@
 import type { AuthResponse, Session, Settings, User } from '@habit/shared';
 import { vi } from 'vitest';
 import { designerRoutes } from './mock-designer-api';
+import { reviewRoutes } from './mock-review-api';
 import { trackerRoutes } from './mock-tracker-api';
 
 export interface MockRequest {
@@ -187,6 +188,7 @@ export function signedInApi(overrides: Record<string, MockRoute> = {}): MockApi 
     ...accountRoutes(),
     ...designerRoutes().routes,
     ...trackerRoutes().routes,
+    ...reviewRoutes(),
     ...overrides,
   });
 }
