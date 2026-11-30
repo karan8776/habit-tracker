@@ -23,18 +23,16 @@ import { useProfile, useSettings } from '../../api/account';
 import { useHabits } from '../../api/designer';
 import { useReviews } from '../../api/review';
 import { useSlipUps } from '../../api/slip-ups';
-import { type SyncNowResult, useSyncNow } from '../../api/sync/outbox-context';
 import { earliestStart, useEntries } from '../../api/tracker';
 import { useCurrentAccount } from '../../app/auth/auth-context';
 import { ButtonLink } from '../../components/ButtonLink';
-import { CheckIcon, CloudOffIcon, SyncIcon, WarningIcon } from '../../components/icons';
+import { CheckIcon } from '../../components/icons';
 import { TRANSITION } from '../../components/motion/transitions';
-import { PullIndicator, type PullResult } from '../../components/PullIndicator';
 import { ScreenHeader } from '../../components/ScreenHeader';
+import { SyncPullToRefresh } from '../../components/SyncPullToRefresh';
 import { useToast } from '../../components/toast-context';
 import { formatDay } from '../../lib/format';
 import { useAppNavigate } from '../../lib/useAppNavigate';
-import { usePullToRefresh } from '../../lib/usePullToRefresh';
 import { swipeHint } from '../../lib/useSwipeAction';
 import { useToday } from '../../lib/useToday';
 import { LoadState } from '../designer/LoadState';
@@ -66,17 +64,6 @@ interface OpenSlip {
 
 const sheetKey = () => crypto.randomUUID();
 
-/** What pull to refresh says once it's done. */
-const PULL_RESULTS: Record<SyncNowResult, PullResult> = {
-  synced: { label: 'Synced', Icon: CheckIcon, tone: 'text-ok' },
-  offline: {
-    label: 'Offline: showing what’s on this device',
-    Icon: CloudOffIcon,
-    tone: 'text-warn',
-  },
-  failed: { label: 'Not synced yet: trying again soon', Icon: WarningIcon, tone: 'text-warn' },
-};
-
 /**
  * Today (docs/modules/02-tracker.md §3.1, docs/08-mobile-app-experience.md §4.2): how the day and
  * the week are going, compact never-miss-twice cards, then the habits due today with their cues,
@@ -100,7 +87,6 @@ export function TodayPage() {
   const [slip, setSlip] = useState<OpenSlip | null>(null);
   // The one-time swipe hint, decided once per visit (the card that shows it remembers it).
   const [hintPending] = useState(swipeHint.pending);
-  const pull = usePullToRefresh(useSyncNow());
   const highlight = useSavedHabit();
 
   const header = (summary: ReactNode) => (
@@ -108,7 +94,7 @@ export function TodayPage() {
       <ScreenHeader title="Today" eyebrow={formatDay(today)} sync>
         {summary}
       </ScreenHeader>
-      <PullIndicator {...pull} result={pull.result && PULL_RESULTS[pull.result]} Icon={SyncIcon} />
+      <SyncPullToRefresh />
     </>
   );
 

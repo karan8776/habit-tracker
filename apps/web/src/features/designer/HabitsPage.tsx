@@ -1,14 +1,39 @@
-import type { Habit, HabitStatus, Identity, Weekday } from '@habit/shared';
-import { useState } from 'react';
+import {
+  type Habit,
+  type HabitOverview,
+  habitOverview,
+  type HabitStatus,
+  identityVotes,
+  type Weekday,
+} from '@habit/shared';
+import { AnimatePresence } from 'motion/react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useDesignerActions, useHabits, useIdentities } from '../../api/designer';
+import { useEntries } from '../../api/tracker';
+import { ActionSheet, type SheetAction } from '../../components/ActionSheet';
 import { Button } from '../../components/Button';
 import { ButtonLink } from '../../components/ButtonLink';
-import { ChoiceGroup } from '../../components/ChoiceGroup';
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronRightIcon,
+  HabitsIcon,
+  IdentityIcon,
+  MoreIcon,
+  NoteIcon,
+  PlusIcon,
+} from '../../components/icons';
 import { Link } from '../../components/Link';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { HabitSummary } from './HabitSummary';
+import { SegmentedControl } from '../../components/SegmentedControl';
+import { SyncPullToRefresh } from '../../components/SyncPullToRefresh';
+import { useMediaQuery } from '../../lib/useMediaQuery';
+import { useToday } from '../../lib/useToday';
+import { groupByIdentity, type HabitGroup, moveId, votesText } from './habit-list';
+import { HabitGroupList } from './HabitGroupList';
+import { HabitListCard } from './HabitListCard';
 import { LoadState } from './LoadState';
 
 const FILTERS: readonly HabitStatus[] = ['active', 'paused', 'archived'];
@@ -30,61 +55,112 @@ const LAWS = [
   ['Make it satisfying', 'Reward yourself straight away.'],
 ] as const;
 
-interface Group {
+/** Each opening of a sheet gets its own key, so one reopened while the last leaves is new. */
+const sheetKey = () => crypto.randomUUID();
+
+interface OpenMenu {
+  habitId: string;
+  /** The ids of its group, in order (what Move up / Move down reorder). */
+  groupIds: string[];
   key: string;
-  identity?: Identity;
-  habits: Habit[];
 }
 
-/** Habits grouped under the identity they vote for (UX §2.2); habits without one come last. */
-function groupByIdentity(
-  habits: readonly Habit[],
-  identities: readonly Identity[],
-  filter: HabitStatus,
-): Group[] {
-  const shown = habits.filter((habit) => habit.status === filter);
-  const known = new Set(identities.map((identity) => identity.id));
-  const ordered = [
-    ...identities.filter((identity) => identity.status === 'active'),
-    ...identities.filter((identity) => identity.status === 'archived'),
-  ];
-  const groups: Group[] = ordered
-    .map((identity) => ({
-      key: identity.id,
-      identity,
-      habits: shown.filter((habit) => habit.identityId === identity.id),
-    }))
-    // Active identities stay visible (inviting a first habit); archived ones only with habits.
-    .filter(
-      (group) =>
-        group.habits.length > 0 || (filter === 'active' && group.identity.status === 'active'),
-    );
-  const loose = shown.filter((habit) => !habit.identityId || !known.has(habit.identityId));
-  if (loose.length > 0) groups.push({ key: 'none', habits: loose });
-  return groups;
-}
-
-/** `/habits`: identities and their habits, with an Active / Paused / Archived filter. */
+/**
+ * `/habits` (docs/04-ux-and-navigation.md §2.2, docs/08-mobile-app-experience.md §4.4): the
+ * habits under the identity they vote for (with its votes), each card with its last 7 days, its
+ * consistency and never miss twice. Active · Paused · Archived as a segmented control (the URL's
+ * `?show=` remembers it), "+" for a new habit or identity, hold a card and drag it to reorder
+ * (or ⋯ → Move up / Move down), and pull down to sync.
+ */
 export function HabitsPage() {
   const habits = useHabits();
   const identities = useIdentities();
+  const entries = useEntries();
+  const today = useToday();
   const weekStartsOn: Weekday = useSettings().data?.weekStartsOn ?? 1;
   const actions = useDesignerActions();
+  const touch = useMediaQuery('(pointer: coarse)');
   const [params, setParams] = useSearchParams();
   // Local state, so the filter switches at once; the URL mirrors it (back button, reloads).
   const [filter, setFilter] = useState<HabitStatus>(() => {
     const requested = params.get('show') as HabitStatus | null;
     return requested && FILTERS.includes(requested) ? requested : 'active';
   });
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const [create, setCreate] = useState<string | null>(null);
+
   const showFilter = (value: HabitStatus) => {
     setFilter(value);
     setParams(value === 'active' ? {} : { show: value }, { replace: true });
   };
 
+  // Once the check-ins are there (from the cache, usually at once): each card's numbers, and
+  // each identity's votes. The list doesn't wait for them.
+  const overviews = useMemo(() => {
+    const map = new Map<string, HabitOverview>();
+    if (!habits.data || !entries.data) return map;
+    for (const habit of habits.data) {
+      map.set(habit.id, habitOverview(habit, entries.data, { today, weekStartsOn }));
+    }
+    return map;
+  }, [habits.data, entries.data, today, weekStartsOn]);
+  const votes = useMemo(
+    () =>
+      habits.data && entries.data
+        ? new Map(
+            identityVotes(habits.data, entries.data).map((item) => [item.identityId, item.votes]),
+          )
+        : undefined,
+    [habits.data, entries.data],
+  );
+
   const header = (
-    <ScreenHeader title="Habits" sync>
-      <p>Build a system, not just goals: every habit starts from who you want to become.</p>
-    </ScreenHeader>
+    <>
+      <ScreenHeader
+        title="Habits"
+        sync
+        actions={
+          <button
+            type="button"
+            aria-label="New habit or identity"
+            aria-haspopup="dialog"
+            onClick={() => setCreate(sheetKey())}
+            className="press grid size-11 place-items-center rounded-full text-brand hover:bg-brand-soft"
+          >
+            <PlusIcon className="size-6" />
+          </button>
+        }
+      />
+      <SyncPullToRefresh />
+    </>
+  );
+
+  const createSheet = (
+    <AnimatePresence>
+      {create && (
+        <ActionSheet
+          key={create}
+          title="Create"
+          actions={[
+            {
+              label: 'New habit',
+              detail: 'Design it with the Four Laws',
+              icon: <HabitsIcon />,
+              to: '/habits/new',
+              onSelect: () => setCreate(null),
+            },
+            {
+              label: 'New identity',
+              detail: 'Who you want to become',
+              icon: <IdentityIcon />,
+              to: '/identities/new',
+              onSelect: () => setCreate(null),
+            },
+          ]}
+          onClose={() => setCreate(null)}
+        />
+      )}
+    </AnimatePresence>
   );
 
   if (!habits.data || !identities.data) {
@@ -95,6 +171,7 @@ export function HabitsPage() {
           error={habits.error ?? identities.error}
           onRetry={() => void Promise.all([habits.refetch(), identities.refetch()])}
         />
+        {createSheet}
       </>
     );
   }
@@ -106,32 +183,50 @@ export function HabitsPage() {
   const groups = groupByIdentity(all, identities.data, filter);
   const nothingYet = all.length === 0 && identities.data.length === 0;
 
-  const move = (group: Group, index: number, by: -1 | 1) => {
-    const ids = group.habits.map((habit) => habit.id);
-    const target = index + by;
-    if (target < 0 || target >= ids.length) return;
-    [ids[index], ids[target]] = [ids[target]!, ids[index]!];
-    actions.reorderHabits(ids);
+  const openMenu = (habit: Habit, group: HabitGroup) =>
+    setMenu({
+      habitId: habit.id,
+      groupIds: group.habits.map((item) => item.id),
+      key: sheetKey(),
+    });
+  const menuHabit = menu && all.find((habit) => habit.id === menu.habitId);
+  const menuActions = (habit: Habit, groupIds: string[]): SheetAction[] => {
+    const move = (by: -1 | 1) => {
+      const ids = moveId(groupIds, habit.id, by);
+      return (
+        ids &&
+        (() => {
+          actions.reorderHabits(ids);
+          setMenu(null);
+        })
+      );
+    };
+    const up = move(-1);
+    const down = move(1);
+    return [
+      ...(up ? [{ label: 'Move up', icon: <ArrowUpIcon />, onSelect: up }] : []),
+      ...(down ? [{ label: 'Move down', icon: <ArrowDownIcon />, onSelect: down }] : []),
+      {
+        label: 'Edit design',
+        detail: 'The Four Laws, schedule and target',
+        icon: <NoteIcon />,
+        to: `/habits/${habit.id}/edit`,
+        onSelect: () => setMenu(null),
+      },
+    ];
   };
 
   return (
     <>
       {header}
       <div className="space-y-6">
-        <div className="flex flex-wrap gap-2">
-          <ButtonLink to="/habits/new">New habit</ButtonLink>
-          <ButtonLink to="/identities/new" variant="secondary">
-            New identity
-          </ButtonLink>
-        </div>
-
         {nothingYet ? (
-          <section className="rounded-2xl border border-dashed border-line bg-surface p-5 md:p-6">
+          <section className="rounded-card border border-dashed border-line bg-surface p-5 md:p-6">
             <h2 className="text-lg font-semibold">Design your first habit</h2>
             <div className="mt-2 space-y-2 text-sm leading-relaxed text-ink-muted">
               <p>
-                Start with who you want to become, then design one small habit with the Four Laws.
-                Success comes from the design, not from willpower.
+                Build a system, not just goals. Start with who you want to become, then design one
+                small habit with the Four Laws. Success comes from the design, not from willpower.
               </p>
               <ol className="grid gap-2 pt-1 sm:grid-cols-2">
                 {LAWS.map(([law, hint], index) => (
@@ -144,120 +239,145 @@ export function HabitsPage() {
                 ))}
               </ol>
             </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <ButtonLink to="/habits/new">New habit</ButtonLink>
+              <ButtonLink to="/identities/new" variant="secondary">
+                New identity
+              </ButtonLink>
+            </div>
           </section>
         ) : (
           <>
-            <ChoiceGroup
-              legend="Show"
+            <SegmentedControl
+              label="Show"
               value={filter}
-              options={FILTERS.map((value) => ({
+              segments={FILTERS.map((value) => ({
                 value,
-                label: `${FILTER_LABELS[value]} (${counts[value]})`,
+                label: FILTER_LABELS[value],
+                count: counts[value],
+                name: `${FILTER_LABELS[value]} (${counts[value]})`,
               }))}
               onChange={showFilter}
             />
 
             {groups.length === 0 && (
-              <p className="text-sm text-ink-muted">{EMPTY_FILTER[filter]}</p>
+              <p className="rounded-card border border-line bg-surface p-4 text-sm text-ink-muted">
+                {EMPTY_FILTER[filter]}
+              </p>
             )}
 
-            {groups.map((group) => (
-              <section
-                key={group.key}
-                aria-label={group.identity?.statement ?? 'Habits without an identity'}
-                className="rounded-2xl border border-line bg-surface p-5 md:p-6"
-              >
-                <div className="mb-1 flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg font-semibold">
-                      {group.identity ? group.identity.statement : 'No identity yet'}
-                    </h2>
-                    {group.identity?.status === 'archived' && (
-                      <p className="text-xs text-ink-muted">Archived identity</p>
+            {groups.map((group) => {
+              const { identity } = group;
+              const identityVoteCount = identity && votes?.get(identity.id);
+              return (
+                <section
+                  key={group.key}
+                  aria-label={identity?.statement ?? 'Habits without an identity'}
+                >
+                  <div className="mb-2 flex items-center justify-between gap-2 pl-1">
+                    <div className="min-w-0">
+                      <h2 className="text-xs font-semibold tracking-wide text-ink-muted uppercase">
+                        {identity ? identity.statement : 'No identity yet'}
+                      </h2>
+                      {identity && (votes || identity.status === 'archived') && (
+                        <p className="mt-0.5 text-xs text-ink-muted">
+                          {[
+                            votes && votesText(identityVoteCount ?? 0),
+                            identity.status === 'archived' && 'Archived identity',
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      )}
+                    </div>
+                    {identity && (
+                      <Link
+                        to={`/identities/${identity.id}`}
+                        className="press -my-2 grid size-11 shrink-0 place-items-center rounded-full text-brand hover:bg-brand-soft"
+                        aria-label={`Open identity: ${identity.statement}`}
+                      >
+                        <ChevronRightIcon className="size-5" />
+                      </Link>
                     )}
                   </div>
-                  {group.identity && (
-                    <Link
-                      to={`/identities/${group.identity.id}`}
-                      className="press rounded-md px-2 py-1 text-sm font-medium text-brand hover:bg-brand-soft"
-                      aria-label={`Open identity: ${group.identity.statement}`}
-                    >
-                      Open
-                    </Link>
-                  )}
-                </div>
-                {group.habits.length === 0 ? (
-                  <p className="py-2 text-sm text-ink-muted">
-                    No habits vote for this identity yet.{' '}
-                    <Link
-                      to={`/habits/new?identity=${group.identity?.id ?? ''}`}
-                      className="press font-medium text-brand underline underline-offset-4"
-                    >
-                      Design one
-                    </Link>
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-line">
-                    {group.habits.map((habit, index) => (
-                      <li key={habit.id}>
-                        <HabitSummary
+                  {group.habits.length === 0 ? (
+                    <p className="rounded-card border border-dashed border-line px-4 py-3 text-sm text-ink-muted">
+                      No habits vote for this identity yet.{' '}
+                      <Link
+                        to={`/habits/new?identity=${identity?.id ?? ''}`}
+                        className="press font-medium text-brand underline underline-offset-4"
+                      >
+                        Design one
+                      </Link>
+                    </p>
+                  ) : (
+                    <HabitGroupList
+                      habits={group.habits}
+                      reorderable={filter === 'active' && group.habits.length > 1}
+                      onReorder={(ids) => actions.reorderHabits(ids)}
+                      onHold={filter === 'active' ? (habit) => openMenu(habit, group) : undefined}
+                      renderCard={(habit, lifted) => (
+                        <HabitListCard
                           habit={habit}
                           habits={all}
                           weekStartsOn={weekStartsOn}
+                          today={today}
+                          overview={overviews.get(habit.id)}
+                          lifted={lifted}
                           actions={
-                            <>
-                              {habit.status === 'paused' && (
-                                <Button
-                                  variant="secondary"
-                                  onClick={() => actions.habitAction(habit, 'resume')}
-                                  aria-label={`Resume ${habit.name}`}
-                                >
-                                  Resume
-                                </Button>
-                              )}
-                              {habit.status === 'archived' && (
-                                <Button
-                                  variant="secondary"
-                                  onClick={() => actions.habitAction(habit, 'restore')}
-                                  aria-label={`Restore ${habit.name}`}
-                                >
-                                  Restore
-                                </Button>
-                              )}
-                              {habit.status === 'active' && group.habits.length > 1 && (
-                                <>
-                                  <Button
-                                    variant="ghost"
-                                    className="px-2"
-                                    disabled={index === 0}
-                                    onClick={() => move(group, index, -1)}
-                                    aria-label={`Move ${habit.name} up`}
-                                  >
-                                    ↑
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    className="px-2"
-                                    disabled={index === group.habits.length - 1}
-                                    onClick={() => move(group, index, 1)}
-                                    aria-label={`Move ${habit.name} down`}
-                                  >
-                                    ↓
-                                  </Button>
-                                </>
-                              )}
-                            </>
+                            habit.status === 'paused' ? (
+                              <Button
+                                variant="secondary"
+                                onClick={() => actions.habitAction(habit, 'resume')}
+                                aria-label={`Resume ${habit.name}`}
+                              >
+                                Resume
+                              </Button>
+                            ) : habit.status === 'archived' ? (
+                              <Button
+                                variant="secondary"
+                                onClick={() => actions.habitAction(habit, 'restore')}
+                                aria-label={`Restore ${habit.name}`}
+                              >
+                                Restore
+                              </Button>
+                            ) : (
+                              <button
+                                type="button"
+                                aria-label={`More options for ${habit.name}`}
+                                aria-haspopup="dialog"
+                                onClick={() => openMenu(habit, group)}
+                                className="press grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted"
+                              >
+                                <MoreIcon className="size-5" />
+                              </button>
+                            )
                           }
                         />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
+                      )}
+                    />
+                  )}
+                </section>
+              );
+            })}
           </>
         )}
       </div>
+
+      {createSheet}
+      <AnimatePresence>
+        {menu && menuHabit && (
+          <ActionSheet
+            key={menu.key}
+            title={menuHabit.name}
+            description={
+              menu.groupIds.length > 1 && touch ? 'Or hold its card and drag it.' : undefined
+            }
+            actions={menuActions(menuHabit, menu.groupIds)}
+            onClose={() => setMenu(null)}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

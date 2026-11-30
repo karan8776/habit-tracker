@@ -61,7 +61,7 @@ Other routes:
 ### 2.2 Habits list
 - Grouped by **Identity**, with each identity statement as the group header and its vote count.
 - Each habit card shows its name, a 7-day mini-heatmap, consistency %, and its never-miss-twice state.
-- Filter: Active / Paused / Archived. Drag to reorder.
+- Filter: Active / Paused / Archived. Hold a card and drag it to reorder (or ⋯ → Move up / Move down).
 
 ### 2.3 Habit Designer (wizard)
 A step-by-step flow with one law per screen, a progress bar, and a live **Habit Card** preview. Full detail is in the [Habit Designer spec](modules/01-habit-designer.md).

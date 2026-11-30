@@ -34,7 +34,8 @@ const inDialog = (target: EventTarget | null) =>
  * moment. The page itself doesn't move, bounce or reload, on iPhones and Android alike.
  *
  * Touch only. The page refreshes by itself too (returning to it, reconnecting, every minute), so
- * nothing depends on the gesture. Render `PullIndicator` with what this returns: `distance` is
+ * nothing depends on the gesture. A touch that something on the page has claimed (its `touchmove`
+ * was `preventDefault`ed first, like a card lifted to be moved) is never a pull. Render `PullIndicator` with what this returns: `distance` is
  * where it is (it follows the finger, then moves with a CSS transition, so the first screen needs
  * no animation engine).
  */
@@ -87,6 +88,17 @@ export function usePullToRefresh<T>(onRefresh: () => Promise<T>) {
     const onMove = (event: TouchEvent) => {
       const touch = event.touches[0];
       if (!start || !touch) return;
+      // Something on the page took this touch (a card lifted to be moved): it isn't a pull.
+      if (event.defaultPrevented) {
+        start = null;
+        if (pulling) {
+          pulling = false;
+          armed = false;
+          setPhase('idle');
+          distance.set(0);
+        }
+        return;
+      }
       const dx = touch.clientX - start.x;
       const dy = touch.clientY - start.y;
       if (!pulling) {

@@ -197,9 +197,19 @@ export function dayStatus(
   date: LocalDate,
   today: LocalDate,
 ): DayStatus {
+  return dayStatusFrom(habit, entriesByDate(habit, entries), date, today);
+}
+
+/** `dayStatus` from the habit's entries by date (`entriesByDate`), to look at many days at once. */
+export function dayStatusFrom(
+  habit: TrackedHabit,
+  byDate: ReadonlyMap<LocalDate, EntryFacts>,
+  date: LocalDate,
+  today: LocalDate,
+): DayStatus {
   if (!isDue(habit, date)) return 'not-due';
   if (before(today, date)) return 'future';
-  const entry = entriesByDate(habit, entries).get(date);
+  const entry = byDate.get(date);
   if (!entry && scheduleOn(habit, date).type === 'timesPerWeek') {
     return date === today ? 'pending' : 'open';
   }

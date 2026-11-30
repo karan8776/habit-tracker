@@ -1,8 +1,9 @@
 import { type ReactNode, useId } from 'react';
 import { Button } from './Button';
+import { Link } from './Link';
 import { SheetFrame } from './Sheet';
 
-export interface SheetAction {
+interface SheetActionBase {
   label: string;
   /** A second line: what it does, or what it currently says. */
   detail?: ReactNode;
@@ -11,12 +12,24 @@ export interface SheetAction {
   current?: boolean;
   /** Deletes or throws something away: listed last, in a group of its own. */
   destructive?: boolean;
-  /**
-   * Runs the action. The sheet doesn't close by itself: close it here, or show the next step
-   * (⋯ → Skip opens the reasons).
-   */
-  onSelect: () => void;
 }
+
+export type SheetAction = SheetActionBase &
+  (
+    | {
+        /**
+         * Runs the action. The sheet doesn't close by itself: close it here, or show the next step
+         * (⋯ → Skip opens the reasons).
+         */
+        onSelect: () => void;
+        to?: undefined;
+      }
+    | {
+        /** Opens this screen: the action is a link (the screen it leaves takes the sheet away). */
+        to: string;
+        onSelect?: () => void;
+      }
+  );
 
 interface ActionSheetProps {
   title: string;
@@ -30,7 +43,8 @@ interface ActionSheetProps {
  * A short list of actions, or a confirmation (docs/08-mobile-app-experience.md §4.7): each
  * action with its icon, destructive ones in a separate group at the end, then Cancel. A bottom
  * sheet on phones (drag it down to close), a centred dialog from `sm` up; Escape and the backdrop
- * cancel too. Used by ⋯ on Today, and to confirm archiving, discarding a draft or logging out.
+ * cancel too. Used by ⋯ on Today and Habits, "+" on Habits (whose actions are links), and to confirm
+ * archiving, discarding a draft or logging out.
  */
 export function ActionSheet({
   title,
@@ -95,17 +109,17 @@ function ActionRow({ action }: { action: SheetAction }) {
       ? 'bg-brand text-on-brand'
       : 'bg-surface text-brand';
 
-  return (
-    <button
-      type="button"
-      onClick={action.onSelect}
-      aria-labelledby={labelId}
-      aria-describedby={detail ? detailId : undefined}
-      aria-current={current || undefined}
-      className={`press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-line/40 focus-visible:-outline-offset-2 ${
-        destructive ? 'text-danger' : 'text-ink'
-      } ${current ? 'bg-brand-soft' : ''}`}
-    >
+  const row = {
+    onClick: action.onSelect,
+    'aria-labelledby': labelId,
+    'aria-describedby': detail ? detailId : undefined,
+    'aria-current': current || undefined,
+    className: `press flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-line/40 focus-visible:-outline-offset-2 ${
+      destructive ? 'text-danger' : 'text-ink'
+    } ${current ? 'bg-brand-soft' : ''}`,
+  };
+  const content = (
+    <>
       {icon && (
         <span
           aria-hidden="true"
@@ -131,6 +145,15 @@ function ActionRow({ action }: { action: SheetAction }) {
           </span>
         )}
       </span>
+    </>
+  );
+  return action.to === undefined ? (
+    <button type="button" {...row}>
+      {content}
     </button>
+  ) : (
+    <Link to={action.to} {...row}>
+      {content}
+    </Link>
   );
 }

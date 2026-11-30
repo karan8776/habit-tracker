@@ -232,6 +232,15 @@ export async function seedAccount(request: APIRequestContext, label = 'today') {
 
   return {
     email,
+    async identity(statement: string): Promise<string> {
+      const id = randomUUID();
+      const response = await request.put(`/api/v1/identities/${id}`, {
+        headers,
+        data: { statement },
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+      return id;
+    },
     async habit(fields: Record<string, unknown>): Promise<string> {
       const id = randomUUID();
       const response = await request.put(`/api/v1/habits/${id}`, {
@@ -315,13 +324,22 @@ export interface Point {
 
 /**
  * A finger moving from `from` to `to` in `steps` moves, `stepMs` apart, then lifting: a slow drag
- * with many steps, a flick with a few quick ones. (Playwright's touchscreen can only tap.)
+ * with many steps, a flick with a few quick ones. `holdMs`: it stays still that long first (a
+ * long press, then a drag). (Playwright's touchscreen can only tap.)
  */
-export async function touchDrag(page: Page, from: Point, to: Point, steps: number, stepMs: number) {
+export async function touchDrag(
+  page: Page,
+  from: Point,
+  to: Point,
+  steps: number,
+  stepMs: number,
+  holdMs = 0,
+) {
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: 'touchStart' | 'touchMove', { x, y }: Point) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x, y }] });
   await touch('touchStart', from);
+  if (holdMs > 0) await page.waitForTimeout(holdMs);
   for (let step = 1; step <= steps; step++) {
     await page.waitForTimeout(stepMs);
     await touch('touchMove', {

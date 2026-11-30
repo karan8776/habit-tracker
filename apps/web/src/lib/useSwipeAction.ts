@@ -25,6 +25,7 @@ import {
 import { SPRING } from '../components/motion/transitions';
 import { haptic } from './haptics';
 import { safeLocalStorage } from './storage';
+import { swallowTouchClick } from './swallow-click';
 
 /** Which side of a swiped card shows: what swiping right does, or the actions on the left. */
 export type SwipeSide = 'none' | 'complete' | 'actions';
@@ -44,9 +45,6 @@ interface SwipeActionOptions {
 
 /** Things inside a card that keep their own tap: a swipe or a long press never starts on them. */
 const OWN_TAP = 'button, input, select, textarea';
-
-/** ms. A browser sends the click that ends a touch right after the finger lifts. */
-const CLICK_AFTER_RELEASE_MS = 350;
 
 /**
  * A card you can swipe (docs/08-mobile-app-experience.md §4.2): right to complete (past
@@ -129,31 +127,10 @@ export function useSwipeAction({
     return () => timers.forEach(clearTimeout);
   }, [hint, reduceMotion, x]);
 
-  /**
-   * Swallows the click that ends this touch, if the browser sends one, wherever it lands: after a
-   * long press (whose cancelled menu Chrome turns into a click) the finger lifts over the sheet's
-   * backdrop, which a click would close.
-   */
+  /** The click that ends this touch (if any) isn't a tap (see `swallowTouchClick`). */
   const swallowThisTouchsClick = (released = false) => {
     swallowing.current?.abort();
-    const listening = new AbortController();
-    swallowing.current = listening;
-    const { signal } = listening;
-    const swallow = (event: globalThis.MouseEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      listening.abort();
-    };
-    const release = () => setTimeout(() => listening.abort(), CLICK_AFTER_RELEASE_MS);
-    window.addEventListener('click', swallow, { capture: true, signal });
-    // Another touch has started: this one's click isn't coming any more (and that one's is real).
-    window.addEventListener('pointerdown', () => listening.abort(), { capture: true, signal });
-    if (released) {
-      release();
-    } else {
-      window.addEventListener('pointerup', release, { once: true, signal });
-      window.addEventListener('pointercancel', release, { once: true, signal });
-    }
+    swallowing.current = swallowTouchClick(released);
   };
 
   const cancelLongPress = () => {

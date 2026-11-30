@@ -152,6 +152,7 @@ Sources are listed at the end of this document.
 ```
 - Long-press and drag to reorder (the card lifts with a shadow, the others make room). "Move up" / "Move down" stay in the card's action sheet for screen readers and keyboards.
 - Pull to refresh.
+- As built (UX-6): the consistency is the last 30 days (the habit page's headline), with "30 days" under it, and the never-miss-twice dot comes with its words (Never miss twice / Restart small). The mini heatmap is in the habit's colour. Holding a card and letting go without moving opens its actions, like ⋯ (Move up · Move down · Edit design).
 
 ### 4.5 Habit detail
 ```
@@ -306,11 +307,11 @@ UX-1 Foundation ─► UX-2 App shell ─► UX-3 Sheets & toasts ─► UX-4 To
 **Done when:** a check-in takes one tap or one swipe, feels immediate on a mid-range Android phone (no dropped frames in a performance trace), every gesture has a button alternative that the e2e tests use, and with reduced motion there is no burst, confetti or slide.
 
 ### UX-6 · Habits list  `size: M`
-- [ ] Cards per [UX §2.2](04-ux-and-navigation.md#22-habits-list): 7-day mini heatmap, consistency %, never-miss-twice dot (from the shared rules)
-- [ ] `SegmentedControl` filter with a sliding indicator (URL `?show=` kept)
-- [ ] Identity group headers with their vote count
-- [ ] Long-press drag to reorder (Motion `Reorder`), saved with the existing reorder action. "Move up" / "Move down" in the card's action sheet
-- [ ] "+" in the header (New habit · New identity). Pull to refresh
+- [x] Cards per [UX §2.2](04-ux-and-navigation.md#22-habits-list): 7-day mini heatmap, consistency %, never-miss-twice dot (from the shared rules)
+- [x] `SegmentedControl` filter with a sliding indicator (URL `?show=` kept)
+- [x] Identity group headers with their vote count
+- [x] Long-press drag to reorder (Motion `Reorder`), saved with the existing reorder action. "Move up" / "Move down" in the card's action sheet
+- [x] "+" in the header (New habit · New identity). Pull to refresh
 
 **Done when:** reorder works by drag on a phone and by the action sheet with a keyboard or screen reader, and the existing Habits tests pass.
 
