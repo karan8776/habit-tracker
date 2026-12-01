@@ -104,8 +104,8 @@ The Habits Scorecard is [its own module](05-scorecard.md), and so are the [Habit
 ## 9. Template library (Phase 7)
 Besides the suggestion chips (which only offer examples for one field), **Basics → "Browse the template library"** opens a sheet of ready-made, complete designs grouped by theme (Health · Mind · Work & learning · Home & life · Digital wellbeing), build and break. Choosing one fills in the whole wizard (name, icon, colour, intention, stack, cue, 2-minute version, friction, reward, schedule, measure); the identity, start date and any drafted plans stay as they were, and nothing is saved until the wizard is. The templates are data in `@habit/shared` (`LIBRARY_TEMPLATES`), and a unit test checks that each one passes `HabitInputSchema`, so a template can never produce a habit the API would refuse. Adding one is adding an entry.
 
-## 10. Starting from an awareness exercise (planned)
-*Planned for Phase 7, from comparing the app with* The Atomic Habits Workbook *(see the [Roadmap](../05-roadmap.md)).*
+## 10. Starting from an awareness exercise (Phase 7)
+*From comparing the app with* The Atomic Habits Workbook *(see the [Roadmap](../05-roadmap.md)).*
 
 - **Prefill.** `/habits/new` accepts `kind`, `name`, `anchor` and `cue` as query parameters. Each is trimmed and cut to its field's limit, and anything else is ignored. The wizard opens on Basics with those fields filled in (`anchor` → `habitStack.anchor`, `cue` → `environmentCue`). Nothing is saved until the wizard is.
 - **A draft wins unless you choose otherwise.** If a new-habit draft exists, the Designer asks first, with the same confirmation as **Start over**. Replacing the draft applies the prefill; keeping it drops the prefill.

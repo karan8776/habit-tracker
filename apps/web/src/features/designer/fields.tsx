@@ -3,6 +3,7 @@ import {
   HABIT_COLORS,
   type Habit,
   type HabitKind,
+  type ScorecardItem,
   type Weekday,
 } from '@habit/shared';
 import { useId, useMemo } from 'react';
@@ -147,7 +148,14 @@ export function IntentionInput({ required }: { required: boolean }) {
 }
 
 /** "After [current habit], I will [new habit]": another habit of yours, or your own words (HD-5). */
-export function HabitStackPicker({ habits }: { habits: readonly Habit[] }) {
+export function HabitStackPicker({
+  habits,
+  scorecard = [],
+}: {
+  habits: readonly Habit[];
+  /** The Scorecard's + and = behaviours in the day's order (SC-5). */
+  scorecard?: readonly ScorecardItem[];
+}) {
   const { control, setValue } = useFormContext<DesignerValues>();
   const afterHabitId = useWatch({ control, name: 'stack.afterHabitId' });
   const linked = habits.some((habit) => habit.id === afterHabitId) ? afterHabitId : '';
@@ -172,6 +180,26 @@ export function HabitStackPicker({ habits }: { habits: readonly Habit[] }) {
           {habits.map((habit) => (
             <option key={habit.id} value={habit.id}>
               {[habit.icon, habit.name].filter(Boolean).join(' ')}
+            </option>
+          ))}
+        </SelectField>
+      )}
+      {scorecard.length > 0 && (
+        <SelectField
+          label="Or start from your Scorecard"
+          value=""
+          onChange={(event) => {
+            const behavior = scorecard.find((item) => item.id === event.target.value)?.behavior;
+            if (!behavior) return;
+            // Copied as text, ready to reword: nothing links back to the Scorecard.
+            setValue('stack.afterHabitId', '', { shouldDirty: true });
+            setValue('stack.anchor', behavior, { shouldDirty: true });
+          }}
+        >
+          <option value="">Pick something you already do</option>
+          {scorecard.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.timeOfDay ? `${item.timeOfDay} · ${item.behavior}` : item.behavior}
             </option>
           ))}
         </SelectField>

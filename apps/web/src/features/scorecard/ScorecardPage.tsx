@@ -1,4 +1,5 @@
 import {
+  designLinkForBehavior,
   SCORECARD_BEHAVIOR_MAX,
   SCORECARD_RATINGS,
   type ScorecardItem,
@@ -14,7 +15,7 @@ import { ChoiceGroup } from '../../components/ChoiceGroup';
 import { EmptyState } from '../../components/EmptyState';
 import { TrayArt } from '../../components/illustrations';
 import { TrashIcon } from '../../components/icons';
-import { Notice } from '../../components/Notice';
+import { Link } from '../../components/Link';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/toast-context';
@@ -149,12 +150,6 @@ function ScorecardList({ items, online }: { items: ScorecardItem[]; online: bool
         {summary.positive} good · {summary.negative} bad · {summary.neutral} neutral
         {summary.positivePercent !== null && ` (${summary.positivePercent}% good)`}
       </p>
-      {summary.negative > 0 && (
-        <Notice tone="info">
-          Pick one bad habit to break, or one good habit to build: you can design it from{' '}
-          <span className="font-medium">Habits → New habit</span>.
-        </Notice>
-      )}
       <ul className="space-y-2">
         {items.map((item) => (
           <li
@@ -164,6 +159,15 @@ function ScorecardList({ items, online }: { items: ScorecardItem[]; online: bool
             <div className="min-w-0 flex-1">
               <p className="font-medium">{item.behavior}</p>
               {item.timeOfDay && <p className="text-xs text-ink-muted">{item.timeOfDay}</p>}
+              <Link
+                to={designLinkForBehavior(item)}
+                aria-label={`Design a habit from ${item.behavior}`}
+                className="press mt-1 inline-flex min-h-11 items-center text-sm font-medium text-brand underline underline-offset-4"
+              >
+                {item.rating === 'negative'
+                  ? 'Design a habit to break it'
+                  : 'Design a habit after it'}
+              </Link>
             </div>
             <div role="group" aria-label={`Rating of ${item.behavior}`} className="flex gap-1.5">
               {SCORECARD_RATINGS.map((rating) => (

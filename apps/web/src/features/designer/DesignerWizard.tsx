@@ -1,15 +1,18 @@
 import {
+  type DesignerPrefill,
   type Habit,
   habitCardText,
   type HabitCardSource,
   type HabitInput,
   hasNotStarted,
+  hasPrefill,
   type Identity,
   IdentityInputSchema,
   exceedsNewHabitLimit,
   NEW_HABIT_LIMIT,
   isDue,
   type LocalDate,
+  type ScorecardItem,
   type Weekday,
 } from '@habit/shared';
 import { AnimatePresence } from 'motion/react';
@@ -76,6 +79,10 @@ export interface DesignerWizardProps {
   initialStep?: StepId;
   /** A first launch (`?welcome=1`): the very first habit, with a short welcome on the first step. */
   welcome?: boolean;
+  /** The Scorecard's + and = behaviours in the day's order, offered as stack anchors (SC-5). */
+  scorecard?: readonly ScorecardItem[];
+  /** A new habit's starting point from a link (`?kind=break&name=…`, Designer §10). */
+  prefill?: DesignerPrefill;
 }
 
 /**
@@ -117,7 +124,15 @@ function freshDraft(props: DesignerWizardProps, today: LocalDate): DesignerDraft
       ? { ...values.identity, mode: 'existing', identityId: preset.id }
       : { ...values.identity, mode: 'new' };
   }
-  const step: StepId = props.initialStep ?? (props.habit ? 'basics' : 'identity');
+  const prefill = props.habit ? undefined : props.prefill;
+  if (prefill && hasPrefill(prefill)) {
+    if (prefill.kind) values.kind = prefill.kind;
+    if (prefill.name) values.name = prefill.name;
+    if (prefill.anchor) values.stack = { ...values.stack, anchor: prefill.anchor };
+    if (prefill.cue) values.environmentCue = prefill.cue;
+  }
+  const step: StepId =
+    props.initialStep ?? (props.habit || (prefill && hasPrefill(prefill)) ? 'basics' : 'identity');
   return {
     v: 1,
     step,
@@ -190,6 +205,10 @@ export function DesignerWizard(props: DesignerWizardProps) {
   const [reached, setReached] = useState(draft.reached);
   const [showRestored, setShowRestored] = useState(restored);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
+  // A link that prefills the design, while an unsaved draft exists: ask which one to keep.
+  const [confirmPrefill, setConfirmPrefill] = useState(
+    () => restored && !habit && props.prefill !== undefined && hasPrefill(props.prefill),
+  );
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string>();
   /** Saved: where it goes once the success animation has played. */
@@ -427,6 +446,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
             habit={habit}
             identities={identities}
             stackable={stackable}
+            scorecard={props.scorecard ?? []}
             weekStartsOn={weekStartsOn}
             today={today}
             startDateLocked={startDateLocked}
@@ -471,6 +491,26 @@ export function DesignerWizard(props: DesignerWizardProps) {
               },
             ]}
             onClose={() => setConfirmStartOver(false)}
+          />
+        )}
+        {confirmPrefill && (
+          <ActionSheet
+            key="prefill"
+            title="Replace your draft?"
+            description="You have an unsaved draft. Starting from this behaviour discards it."
+            actions={[
+              {
+                label: 'Discard draft',
+                icon: <TrashIcon />,
+                destructive: true,
+                onSelect: () => {
+                  setConfirmPrefill(false);
+                  startOver();
+                },
+              },
+            ]}
+            cancelLabel="Keep my draft"
+            onClose={() => setConfirmPrefill(false)}
           />
         )}
         {confirmLeave && (

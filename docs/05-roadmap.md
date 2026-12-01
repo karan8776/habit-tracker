@@ -427,7 +427,7 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - [x] Habit template library
 
 **From comparing with *The Atomic Habits Workbook*** (James Clear, 2025). Suggested order: the first item's Designer prefill is reused by the second.
-- [ ] **Scorecard → Designer** `S` (Ch. 5): Scorecard behaviours as habit-stack anchors, and **Design a habit** from a behaviour ([Scorecard SC-5, SC-6](modules/05-scorecard.md), [Designer §10](modules/01-habit-designer.md#10-starting-from-an-awareness-exercise-planned))
+- [x] **Scorecard → Designer** `S` (Ch. 5): Scorecard behaviours as habit-stack anchors, and **Design a habit** from a behaviour ([Scorecard SC-5, SC-6](modules/05-scorecard.md), [Designer §10](modules/01-habit-designer.md#10-starting-from-an-awareness-exercise-phase-7))
 - [ ] **Environment audit** `M` (Ch. 6, 7, 9): places, screens and people, the cues in each (helps / hurts), one change per cue, and **Design a habit** from a cue ([Module 9](modules/09-environment-audit.md))
 - [ ] **How it felt, in the weekly review** `S` (Ch. 19; the workbook's "role of fun"): A chore · OK · Enjoyable for each habit, and a Goldilocks rule that suggests making a steady habit more attractive when it keeps feeling like a chore ([Weekly Review §10](modules/04-weekly-review.md#10-planned-how-it-felt-phase-7), [Data Model §5.8](03-data-model.md#58-goldilocks-suggestion-used-by-the-weekly-review))
 - [ ] **Time of day in Insights** `S`: consistency by morning, afternoon and evening, a first step towards the workbook's Time and Energy Audit ([Insights IN-7](modules/07-insights.md))

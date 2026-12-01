@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { signedInApi } from '../../test/mock-api';
 import { designerRoutes, testHabit, testIdentity } from '../../test/mock-designer-api';
+import { scorecardRoutes, testScorecardItem } from '../../test/mock-scorecard-api';
 import { trackerRoutes } from '../../test/mock-tracker-api';
 import { renderApp } from '../../test/render-app';
 
@@ -593,5 +594,74 @@ describe('Designer: editing', () => {
     renderApp(`/habits/${started.id}/edit`);
     expect(await screen.findByText(/This habit is archived/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Designer: from the Scorecard', () => {
+  it('opens on Basics with the prefill applied, cut to the limits (§10)', async () => {
+    signedInApi();
+    renderApp(`/habits/new?kind=break&name=${'x'.repeat(80)}&nonsense=1`);
+    expect(await stepHeading('Basics')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Habit to break')).toHaveValue('x'.repeat(60));
+    expect(screen.getByRole('radio', { name: /Break/ })).toBeChecked();
+  });
+
+  it('asks before replacing a draft; keeping it drops the prefill', async () => {
+    signedInApi();
+    const first = await openNewHabit();
+    await userEvent.type(screen.getByLabelText('Identity statement'), 'I am a writer');
+    await next();
+    await userEvent.type(await screen.findByLabelText('Habit name'), 'Journal');
+    first.unmount();
+
+    await act(async () => {
+      renderApp('/habits/new?name=Doomscroll&kind=break');
+      await Promise.resolve();
+    });
+    const ask = await screen.findByRole('dialog', { name: 'Replace your draft?' });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Keep my draft' }));
+    expect(screen.getByLabelText('Habit name')).toHaveValue('Journal');
+  });
+
+  it('replaces the draft with the prefill when asked', async () => {
+    signedInApi();
+    const first = await openNewHabit();
+    await userEvent.type(screen.getByLabelText('Identity statement'), 'I am a writer');
+    await next();
+    await userEvent.type(await screen.findByLabelText('Habit name'), 'Journal');
+    first.unmount();
+
+    await act(async () => {
+      renderApp('/habits/new?name=Doomscroll&kind=break');
+      await Promise.resolve();
+    });
+    const ask = await screen.findByRole('dialog', { name: 'Replace your draft?' });
+    await userEvent.click(within(ask).getByRole('button', { name: 'Discard draft' }));
+    expect(await screen.findByLabelText('Habit to break')).toHaveValue('Doomscroll');
+  });
+
+  it('offers + and = behaviours as stack anchors, copied as text (SC-5)', async () => {
+    const day = (id: string, behavior: string, rating: 'positive' | 'negative' | 'neutral') =>
+      testScorecardItem({ id: `3b1f0a44-6a3e-4b8e-9d61-2f0c1d7e9a${id}`, behavior, rating });
+    signedInApi({
+      ...trackerRoutes({ identities: [], habits: [], entries: [] }).routes,
+      ...scorecardRoutes([
+        day('21', 'Check my phone', 'negative'),
+        day('22', 'Make coffee', 'positive'),
+        day('23', 'Take a shower', 'neutral'),
+      ]).routes,
+    });
+    renderApp('/habits/new?anchor=Take%20a%20shower');
+    await stepHeading('Basics');
+    await userEvent.type(screen.getByLabelText('Habit name'), 'Stretch');
+    await next();
+    await stepHeading('Obvious');
+    // The link prefilled the anchor.
+    expect(screen.getByLabelText('After I…')).toHaveValue('Take a shower');
+
+    const picker = await screen.findByLabelText('Or start from your Scorecard');
+    expect(within(picker).queryByRole('option', { name: 'Check my phone' })).toBeNull();
+    await userEvent.selectOptions(picker, 'Make coffee');
+    expect(screen.getByLabelText('After I…')).toHaveValue('Make coffee');
   });
 });

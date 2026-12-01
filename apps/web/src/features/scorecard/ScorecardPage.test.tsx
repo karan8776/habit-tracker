@@ -69,6 +69,27 @@ describe('Habits Scorecard', () => {
     expect(items.map((li) => li.querySelector('p')?.textContent)).toEqual(['Wake up', 'Lunch']);
   });
 
+  it('opens the Designer from a behaviour: a − to break, a + or = as an anchor (SC-6)', async () => {
+    signedInApi(
+      scorecardRoutes([
+        testScorecardItem({ behavior: 'Check my phone', rating: 'negative' }),
+        testScorecardItem({
+          id: '3b1f0a44-6a3e-4b8e-9d61-2f0c1d7e9a13',
+          behavior: 'Make coffee',
+          rating: 'positive',
+        }),
+      ]).routes,
+    );
+    renderApp('/habits/scorecard');
+    expect(
+      await screen.findByRole('link', { name: 'Design a habit from Check my phone' }),
+    ).toHaveAttribute('href', '/habits/new?kind=break&name=Check%20my%20phone');
+    expect(screen.getByRole('link', { name: 'Design a habit from Make coffee' })).toHaveAttribute(
+      'href',
+      '/habits/new?anchor=Make%20coffee',
+    );
+  });
+
   it('is reachable from the Habits screen', async () => {
     signedInApi(scorecardRoutes().routes);
     renderApp('/habits');

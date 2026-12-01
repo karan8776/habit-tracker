@@ -2,6 +2,7 @@ import {
   type Habit,
   type HabitKind,
   type Identity,
+  type ScorecardItem,
   ifThenSentence,
   suggestedThenResponse,
   type Weekday,
@@ -37,6 +38,7 @@ interface StepContentProps {
   identities: readonly Identity[];
   /** Habits this one can be stacked after (active, not itself). */
   stackable: readonly Habit[];
+  scorecard: readonly ScorecardItem[];
   weekStartsOn: Weekday;
   today: string;
   startDateLocked: boolean;
@@ -56,7 +58,7 @@ export function StepContent(props: StepContentProps) {
       return build ? (
         <>
           <IntentionInput required />
-          <HabitStackPicker habits={props.stackable} />
+          <HabitStackPicker habits={props.stackable} scorecard={props.scorecard} />
           <DesignTextField
             name="environmentCue"
             label="Visible cue (optional)"
