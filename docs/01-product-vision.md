@@ -37,7 +37,7 @@ Me first, using **one account on both my phone and my laptop, always in sync**. 
 | **Law 4, Make it satisfying**: immediate reward, habit tracking, **never miss twice**, accountability and the habit contract | 15–17 | One-tap tracking with immediate visual feedback, a "never miss twice" alert and recovery flow, and an optional habit contract and accountability partner *(contract in a later phase)* |
 | **Inversion for bad habits**: make it invisible, unattractive, difficult, unsatisfying | 7, 10, 14, 17 | Designer supports **"break" habits** with inverted prompts |
 | **Goldilocks Rule**: work just beyond your current ability. Boredom, not failure, is the greatest threat | 19 | The weekly review suggests **level up / keep / scale down** from the week's completion rate. *(Planned:)* it also asks how each habit felt, and suggests making a steady habit more attractive when it keeps feeling like a chore |
-| **Reflection & review**: annual review, integrity report | 20 | **Weekly Review** module (shorter loop). A monthly review (adapting habits to life changes), the annual review and the integrity report come later |
+| **Reflection & review**: annual review, integrity report | 20 | **Weekly Review** module (shorter loop), plus a **monthly and annual review** with an integrity report. *(Planned:)* the monthly review also adapts several habits when life changes |
 | **Goodhart's Law**: don't let the measure replace the goal | 16 | Streaks are shown, but the headline metrics are **consistency %** and **recovery rate**, so one bad day doesn't feel like "starting over" |
 
 > Note: The book recommends an annual review. A **weekly** cadence is this app's adaptation, because faster feedback suits habits that are still forming.
@@ -45,8 +45,8 @@ Me first, using **one account on both my phone and my laptop, always in sync**. 
 ### 3.1 Compared with *The Atomic Habits Workbook*
 James Clear's official workbook (Penguin, December 2025) turns the book into exercises. Compared with this app in December 2026:
 
-- **Already covered:** the Habits Scorecard, habit tracking, habit stacking and the Habit Contract.
-- **Led to planned items** (Phase 7 in the [Roadmap](05-roadmap.md)): prompts on the physical and social environment and its Environment Tracker → the [Environment audit](modules/09-environment-audit.md). Its Time and Energy Audit → time of day in [Insights](modules/07-insights.md) (IN-7). Plans for adapting habits as life changes → the [monthly review](modules/08-monthly-annual-review.md). The role of fun → "how it felt" in the [weekly review](modules/04-weekly-review.md#10-planned-how-it-felt-phase-7).
+- **Already covered:** the Habits Scorecard, habit tracking, habit stacking, the Habit Contract, and the monthly and annual reviews with the integrity report.
+- **Led to planned items** (Phase 7 in the [Roadmap](05-roadmap.md)): prompts on the physical and social environment and its Environment Tracker → the [Environment audit](modules/09-environment-audit.md). Its Time and Energy Audit → time of day in [Insights](modules/07-insights.md) (IN-7). Plans for adapting habits as life changes → a "What changed?" step in the [monthly review](modules/08-periodic-review.md#5-planned-adapting-habits-to-life-changes-phase-7). The role of fun → "how it felt" in the [weekly review](modules/04-weekly-review.md#10-planned-how-it-felt-phase-7).
 
 The comparison used the publisher's description and the workbook's table of contents, not its pages, so these designs are this app's own.
 
@@ -67,7 +67,7 @@ The comparison used the publisher's description and the workbook's table of cont
 - Real-time updates (instant refresh on other open devices)
 - Habits Scorecard (awareness exercise)
 - Habit Contract and accountability partner export
-- Monthly and annual review, and the integrity report
+- Monthly and annual review
 - Insights dashboard (trends and correlations)
 - Environment audit, and "how it felt" in the weekly review
 - Data export and import (JSON) for portability *(a basic version ships early, see the Roadmap)*

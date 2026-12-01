@@ -43,6 +43,7 @@ model User {
   habitContracts    HabitContract[]
   slipUps           SlipUp[]
   weeklyReviews     WeeklyReview[]
+  periodicReviews   PeriodicReview[]
   passwordResets    PasswordResetToken[]
   pushSubscriptions PushSubscription[]
   remindersSent     ReminderSent[]
@@ -381,4 +382,30 @@ model HabitContract {
 
   @@index([userId])
   @@map("habit_contracts")
+}
+
+// ---------- Phase 7: Monthly & annual review (docs/modules/08-periodic-review.md) ----------
+
+/// A monthly or annual review. The row is identified by (userId, kind, period), not a client id.
+/// Online-only: there is no `version`, a later save wins, and a completed review is immutable.
+model PeriodicReview {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// 'monthly' | 'annual' (CHECK constraint)
+  kind        String
+  /// '2026-11' for a month, '2026' for a year (CHECK constraint)
+  period      String
+  /// 'draft' | 'completed' (CHECK constraint)
+  status      String    @default("draft")
+  /// PeriodReflection (the written answers, values and integrity answers)
+  reflection  Json      @default("{}") @db.JsonB
+  /// PeriodStats, frozen by `complete`. Null while a draft (the stats are computed live).
+  stats       Json?     @db.JsonB
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt DateTime? @map("completed_at") @db.Timestamptz(3)
+
+  @@unique([userId, kind, period])
+  @@map("periodic_reviews")
 }

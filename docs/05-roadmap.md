@@ -422,7 +422,7 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 ## Phase 7 · Extras  `size: M` each, pick in any order
 - [x] **Habits Scorecard**: list the daily routine and rate each + / − / = (Ch. 4)
 - [x] **Habit Contract**: commitment, consequence, partner, printable / shareable (Ch. 17)
-- [ ] **Monthly & annual review** `L` (Ch. 20): a monthly review that adapts several habits at once when life changes, the annual review, and the integrity report on values and identity ([Module 8](modules/08-monthly-annual-review.md)). Can be split into two PRs: monthly first, then annual + integrity
+- [x] **Monthly & annual review** (Ch. 20), including an integrity report on values and identity
 - [x] **Insights dashboard**: trends, best and worst weekdays, minimum vs full ratio, plan effectiveness
 - [x] Habit template library
 
@@ -431,11 +431,12 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - [ ] **Environment audit** `M` (Ch. 6, 7, 9): places, screens and people, the cues in each (helps / hurts), one change per cue, and **Design a habit** from a cue ([Module 9](modules/09-environment-audit.md))
 - [ ] **How it felt, in the weekly review** `S` (Ch. 19; the workbook's "role of fun"): A chore · OK · Enjoyable for each habit, and a Goldilocks rule that suggests making a steady habit more attractive when it keeps feeling like a chore ([Weekly Review §10](modules/04-weekly-review.md#10-planned-how-it-felt-phase-7), [Data Model §5.8](03-data-model.md#58-goldilocks-suggestion-used-by-the-weekly-review))
 - [ ] **Time of day in Insights** `S`: consistency by morning, afternoon and evening, a first step towards the workbook's Time and Energy Audit ([Insights IN-7](modules/07-insights.md))
+- [ ] **Adapt habits to life changes** `M` (the workbook's plans for an ever-changing life): a monthly review gains a "What changed?" step and a decision for each active habit, applied when the review is completed ([Module 8 §5](modules/08-periodic-review.md#5-planned-adapting-habits-to-life-changes-phase-7))
 
 **Notes from Phase 7, part 1 (template library and Habits Scorecard)**
 - **Template library.** 11 complete designs in `@habit/shared` (`designer/template-library.ts`), shown in a sheet from the Designer's Basics step. Pure data plus a test that every template is a valid habit; no API change. The existing suggestion chips stay.
 - **Scorecard.** `scorecard_items` table, `/scorecard` endpoints (idempotent PUT, PATCH, DELETE; 60 items at most), the screen at `/habits/scorecard` linked from Habits ([module spec](modules/05-scorecard.md)). It is deliberately **online only** (no outbox) and **not in the export file**: it's an occasional awareness exercise, not tracking data. Both are easy to add later if wanted.
-- **Still open in Phase 7:** Monthly & annual review (a separate PR).
+- Phase 7 part 3 and part 4 are below.
 
 **Notes from Phase 7, part 2 (Habit Contract)**
 - `habit_contracts` table (one row per habit, keyed by `habit_id`), `/contracts` and `/habits/:habitId/contract` endpoints (idempotent PUT, GET, DELETE), and the screen at `/habits/:id/contract`, opened from a card on the habit's **Design** tab ([module spec](modules/06-contract.md)).
@@ -445,10 +446,16 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - No new table: `GET /insights?days=30|90|180|365` computes everything from check-ins, slip-ups and plans with `buildInsights()` in `@habit/shared` (the same `trackingPeriods()` as the Tracker). The screen is `/habits/insights`, linked from Habits ([module spec](modules/07-insights.md)). Online only.
 - Weekday figures use only habits scheduled on a given day; a "times per week" habit feeds the trend and totals, not the weekdays. The best and worst day appear only once each weekday has at least 4 settled days and they differ.
 
+**Notes from Phase 7, part 4 (Monthly & annual review)**
+- `periodic_reviews` table (`UNIQUE(user_id, kind, period)`, `kind` monthly or annual, `period` `2026-11` or `2026`), `/periodic-reviews` endpoints, and the screen at `/review/periodic`, linked from the Review tab ([module spec](modules/08-periodic-review.md)).
+- The stats are `buildPeriodStats()` in `@habit/shared`, which runs `buildInsights()` over the whole month or year, so every number agrees with the Tracker, the weekly review and Insights. A draft shows live stats; `complete` freezes them with the reflection.
+- Like the other Phase 7 extras it is **online only**, has no `version` (a later save wins; a completed review is immutable, 409) and is **not in the export file**.
+- **Integrity report.** Per active identity: votes, the rate of its linked habits and an alignment (strong ≥ 80 %, mixed ≥ 50 %, weak, or untested). In an annual review you also answer "did I live as…?" per identity and write up to 7 core values.
+
 **Notes on the workbook items (planned, December 2026)**
-- **Where they came from.** The app was compared with *The Atomic Habits Workbook* (Penguin, December 2025), using its publisher's description and table of contents (not its pages). Its Scorecard, tracking and stacking templates and Habit Contract were already covered. Its environment prompts and Environment Tracker, Time and Energy Audit, plans for adapting habits as life changes, and material on fun led to the items above and to the monthly review's "What changed?" step. See [Product Vision §3.1](01-product-vision.md#31-compared-with-the-atomic-habits-workbook).
-- **New modules follow Phase 7's pattern.** The Environment audit and the longer reviews are online only (`useMutation`, no outbox) and not in the export file. Every id route gets a user-isolation test. Their module specs propose tables and endpoints; write the final ones into the [Data Model](03-data-model.md) and [API](06-api-and-sync.md) docs when each is built.
-- **Changes to built modules stay inside them.** "How it felt" is one more optional field on a weekly review decision, so it syncs through the existing review draft (outbox). The Scorecard anchors only read the cached scorecard, and the Designer prefill is query parameters on `/habits/new`. None of them needs a database migration: a review's decisions are JSONB and the new field is optional, so only the shared Zod schema changes and old reviews stay valid.
+- **Where they came from.** The app was compared with *The Atomic Habits Workbook* (Penguin, December 2025), using its publisher's description and table of contents (not its pages). Its Scorecard, tracking and stacking templates and Habit Contract were already covered, and part 4 above covers its reviews. Its environment prompts and Environment Tracker, Time and Energy Audit, plans for adapting habits as life changes, and material on fun led to the items above. See [Product Vision §3.1](01-product-vision.md#31-compared-with-the-atomic-habits-workbook).
+- **The new module follows Phase 7's pattern.** The Environment audit is online only (`useMutation`, no outbox) and not in the export file, and every id route gets a user-isolation test. Its module spec proposes tables and endpoints; write the final ones into the [Data Model](03-data-model.md) and [API](06-api-and-sync.md) docs when it's built.
+- **Changes to built modules stay inside them.** "How it felt" is one more optional field on a weekly review decision, so it syncs through the existing review draft (outbox). Life changes and decisions go into a periodic review's JSONB `reflection`, and `complete` applies the decisions in the transaction that already freezes the review. The Scorecard anchors only read the cached scorecard, and the Designer prefill is query parameters on `/habits/new`. None of them needs a database migration: the new fields are optional, so only the shared Zod schemas change and older reviews stay valid.
 
 ## Phase 8 · Optional future
 - [ ] **Real-time updates** with Server-Sent Events (other open devices update instantly)

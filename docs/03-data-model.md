@@ -304,6 +304,7 @@ Defined in Prisma (`apps/api/prisma/schema.prisma`). Columns are `snake_case`. N
 | `reminders_sent` | `user_id → users`, `key`, `sent_at` | `PRIMARY KEY(user_id, key)`, `INDEX(sent_at)`. Rows older than 3 days are deleted |
 | `scorecard_items` | `id`, `user_id → users` (`ON DELETE CASCADE`), `behavior`, `time_of_day`, `rating` | `INDEX(user_id, created_at)`, `CHECK` on `rating` and on `time_of_day` (`HH:MM` or null) |
 | `habit_contracts` | `habit_id pk → habits` (`ON DELETE CASCADE`), `user_id → users` (`ON DELETE CASCADE`), `commitment`, `consequence`, `partner_name`, `signed_at` | `INDEX(user_id)`, `CHECK` that the commitment and consequence aren't blank |
+| `periodic_reviews` | `id`, `user_id → users` (`ON DELETE CASCADE`), `kind`, `period`, `status`; **JSONB**: `reflection`, `stats` (frozen by `complete`), `completed_at` | **`UNIQUE(user_id, kind, period)`**, `CHECK` on `kind`, `status` and the `period` format |
 | `password_reset_tokens` | `id`, `user_id → users`, `token_hash`, `expires_at`, `used_at` | `UNIQUE(token_hash)` (SHA-256: the token itself is never stored), `INDEX(user_id)` |
 
 **Rules**

@@ -6,7 +6,7 @@
 ## 1. Purpose
 A guided **10-minute weekly ritual**. Look at the facts (pre-filled), reflect briefly, and leave with **one concrete decision for each habit** and **one focus for next week**. This is the step that makes the system get better over time.
 
-*(The book recommends an annual review and integrity report. A weekly cadence is this app's adaptation for habits that are still forming. Monthly and annual reviews are planned for later.)*
+*(The book recommends an annual review and integrity report. A weekly cadence is this app's adaptation for habits that are still forming. Monthly and annual reviews are in [Module 8](08-periodic-review.md).)*
 
 ## 2. User stories
 | ID | As a user I want to… | So that… |
@@ -72,7 +72,7 @@ All of this happens **server-side in one transaction** (`POST /reviews/:weekStar
 - [ ] The full review can be finished in ≤ 10 minutes in a test run. *(not yet timed by a person; the wizard is 7 short steps, mostly optional text)*
 
 ## 9. Later extensions
-The monthly review, annual review and integrity report are specified in [Module 8](08-monthly-annual-review.md). Printing or exporting a review as PDF or Markdown is still open.
+Printing or exporting a review as PDF or Markdown.
 
 ## 10. Planned: how it felt (Phase 7)
 *Chapter 19: the greatest threat to success is boredom, not failure.* The Atomic Habits Workbook *(2025) adds material on the role of fun.*
