@@ -13,7 +13,7 @@ Like the Scorecard, it's an **awareness exercise**, not a tracker: nothing is sc
 | EA-2 | I note the cues in each space | A cue says what is there and what it prompts (up to 120 characters: "Charger next to the bed → scrolling"). Mark it **Helps** (+) or **Hurts** (−) with buttons that have a text label and a symbol, never colour alone. At most 12 cues per space |
 | EA-3 | I choose one change per cue | An optional next step (up to 120 characters). The placeholder depends on the effect: helps → "Make it more visible or easier", hurts → "Hide it, move it or add friction". Ticking the change as done stamps the date |
 | EA-4 | I see the whole picture | A summary line: spaces, cues that help · hurt, changes done · still to do |
-| EA-5 | I turn a cue into a habit | A cue's **Design a habit** opens the Designer with fields filled in ([Designer §10](01-habit-designer.md#10-starting-from-an-awareness-exercise-planned)). A cue that hurts starts a break habit, with its change (or the cue itself, to reword) as "how will you hide the cue?". A cue that helps starts a build habit, with it as the environment cue |
+| EA-5 | I turn a cue into a habit | A cue's **Design a habit** opens the Designer with fields filled in ([Designer §10](01-habit-designer.md#10-starting-from-an-awareness-exercise-phase-7)). A cue that hurts starts a break habit, with its change (or the cue itself, to reword) as "how will you hide the cue?". A cue that helps starts a build habit, with it as the environment cue |
 | EA-6 | I remove a cue or a space | Removing a cue is final and doesn't ask first (it's only a note). Removing a space that has cues asks first, in an action sheet, and removes its cues too |
 
 ## 2. Rules

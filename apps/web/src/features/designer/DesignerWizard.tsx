@@ -1,15 +1,18 @@
 import {
+  type DesignerPrefill,
   type Habit,
   habitCardText,
   type HabitCardSource,
   type HabitInput,
   hasNotStarted,
+  hasPrefill,
   type Identity,
   IdentityInputSchema,
   exceedsNewHabitLimit,
   NEW_HABIT_LIMIT,
   isDue,
   type LocalDate,
+  type ScorecardItem,
   type Weekday,
 } from '@habit/shared';
 import { AnimatePresence } from 'motion/react';
@@ -76,6 +79,13 @@ export interface DesignerWizardProps {
   initialStep?: StepId;
   /** A first launch (`?welcome=1`): the very first habit, with a short welcome on the first step. */
   welcome?: boolean;
+  /** The Scorecard's + and = behaviours in the day's order, offered as stack anchors (SC-5). */
+  scorecard?: readonly ScorecardItem[];
+  /** A new habit's starting point from a link (`?kind=break&name=…`, Designer §10). */
+  prefill?: DesignerPrefill;
+  /** Called once the prefill has been applied or explicitly dropped, so the link's query
+   * parameters can be cleared (otherwise a reload re-asks or re-applies it). */
+  onPrefillConsumed?: () => void;
 }
 
 /**
@@ -107,17 +117,38 @@ const resolver: Resolver<DesignerValues, ValidationContext> = (values, context) 
     : { values: {}, errors: toFieldErrors(issues) };
 };
 
-/** The wizard as it opens without a draft. */
-function freshDraft(props: DesignerWizardProps, today: LocalDate): DesignerDraft {
+/**
+ * The wizard as it opens without a draft. With `withPrefill`, a link's `kind`/`name`/`anchor`/
+ * `cue` (Designer §10) are applied and the wizard starts on Basics, skipping Identity.
+ */
+function freshDraft(
+  props: DesignerWizardProps,
+  today: LocalDate,
+  withPrefill: boolean,
+): DesignerDraft {
   const values = props.habit ? valuesFromHabit(props.habit) : emptyValues(today);
+  const prefill = withPrefill && !props.habit ? props.prefill : undefined;
+  const applyPrefill = Boolean(prefill && hasPrefill(prefill));
   const active = props.identities.filter((identity) => identity.status === 'active');
   if (!props.habit) {
     const preset = active.find((identity) => identity.id === props.initialIdentityId) ?? active[0];
     values.identity = preset
       ? { ...values.identity, mode: 'existing', identityId: preset.id }
-      : { ...values.identity, mode: 'new' };
+      : {
+          ...values.identity,
+          // A prefill skips the Identity step, so defaulting to a *new* identity (with no
+          // statement typed) would fail validation, invisibly, at Save. Without one to link,
+          // leave identity out instead; the usual flow still defaults to 'new' to nudge it.
+          mode: applyPrefill ? 'none' : 'new',
+        };
   }
-  const step: StepId = props.initialStep ?? (props.habit ? 'basics' : 'identity');
+  if (applyPrefill && prefill) {
+    if (prefill.kind) values.kind = prefill.kind;
+    if (prefill.name) values.name = prefill.name;
+    if (prefill.anchor) values.stack = { ...values.stack, anchor: prefill.anchor };
+    if (prefill.cue) values.environmentCue = prefill.cue;
+  }
+  const step: StepId = props.initialStep ?? (props.habit || applyPrefill ? 'basics' : 'identity');
   return {
     v: 1,
     step,
@@ -174,10 +205,13 @@ export function DesignerWizard(props: DesignerWizardProps) {
   const savedPlans = useHabitPlans(habit?.id).data;
   const today = useMemo(() => deviceToday(), []);
   const draftKey = designerDraftKey(userId, habit?.id);
-  const [fresh] = useState(() => freshDraft(props, today));
+  // `fresh` never carries a link's prefill: it's the true blank (or habit-based) design, so
+  // "Start over" always returns to it, even after a draft was kept over an incoming prefill.
+  const [fresh] = useState(() => freshDraft(props, today, false));
+  const [freshPrefilled] = useState(() => freshDraft(props, today, true));
   const [{ draft, restored }] = useState(() => {
     const saved = loadDesignerDraft(draftKey);
-    return saved ? { draft: saved, restored: true } : { draft: fresh, restored: false };
+    return saved ? { draft: saved, restored: true } : { draft: freshPrefilled, restored: false };
   });
   /** The If-Match version of an edit, and the id of an identity created with the habit. */
   const [meta, setMeta] = useState({
@@ -190,6 +224,10 @@ export function DesignerWizard(props: DesignerWizardProps) {
   const [reached, setReached] = useState(draft.reached);
   const [showRestored, setShowRestored] = useState(restored);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
+  // A link that prefills the design, while an unsaved draft exists: ask which one to keep.
+  const [confirmPrefill, setConfirmPrefill] = useState(
+    () => restored && !habit && props.prefill !== undefined && hasPrefill(props.prefill),
+  );
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [saveProblem, setSaveProblem] = useState<string>();
   /** Saved: where it goes once the success animation has played. */
@@ -224,6 +262,17 @@ export function DesignerWizard(props: DesignerWizardProps) {
       newIdentityId: meta.newIdentityId,
     });
   }, [draftKey, meta, fresh, reached, step, values]);
+
+  // A prefill with no conflicting draft is applied right away (no confirmPrefill to answer): tell
+  // the page to drop it from the URL, so a reload doesn't ask again for a decision already made.
+  useEffect(() => {
+    if (!restored && !habit && props.prefill && hasPrefill(props.prefill)) {
+      props.onPrefillConsumed?.();
+    }
+    // Only for how this wizard opened; a later prop change (e.g. the URL being cleared) must not
+    // re-run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const index = STEP_IDS.indexOf(step);
   const kind = values.kind ?? 'build';
@@ -282,18 +331,22 @@ export function DesignerWizard(props: DesignerWizardProps) {
     void navigate(closeTo);
   };
 
-  const startOver = () => {
+  const resetTo = (target: DesignerDraft) => {
     removeDesignerDraft(draftKey);
-    form.reset(fresh.values);
+    form.reset(target.values);
     setMeta({
-      baseVersion: fresh.baseVersion,
-      original: fresh.original,
-      newIdentityId: fresh.newIdentityId,
+      baseVersion: target.baseVersion,
+      original: target.original,
+      newIdentityId: target.newIdentityId,
     });
     setShowRestored(false);
-    setReached(fresh.reached);
-    setStep(fresh.step);
+    setReached(target.reached);
+    setStep(target.step);
   };
+
+  // Always the true blank (or habit-based) design, never a link's prefill: "Start over" undoes
+  // the draft, not a choice already made about an incoming link (see resetTo(freshPrefilled)).
+  const startOver = () => resetTo(fresh);
 
   const save = () => {
     const current = form.getValues();
@@ -427,6 +480,7 @@ export function DesignerWizard(props: DesignerWizardProps) {
             habit={habit}
             identities={identities}
             stackable={stackable}
+            scorecard={props.scorecard ?? []}
             weekStartsOn={weekStartsOn}
             today={today}
             startDateLocked={startDateLocked}
@@ -471,6 +525,34 @@ export function DesignerWizard(props: DesignerWizardProps) {
               },
             ]}
             onClose={() => setConfirmStartOver(false)}
+          />
+        )}
+        {confirmPrefill && (
+          <ActionSheet
+            key="prefill"
+            title="Replace your draft?"
+            description="You have an unsaved draft. Starting from this behaviour discards it."
+            actions={[
+              {
+                label: 'Discard draft',
+                icon: <TrashIcon />,
+                destructive: true,
+                onSelect: () => {
+                  setConfirmPrefill(false);
+                  // The link's own fresh start, not the generic "Start over" (which must stay
+                  // prefill-free even if this draft is later discarded too).
+                  resetTo(freshPrefilled);
+                  props.onPrefillConsumed?.();
+                },
+              },
+            ]}
+            cancelLabel="Keep my draft"
+            onClose={() => {
+              setConfirmPrefill(false);
+              // Keeping the draft drops the prefill for good: it must not come back from the
+              // URL on a reload, nor from a later "Start over".
+              props.onPrefillConsumed?.();
+            }}
           />
         )}
         {confirmLeave && (

@@ -149,17 +149,23 @@ export type ImplementationIntention = z.infer<typeof ImplementationIntentionSche
  * "After [current habit], I will [new habit]" (Ch. 5). `afterHabitId` links another habit of the
  * user; `anchor` is always kept as text, so it still reads well if that habit is archived.
  */
+/** The habit-stack anchor's limit (also the cut applied to a Designer §10 prefill link). */
+export const HABIT_STACK_ANCHOR_MAX = 120;
+
 export const HabitStackSchema = z.object({
   afterHabitId: z
     .uuid({ error: 'Unknown habit' })
     .nullish()
     .transform((value) => value ?? undefined)
     .optional(),
-  anchor: requiredText(120, 'What do you already do every day?'),
+  anchor: requiredText(HABIT_STACK_ANCHOR_MAX, 'What do you already do every day?'),
 });
 export type HabitStack = z.infer<typeof HabitStackSchema>;
 
 export const FRICTION_REDUCERS_MAX = 10;
+
+/** The environment cue's limit (also the cut applied to a Designer §10 prefill link). */
+export const ENVIRONMENT_CUE_MAX = 200;
 
 /**
  * The Four Laws design. For `build` habits the laws read as written. For `break` habits the same
@@ -173,7 +179,7 @@ export const FourLawsDesignSchema = z.object({
       implementationIntention: optionalObject(ImplementationIntentionSchema),
       habitStack: optionalObject(HabitStackSchema),
       /** Build: the visible cue you set up. Break: how you remove or hide the cue. */
-      environmentCue: optionalText(200),
+      environmentCue: optionalText(ENVIRONMENT_CUE_MAX),
     })
     .prefault({}),
   attractive: z
@@ -363,12 +369,15 @@ export function habitDesignIssues(habit: HabitRulesSource): RuleIssue[] {
 
 /* ---------- Habit requests ---------- */
 
+/** The habit name's limit (also the cut applied to a Designer §10 prefill link). */
+export const HABIT_NAME_MAX = 60;
+
 const HabitFieldsSchema = z.object({
   /** The identity this habit votes for. `null` (or left out) for none. */
   identityId: z.uuid({ error: 'Unknown identity' }).nullish(),
   kind: HabitKindSchema,
   /** Short label: "Morning run". */
-  name: requiredText(60, 'Name the habit'),
+  name: requiredText(HABIT_NAME_MAX, 'Name the habit'),
   /** An emoji. */
   icon: nullableText(16),
   color: HabitColorSchema,

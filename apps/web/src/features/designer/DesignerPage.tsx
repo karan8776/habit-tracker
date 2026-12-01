@@ -1,7 +1,9 @@
-import { type Weekday } from '@habit/shared';
+import { parseDesignerPrefill, scorecardAnchors, type Weekday } from '@habit/shared';
+import { useCallback, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useHabit, useHabits, useIdentities } from '../../api/designer';
+import { useScorecard } from '../../api/scorecard';
 import { useCurrentAccount } from '../../app/auth/auth-context';
 import { FlowLayout } from '../../components/FlowLayout';
 import { Link } from '../../components/Link';
@@ -20,13 +22,28 @@ const isStep = (value: string | null): value is StepId =>
  */
 export function DesignerPage() {
   const { id } = useParams();
-  const [params] = useSearchParams();
+  const [params, setSearchParams] = useSearchParams();
   const account = useCurrentAccount();
   const identities = useIdentities();
   const habits = useHabits();
   const habit = useHabit(id);
+  // Offered as habit-stack anchors; the designer doesn't wait for it (or need it offline).
+  const scorecard = useScorecard().data;
   const weekStartsOn: Weekday = useSettings().data?.weekStartsOn ?? 1;
   const step = params.get('step');
+  const prefill = useMemo(() => parseDesignerPrefill(params), [params]);
+  // Once the wizard has applied or dropped the prefill, drop it from the URL: otherwise a
+  // reload re-asks (or re-applies it) for a decision already made (Designer §10).
+  const onPrefillConsumed = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const key of ['kind', 'name', 'anchor', 'cue']) next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   const closeTo = id ? `/habits/${id}` : '/habits';
 
@@ -79,6 +96,9 @@ export function DesignerPage() {
       initialIdentityId={params.get('identity') ?? undefined}
       initialStep={isStep(step) ? step : undefined}
       welcome={params.get('welcome') === '1'}
+      scorecard={scorecard ? scorecardAnchors(scorecard) : []}
+      prefill={id ? undefined : prefill}
+      onPrefillConsumed={onPrefillConsumed}
     />
   );
 }

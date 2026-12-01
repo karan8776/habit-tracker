@@ -27,6 +27,18 @@ test.describe('Phase 7 extras', () => {
     await expect(page.getByText('Your scorecard is empty.')).toBeVisible();
   });
 
+  test('Habits Scorecard: design a habit from a behaviour', async ({ page }) => {
+    await signUp(page);
+    await page.goto('/habits/scorecard');
+    await page.getByLabel('What do you do?').fill('Scroll in bed');
+    await page.getByRole('radio', { name: '− Bad habit' }).check();
+    await page.getByRole('button', { name: 'Add to scorecard' }).click();
+
+    await page.getByRole('link', { name: 'Design a habit to break it: Scroll in bed' }).click();
+    // The Designer opens on Basics, in break mode, with the name filled in.
+    await expect(page.getByLabel('Habit to break')).toHaveValue('Scroll in bed');
+  });
+
   test('Insights: opens from Habits, changes window, and waits for data on a new habit', async ({
     page,
   }) => {
