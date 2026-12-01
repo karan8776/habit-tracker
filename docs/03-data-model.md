@@ -19,8 +19,7 @@ User 1 ──< Session                (one per logged-in device)
                          └─ (snapshot) ── WeeklyReview.habitStats[]
 
 Every record below User is owned by exactly one user (userId).
-ScorecardItem (Phase 7)
-Later: HabitContract
+ScorecardItem, HabitContract (Phase 7)
 ```
 
 ## 2. Shared types
@@ -278,10 +277,11 @@ interface ScorecardItem extends RecordMeta {   // Habits Scorecard (awareness)
   behavior: string; rating: 'positive' | 'negative' | 'neutral';
 }
 
-interface HabitContract extends RecordMeta {
-  id: ID; habitId: ID;
+interface HabitContract {                      // Habit Contract (Phase 7): one per habit, keyed by habitId
+  habitId: ID;
   commitment: string; consequence: string;
-  partnerName?: string; signedAt?: ISODateTime;
+  partnerName: string | null; signedAt: ISODateTime | null;
+  createdAt: ISODateTime; updatedAt: ISODateTime;
 }
 ```
 
@@ -303,6 +303,7 @@ Defined in Prisma (`apps/api/prisma/schema.prisma`). Columns are `snake_case`. N
 | `push_subscriptions` | `id`, `user_id → users`, `session_id → sessions` (nullable), `endpoint`, `p256dh`, `auth` | `UNIQUE(endpoint)`, `INDEX(user_id)`, `INDEX(session_id)`; all `ON DELETE CASCADE` |
 | `reminders_sent` | `user_id → users`, `key`, `sent_at` | `PRIMARY KEY(user_id, key)`, `INDEX(sent_at)`. Rows older than 3 days are deleted |
 | `scorecard_items` | `id`, `user_id → users` (`ON DELETE CASCADE`), `behavior`, `time_of_day`, `rating` | `INDEX(user_id, created_at)`, `CHECK` on `rating` and on `time_of_day` (`HH:MM` or null) |
+| `habit_contracts` | `habit_id pk → habits` (`ON DELETE CASCADE`), `user_id → users` (`ON DELETE CASCADE`), `commitment`, `consequence`, `partner_name`, `signed_at` | `INDEX(user_id)`, `CHECK` that the commitment and consequence aren't blank |
 | `password_reset_tokens` | `id`, `user_id → users`, `token_hash`, `expires_at`, `used_at` | `UNIQUE(token_hash)` (SHA-256: the token itself is never stored), `INDEX(user_id)` |
 
 **Rules**

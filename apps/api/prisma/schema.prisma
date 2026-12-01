@@ -40,6 +40,7 @@ model User {
   habits            Habit[]
   entries           HabitEntry[]
   obstaclePlans     ObstaclePlan[]
+  habitContracts    HabitContract[]
   slipUps           SlipUp[]
   weeklyReviews     WeeklyReview[]
   passwordResets    PasswordResetToken[]
@@ -204,6 +205,7 @@ model Habit {
 
   entries       HabitEntry[]
   obstaclePlans ObstaclePlan[]
+  contract      HabitContract?
   slipUps       SlipUp[]
 
   @@index([userId, status, sortOrder])
@@ -361,4 +363,22 @@ model ScorecardItem {
 
   @@index([userId, createdAt])
   @@map("scorecard_items")
+}
+
+/// A habit's contract (Atomic Habits ch. 17): a commitment, a consequence and an optional partner.
+/// One per habit (the habit id is the key). Deleted with the habit.
+model HabitContract {
+  habitId     String    @id @map("habit_id") @db.Uuid
+  habit       Habit     @relation(fields: [habitId], references: [id], onDelete: Cascade)
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  commitment  String
+  consequence String
+  partnerName String?   @map("partner_name")
+  signedAt    DateTime? @map("signed_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("habit_contracts")
 }

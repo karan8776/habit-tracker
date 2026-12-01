@@ -11,6 +11,7 @@ import { genRequestId } from './common/http/request-id.js';
 import { throttlerOptions } from './common/rate-limit/throttler.config.js';
 import { type Env, validateEnv } from './config/env.js';
 import { AuthModule } from './modules/auth/auth.module.js';
+import { ContractsModule } from './modules/contracts/contracts.module.js';
 import { EntriesModule } from './modules/entries/entries.module.js';
 import { ExportModule } from './modules/export/export.module.js';
 import { HabitsModule } from './modules/habits/habits.module.js';
@@ -58,6 +59,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuthModule,
     UsersModule,
     IdentitiesModule,
+    ContractsModule,
     ScorecardModule,
     HabitsModule,
     EntriesModule,
