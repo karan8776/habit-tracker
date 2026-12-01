@@ -423,17 +423,21 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - [x] **Habits Scorecard**: list the daily routine and rate each + / − / = (Ch. 4)
 - [x] **Habit Contract**: commitment, consequence, partner, printable / shareable (Ch. 17)
 - [ ] **Monthly & annual review** (Ch. 20), including an integrity report on values and identity
-- [ ] **Insights dashboard**: trends, best and worst weekdays, minimum vs full ratio, plan effectiveness
+- [x] **Insights dashboard**: trends, best and worst weekdays, minimum vs full ratio, plan effectiveness
 - [x] Habit template library
 
 **Notes from Phase 7, part 1 (template library and Habits Scorecard)**
 - **Template library.** 11 complete designs in `@habit/shared` (`designer/template-library.ts`), shown in a sheet from the Designer's Basics step. Pure data plus a test that every template is a valid habit; no API change. The existing suggestion chips stay.
 - **Scorecard.** `scorecard_items` table, `/scorecard` endpoints (idempotent PUT, PATCH, DELETE; 60 items at most), the screen at `/habits/scorecard` linked from Habits ([module spec](modules/05-scorecard.md)). It is deliberately **online only** (no outbox) and **not in the export file**: it's an occasional awareness exercise, not tracking data. Both are easy to add later if wanted.
-- **Still open in Phase 7:** Monthly & annual review, Insights dashboard (separate PRs).
+- **Still open in Phase 7:** Monthly & annual review (a separate PR).
 
 **Notes from Phase 7, part 2 (Habit Contract)**
 - `habit_contracts` table (one row per habit, keyed by `habit_id`), `/contracts` and `/habits/:habitId/contract` endpoints (idempotent PUT, GET, DELETE), and the screen at `/habits/:id/contract`, opened from a card on the habit's **Design** tab ([module spec](modules/06-contract.md)).
 - Like the scorecard it is **online only** and **not in the export file**. Printing uses a print stylesheet that shows only the contract; sharing uses the system share sheet, or copies plain text where there is none.
+
+**Notes from Phase 7, part 3 (Insights dashboard)**
+- No new table: `GET /insights?days=30|90|180|365` computes everything from check-ins, slip-ups and plans with `buildInsights()` in `@habit/shared` (the same `trackingPeriods()` as the Tracker). The screen is `/habits/insights`, linked from Habits ([module spec](modules/07-insights.md)). Online only.
+- Weekday figures use only habits scheduled on a given day; a "times per week" habit feeds the trend and totals, not the weekdays. The best and worst day appear only once each weekday has at least 4 settled days and they differ.
 
 ## Phase 8 · Optional future
 - [ ] **Real-time updates** with Server-Sent Events (other open devices update instantly)
