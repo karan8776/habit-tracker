@@ -21,6 +21,7 @@ A guided **10-minute weekly ritual**. Look at the facts (pre-filled), reflect br
 | WR-8 | set one focus for next week | I have a clear priority |
 | WR-9 | save a draft and resume later | I can review in two sittings |
 | WR-10 | browse past reviews | I can see my long-term journey |
+| WR-11 | *(planned, Phase 7)* say how each habit felt this week: a chore, OK or enjoyable | the suggestion notices a habit turning dull before I drop it ([§10](#10-planned-how-it-felt-phase-7)) |
 
 ## 3. Wizard steps
 
@@ -71,4 +72,12 @@ All of this happens **server-side in one transaction** (`POST /reviews/:weekStar
 - [ ] The full review can be finished in ≤ 10 minutes in a test run. *(not yet timed by a person; the wizard is 7 short steps, mostly optional text)*
 
 ## 9. Later extensions
-Monthly review (trends across 4 weeks), annual review and integrity report (identity and values check), and printing or exporting a review as PDF or Markdown.
+The monthly review, annual review and integrity report are specified in [Module 8](08-monthly-annual-review.md). Printing or exporting a review as PDF or Markdown is still open.
+
+## 10. Planned: how it felt (Phase 7)
+*Chapter 19: the greatest threat to success is boredom, not failure.* The Atomic Habits Workbook *(2025) adds material on the role of fun.*
+
+- **Asked in the review, not at check-in.** Step 4's card for each habit gets an optional **How did it feel?** row with three chips: A chore · OK · Enjoyable. It can be left empty. Asking at check-in would push it past 10 seconds.
+- **Stored with the decision** as `decisions[].enjoyment` (`'chore' | 'ok' | 'enjoyable'`, optional): in drafts and in the frozen review. Older reviews have none.
+- **One new Goldilocks rule** ([Data Model §5.8](../03-data-model.md#58-goldilocks-suggestion-used-by-the-weekly-review)): when the suggestion would be **keep** and the habit felt like a chore in this review *and* in the previous week's completed review, suggest **redesign → Attractive** instead: "It's felt like a chore two weeks running. Make it more attractive: a temptation bundle, a reframe or a new ritual." A **level-up** suggestion stays, and gets one more line when the habit felt like a chore: "Too easy can feel dull: a bit more challenge keeps it interesting." **Scale down** is unchanged.
+- `goldilocksSuggestion()` gains the two weeks' `enjoyment`, and its result can be `redesign` with `lawToFix: 'attractive'`. Unit tests cover each combination.

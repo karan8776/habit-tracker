@@ -19,6 +19,7 @@ Turn a vague goal ("get fit") into an **identity** ("I am someone who moves ever
 | HD-8 | see a live **Habit Card** summary | I can read my whole design at a glance |
 | HD-9 | edit, pause or archive a habit | my system changes as I do |
 | HD-10 | see example suggestions in each field | I'm never stuck on a blank box |
+| HD-11 | *(planned, Phase 7)* start a habit from a Scorecard behaviour or an environment cue, with fields filled in | noticing a habit leads straight to designing one |
 
 ## 3. Wizard steps & fields
 
@@ -98,7 +99,15 @@ A static JSON list (`features/designer/suggestions.ts`) with examples for each l
 - **After saving** (UX-8): a new habit due today opens Today with it highlighted and a "Habit saved" toast (Open goes to its page); one that isn't due today opens its page. An edit goes back to the habit's page.
 
 ## 8. Out of scope here (later)
-The Habits Scorecard is [its own module](05-scorecard.md), and so is the [Habit Contract](06-contract.md). The [Insights dashboard](07-insights.md) reads across all habits.
+The Habits Scorecard is [its own module](05-scorecard.md), and so are the [Habit Contract](06-contract.md) and the planned [Environment audit](09-environment-audit.md). The [Insights dashboard](07-insights.md) reads across all habits.
 
 ## 9. Template library (Phase 7)
 Besides the suggestion chips (which only offer examples for one field), **Basics → "Browse the template library"** opens a sheet of ready-made, complete designs grouped by theme (Health · Mind · Work & learning · Home & life · Digital wellbeing), build and break. Choosing one fills in the whole wizard (name, icon, colour, intention, stack, cue, 2-minute version, friction, reward, schedule, measure); the identity, start date and any drafted plans stay as they were, and nothing is saved until the wizard is. The templates are data in `@habit/shared` (`LIBRARY_TEMPLATES`), and a unit test checks that each one passes `HabitInputSchema`, so a template can never produce a habit the API would refuse. Adding one is adding an entry.
+
+## 10. Starting from an awareness exercise (planned)
+*Planned for Phase 7, from comparing the app with* The Atomic Habits Workbook *(see the [Roadmap](../05-roadmap.md)).*
+
+- **Prefill.** `/habits/new` accepts `kind`, `name`, `anchor` and `cue` as query parameters. Each is trimmed and cut to its field's limit, and anything else is ignored. The wizard opens on Basics with those fields filled in (`anchor` → `habitStack.anchor`, `cue` → `environmentCue`). Nothing is saved until the wizard is.
+- **A draft wins unless you choose otherwise.** If a new-habit draft exists, the Designer asks first, with the same confirmation as **Start over**. Replacing the draft applies the prefill; keeping it drops the prefill.
+- **Where it's used:** [Scorecard SC-6](05-scorecard.md) (a `−` behaviour → `kind=break&name=…`; a `+` or `=` one → `anchor=…`) and [Environment audit EA-5](09-environment-audit.md) (`kind` and `cue`).
+- **Stack anchors from the Scorecard.** `HabitStackPicker` also lists the Scorecard's `+` and `=` behaviours ([SC-5](05-scorecard.md)) after the user's habits. Choosing one copies its text into `anchor`; no `afterHabitId` is set.

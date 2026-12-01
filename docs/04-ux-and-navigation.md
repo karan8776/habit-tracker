@@ -23,6 +23,11 @@ Other routes:
 | `/identities/:id` | Identity detail (linked habits, vote count) |
 | `/slip/:habitId?date=` | Slip-up flow (also opens as a bottom sheet from Today) |
 | `/review/:weekStart` | Weekly review wizard or read-only summary |
+| `/habits/scorecard` | [Habits Scorecard](modules/05-scorecard.md) |
+| `/habits/insights` | [Insights dashboard](modules/07-insights.md) |
+| `/habits/:id/contract` | [Habit Contract](modules/06-contract.md) |
+| `/habits/environment` | [Environment audit](modules/09-environment-audit.md) *(planned)* |
+| `/review/month/:month` · `/review/year/:year` · `/review/integrity/:year` | [Monthly review, annual review, integrity report](modules/08-monthly-annual-review.md), each with `/edit` for its wizard *(planned)* |
 
 ## 2. Screens
 

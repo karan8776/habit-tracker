@@ -1,6 +1,6 @@
 # Module 5 · Habits Scorecard
 
-*Atomic Habits*, chapter 4: before you change a habit, notice what you already do. The scorecard is an **awareness exercise**, not a tracker: nothing is scheduled, checked in or streaked.
+*Atomic Habits*, chapter 4: before you change a habit, notice what you already do. The scorecard is an **awareness exercise**, not a tracker: nothing is scheduled, checked in or streaked. Chapter 5 then uses this list to find anchors for habit stacking (SC-5).
 
 ## 1. User stories
 | ID | Story | Acceptance criteria |
@@ -9,6 +9,8 @@
 | SC-2 | I rate each behaviour + / − / = | A good habit is `+`, a bad one `−`, a neutral one `=`. I can change a rating at any time. Ratings are buttons (a text label and a symbol), never colour alone |
 | SC-3 | I see the whole picture | A summary line: good · bad · neutral, and the share that is good. With at least one bad behaviour, a hint points to designing a habit from Habits |
 | SC-4 | I can remove a behaviour | Removing is final and needs no confirmation (it is only a note) |
+| SC-5 | *(planned, Phase 7)* I stack new habits on what I already do | The Designer's habit-stack field offers my `+` and `=` behaviours as anchors, in the day's order, after my habits. Choosing one copies its text into the anchor, ready to reword. Nothing links back, so editing or removing the item later doesn't change the habit. Offline, the last loaded scorecard is offered |
+| SC-6 | *(planned, Phase 7)* I act on one behaviour | Each item gets **Design a habit**. A `−` item opens the Designer in break mode with the name filled in; a `+` or `=` item opens it with the item as the habit-stack anchor ([Designer §10](01-habit-designer.md#10-starting-from-an-awareness-exercise-planned)). This replaces SC-3's general hint |
 
 ## 2. Rules
 - The scorecard belongs to one user; another user's items are a `404`.

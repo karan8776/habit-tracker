@@ -29,17 +29,26 @@ Me first, using **one account on both my phone and my laptop, always in sync**. 
 | **Systems over goals** | 1 | A goal is optional context. The *habit* (the system) is the main object |
 | **Identity-based habits**: "every action is a vote for the person you want to become" | 2 | Every habit links to an **Identity statement**. Each completion counts as an **identity vote** |
 | **Habit loop**: Cue → Craving → Response → Reward | 3 | The Designer is organised around the loop, with one Law per step |
-| **Habits Scorecard** | 4 | Optional awareness exercise: list current daily habits and rate them + / − / = *(later phase)* |
+| **Habits Scorecard** | 4 | Optional awareness exercise: list current daily habits and rate them + / − / = *(later phase)*. Its good behaviours become anchors for habit stacking (ch. 5), and a bad one can start a break habit *(planned)* |
 | **Law 1, Make it obvious**: implementation intentions, habit stacking, environment design | 5–7 | Designer fields: *"I will [behavior] at [time] in [location]"*, *"After [current habit], I will [new habit]"*, and an environment cue |
+| **Environment design** and **culture**: environment often matters more than motivation; join a group where your habit is normal | 6, 7, 9 | Besides each habit's cue, an **Environment audit** lists your places, screens and people, the cues in each, whether they help or hurt, and one change for each *(planned)* |
 | **Law 2, Make it attractive**: temptation bundling, culture, reframing, motivation ritual | 8–10 | Designer fields: temptation bundle, the "I *get* to…" reframe, a motivation ritual |
 | **Law 3, Make it easy**: reduce friction, the **Two-Minute Rule**, repetitions over time, commitment devices | 11–14 | Every habit has a required **2-minute version**, logged as a **"minimum"** check-in that keeps the chain alive. Designer also has friction reducers and a commitment device |
 | **Law 4, Make it satisfying**: immediate reward, habit tracking, **never miss twice**, accountability and the habit contract | 15–17 | One-tap tracking with immediate visual feedback, a "never miss twice" alert and recovery flow, and an optional habit contract and accountability partner *(contract in a later phase)* |
 | **Inversion for bad habits**: make it invisible, unattractive, difficult, unsatisfying | 7, 10, 14, 17 | Designer supports **"break" habits** with inverted prompts |
-| **Goldilocks Rule**: work just beyond your current ability | 19 | The weekly review suggests **level up / keep / scale down** from the week's completion rate |
-| **Reflection & review**: annual review, integrity report | 20 | **Weekly Review** module (shorter loop). Monthly and annual reviews come later |
+| **Goldilocks Rule**: work just beyond your current ability. Boredom, not failure, is the greatest threat | 19 | The weekly review suggests **level up / keep / scale down** from the week's completion rate. *(Planned:)* it also asks how each habit felt, and suggests making a steady habit more attractive when it keeps feeling like a chore |
+| **Reflection & review**: annual review, integrity report | 20 | **Weekly Review** module (shorter loop). A monthly review (adapting habits to life changes), the annual review and the integrity report come later |
 | **Goodhart's Law**: don't let the measure replace the goal | 16 | Streaks are shown, but the headline metrics are **consistency %** and **recovery rate**, so one bad day doesn't feel like "starting over" |
 
 > Note: The book recommends an annual review. A **weekly** cadence is this app's adaptation, because faster feedback suits habits that are still forming.
+
+### 3.1 Compared with *The Atomic Habits Workbook*
+James Clear's official workbook (Penguin, December 2025) turns the book into exercises. Compared with this app in December 2026:
+
+- **Already covered:** the Habits Scorecard, habit tracking, habit stacking and the Habit Contract.
+- **Led to planned items** (Phase 7 in the [Roadmap](05-roadmap.md)): prompts on the physical and social environment and its Environment Tracker → the [Environment audit](modules/09-environment-audit.md). Its Time and Energy Audit → time of day in [Insights](modules/07-insights.md) (IN-7). Plans for adapting habits as life changes → the [monthly review](modules/08-monthly-annual-review.md). The role of fun → "how it felt" in the [weekly review](modules/04-weekly-review.md#10-planned-how-it-felt-phase-7).
+
+The comparison used the publisher's description and the workbook's table of contents, not its pages, so these designs are this app's own.
 
 ## 4. Scope
 
@@ -58,8 +67,9 @@ Me first, using **one account on both my phone and my laptop, always in sync**. 
 - Real-time updates (instant refresh on other open devices)
 - Habits Scorecard (awareness exercise)
 - Habit Contract and accountability partner export
-- Monthly and annual review
+- Monthly and annual review, and the integrity report
 - Insights dashboard (trends and correlations)
+- Environment audit, and "how it felt" in the weekly review
 - Data export and import (JSON) for portability *(a basic version ships early, see the Roadmap)*
 
 ### Out of scope (for now)
