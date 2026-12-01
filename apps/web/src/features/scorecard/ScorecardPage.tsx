@@ -161,7 +161,11 @@ function ScorecardList({ items, online }: { items: ScorecardItem[]; online: bool
               {item.timeOfDay && <p className="text-xs text-ink-muted">{item.timeOfDay}</p>}
               <Link
                 to={designLinkForBehavior(item)}
-                aria-label={`Design a habit from ${item.behavior}`}
+                aria-label={`${
+                  item.rating === 'negative'
+                    ? 'Design a habit to break it'
+                    : 'Design a habit after it'
+                }: ${item.behavior}`}
                 className="press mt-1 inline-flex min-h-11 items-center text-sm font-medium text-brand underline underline-offset-4"
               >
                 {item.rating === 'negative'

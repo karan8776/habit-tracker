@@ -600,13 +600,46 @@ describe('Designer: editing', () => {
 describe('Designer: from the Scorecard', () => {
   it('opens on Basics with the prefill applied, cut to the limits (§10)', async () => {
     signedInApi();
-    renderApp(`/habits/new?kind=break&name=${'x'.repeat(80)}&nonsense=1`);
+    const { router } = renderApp(`/habits/new?kind=break&name=${'x'.repeat(80)}&nonsense=1`);
     expect(await stepHeading('Basics')).toBeInTheDocument();
     expect(await screen.findByLabelText('Habit to break')).toHaveValue('x'.repeat(60));
     expect(screen.getByRole('radio', { name: /Break/ })).toBeChecked();
+    // Consumed at once (nothing to ask about): dropped from the URL, so a reload doesn't re-ask.
+    // Unrelated params (here, the unknown one) are left alone.
+    await waitFor(() => expect(router.state.location.search).toBe('?nonsense=1'));
   });
 
-  it('asks before replacing a draft; keeping it drops the prefill', async () => {
+  it('can still be saved with no identity to link, though Identity is skipped', async () => {
+    // No identities exist: without the fix, the skipped Identity step defaults to a *new*
+    // identity with no statement typed, which fails validation, invisibly, at Save.
+    const backend = trackerRoutes({ identities: [], habits: [], entries: [] });
+    const api = signedInApi(backend.routes);
+    renderApp('/habits/new?kind=break&name=Doomscroll');
+    await stepHeading('Basics');
+    expect(screen.getByLabelText('Habit to break')).toHaveValue('Doomscroll');
+    await next();
+    await stepHeading('Invisible');
+    await userEvent.type(screen.getByLabelText('Hide the cue'), 'Leave the phone in another room');
+    await next();
+    await stepHeading('Unattractive');
+    await next();
+    await stepHeading('Difficult');
+    await next();
+    await stepHeading('Unsatisfying');
+    await next();
+    await stepHeading('Schedule');
+    await next();
+    await stepHeading('Slip-up plans');
+    await next();
+    await stepHeading('Habit Card');
+    await userEvent.click(screen.getByRole('button', { name: 'Save habit' }));
+
+    await waitFor(() => expect(api.callsTo('PUT /habits/:id')).toHaveLength(1));
+    expect(backend.state.habits).toHaveLength(1);
+    expect(screen.queryByText('Something still needs your attention on this step.')).toBeNull();
+  });
+
+  it('asks before replacing a draft; keeping it drops the prefill for good', async () => {
     signedInApi();
     const first = await openNewHabit();
     await userEvent.type(screen.getByLabelText('Identity statement'), 'I am a writer');
@@ -614,13 +647,26 @@ describe('Designer: from the Scorecard', () => {
     await userEvent.type(await screen.findByLabelText('Habit name'), 'Journal');
     first.unmount();
 
-    await act(async () => {
-      renderApp('/habits/new?name=Doomscroll&kind=break');
+    const second = await act(async () => {
+      const view = renderApp('/habits/new?name=Doomscroll&kind=break');
       await Promise.resolve();
+      return view;
     });
     const ask = await screen.findByRole('dialog', { name: 'Replace your draft?' });
     await userEvent.click(within(ask).getByRole('button', { name: 'Keep my draft' }));
     expect(screen.getByLabelText('Habit name')).toHaveValue('Journal');
+    // Kept, not applied: still dropped from the URL, so a reload doesn't ask again either.
+    await waitFor(() => expect(second.router.state.location.search).toBe(''));
+
+    // Starting over afterwards must not bring the dropped prefill back.
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    await userEvent.click(
+      within(screen.getByRole('dialog', { name: 'Start over?' })).getByRole('button', {
+        name: 'Discard draft',
+      }),
+    );
+    expect(await screen.findByLabelText('Identity statement')).toHaveValue('');
+    expect(await stepHeading('Identity')).toBeInTheDocument();
   });
 
   it('replaces the draft with the prefill when asked', async () => {
@@ -631,13 +677,15 @@ describe('Designer: from the Scorecard', () => {
     await userEvent.type(await screen.findByLabelText('Habit name'), 'Journal');
     first.unmount();
 
-    await act(async () => {
-      renderApp('/habits/new?name=Doomscroll&kind=break');
+    const second = await act(async () => {
+      const view = renderApp('/habits/new?name=Doomscroll&kind=break');
       await Promise.resolve();
+      return view;
     });
     const ask = await screen.findByRole('dialog', { name: 'Replace your draft?' });
     await userEvent.click(within(ask).getByRole('button', { name: 'Discard draft' }));
     expect(await screen.findByLabelText('Habit to break')).toHaveValue('Doomscroll');
+    await waitFor(() => expect(second.router.state.location.search).toBe(''));
   });
 
   it('offers + and = behaviours as stack anchors, copied as text (SC-5)', async () => {
@@ -663,5 +711,17 @@ describe('Designer: from the Scorecard', () => {
     expect(within(picker).queryByRole('option', { name: 'Check my phone' })).toBeNull();
     await userEvent.selectOptions(picker, 'Make coffee');
     expect(screen.getByLabelText('After I…')).toHaveValue('Make coffee');
+    // The select itself reflects the choice, not the placeholder: it stays navigable (a select
+    // stuck showing the placeholder re-fires its first option on every arrow key on Windows).
+    expect(picker).toHaveValue('3b1f0a44-6a3e-4b8e-9d61-2f0c1d7e9a22');
+
+    // Picking a second behaviour (not just re-picking the same one) updates the anchor again.
+    await userEvent.selectOptions(picker, 'Take a shower');
+    expect(screen.getByLabelText('After I…')).toHaveValue('Take a shower');
+    expect(picker).toHaveValue('3b1f0a44-6a3e-4b8e-9d61-2f0c1d7e9a23');
+
+    // Editing the anchor by hand drops the picker back to its placeholder.
+    await userEvent.type(screen.getByLabelText('After I…'), ', slowly');
+    expect(picker).toHaveValue('');
   });
 });

@@ -1,4 +1,10 @@
-import type { HabitKind } from '../designer/schemas.js';
+import {
+  ENVIRONMENT_CUE_MAX,
+  HABIT_KINDS,
+  HABIT_NAME_MAX,
+  HABIT_STACK_ANCHOR_MAX,
+  type HabitKind,
+} from '../designer/schemas.js';
 import { type ScorecardItem, sortScorecard } from './schemas.js';
 
 /*
@@ -6,8 +12,12 @@ import { type ScorecardItem, sortScorecard } from './schemas.js';
  * behaviours can anchor a new habit, and what a `/habits/new?…` link may prefill.
  */
 
-/** Field limits of the Designer the prefill is cut to (the same as `HabitInputSchema`'s). */
-export const PREFILL_LIMITS = { name: 60, anchor: 120, cue: 200 } as const;
+/** Field limits of the Designer the prefill is cut to — the very same ones `HabitInputSchema` enforces. */
+export const PREFILL_LIMITS = {
+  name: HABIT_NAME_MAX,
+  anchor: HABIT_STACK_ANCHOR_MAX,
+  cue: ENVIRONMENT_CUE_MAX,
+} as const;
 
 /**
  * The behaviours offered as habit-stack anchors: the good (+) and neutral (=) ones, in the day's
@@ -24,10 +34,15 @@ export interface DesignerPrefill {
   cue?: string;
 }
 
-/** Trims, collapses whitespace and cuts to the limit; an empty result is dropped. */
+/**
+ * Trims, collapses whitespace and cuts to the limit; an empty result is dropped. Cut by code
+ * point, not UTF-16 length, so a character outside the Basic Multilingual Plane (most emoji) at
+ * the boundary is dropped whole rather than split into a lone surrogate.
+ */
 function clean(value: string | null | undefined, max: number): string | undefined {
-  const text = value?.replace(/\s+/g, ' ').trim().slice(0, max).trim();
-  return text ? text : undefined;
+  const text = value?.replace(/\s+/g, ' ').trim();
+  const cut = text ? Array.from(text).slice(0, max).join('').trim() : '';
+  return cut ? cut : undefined;
 }
 
 /** Reads `kind`, `name`, `anchor` and `cue` from a link's query; anything else is ignored. */
@@ -36,7 +51,7 @@ export function parseDesignerPrefill(params: {
 }): DesignerPrefill {
   const kind = params.get('kind');
   const prefill: DesignerPrefill = {
-    ...(kind === 'build' || kind === 'break' ? { kind } : {}),
+    ...((HABIT_KINDS as readonly string[]).includes(kind ?? '') ? { kind: kind as HabitKind } : {}),
   };
   const name = clean(params.get('name'), PREFILL_LIMITS.name);
   const anchor = clean(params.get('anchor'), PREFILL_LIMITS.anchor);
@@ -56,5 +71,6 @@ export function designLinkForBehavior(item: Pick<ScorecardItem, 'behavior' | 'ra
   return `/habits/new?${query}`;
 }
 
-/** True when a prefill carries anything to apply. */
-export const hasPrefill = (prefill: DesignerPrefill): boolean => Object.keys(prefill).length > 0;
+/** True when a prefill carries anything to apply (not just a key set to `undefined`). */
+export const hasPrefill = (prefill: DesignerPrefill): boolean =>
+  Object.values(prefill).some((value) => value !== undefined);

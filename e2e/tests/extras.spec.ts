@@ -34,7 +34,7 @@ test.describe('Phase 7 extras', () => {
     await page.getByRole('radio', { name: '− Bad habit' }).check();
     await page.getByRole('button', { name: 'Add to scorecard' }).click();
 
-    await page.getByRole('link', { name: 'Design a habit from Scroll in bed' }).click();
+    await page.getByRole('link', { name: 'Design a habit to break it: Scroll in bed' }).click();
     // The Designer opens on Basics, in break mode, with the name filled in.
     await expect(page.getByLabel('Habit to break')).toHaveValue('Scroll in bed');
   });

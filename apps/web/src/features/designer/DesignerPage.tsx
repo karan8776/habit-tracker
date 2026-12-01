@@ -1,5 +1,5 @@
 import { parseDesignerPrefill, scorecardAnchors, type Weekday } from '@habit/shared';
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useHabit, useHabits, useIdentities } from '../../api/designer';
@@ -22,7 +22,7 @@ const isStep = (value: string | null): value is StepId =>
  */
 export function DesignerPage() {
   const { id } = useParams();
-  const [params] = useSearchParams();
+  const [params, setSearchParams] = useSearchParams();
   const account = useCurrentAccount();
   const identities = useIdentities();
   const habits = useHabits();
@@ -32,6 +32,18 @@ export function DesignerPage() {
   const weekStartsOn: Weekday = useSettings().data?.weekStartsOn ?? 1;
   const step = params.get('step');
   const prefill = useMemo(() => parseDesignerPrefill(params), [params]);
+  // Once the wizard has applied or dropped the prefill, drop it from the URL: otherwise a
+  // reload re-asks (or re-applies it) for a decision already made (Designer §10).
+  const onPrefillConsumed = useCallback(() => {
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const key of ['kind', 'name', 'anchor', 'cue']) next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setSearchParams]);
 
   const closeTo = id ? `/habits/${id}` : '/habits';
 
@@ -86,6 +98,7 @@ export function DesignerPage() {
       welcome={params.get('welcome') === '1'}
       scorecard={scorecard ? scorecardAnchors(scorecard) : []}
       prefill={id ? undefined : prefill}
+      onPrefillConsumed={onPrefillConsumed}
     />
   );
 }

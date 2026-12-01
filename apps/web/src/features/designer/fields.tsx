@@ -6,7 +6,7 @@ import {
   type ScorecardItem,
   type Weekday,
 } from '@habit/shared';
-import { useId, useMemo } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Controller, get, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '../../components/Button';
 import { ChoiceGroup } from '../../components/ChoiceGroup';
@@ -159,6 +159,14 @@ export function HabitStackPicker({
   const { control, setValue } = useFormContext<DesignerValues>();
   const afterHabitId = useWatch({ control, name: 'stack.afterHabitId' });
   const linked = habits.some((habit) => habit.id === afterHabitId) ? afterHabitId : '';
+  // Copying a Scorecard behaviour links nothing: track which one by its id locally instead, so
+  // the select reflects the actual choice (a select stuck at value="" fires change on every
+  // arrow key, since React resets it to the placeholder before the next key is read).
+  const [pickedScorecardId, setPickedScorecardId] = useState('');
+  const anchor = useWatch({ control, name: 'stack.anchor' });
+  const pickedBehavior = scorecard.find((item) => item.id === pickedScorecardId)?.behavior;
+  const scorecardValue =
+    pickedBehavior !== undefined && pickedBehavior === anchor ? pickedScorecardId : '';
 
   return (
     <fieldset className="flex flex-col gap-4 rounded-xl border border-line p-4">
@@ -187,10 +195,12 @@ export function HabitStackPicker({
       {scorecard.length > 0 && (
         <SelectField
           label="Or start from your Scorecard"
-          value=""
+          value={scorecardValue}
           onChange={(event) => {
-            const behavior = scorecard.find((item) => item.id === event.target.value)?.behavior;
+            const id = event.target.value;
+            const behavior = scorecard.find((item) => item.id === id)?.behavior;
             if (!behavior) return;
+            setPickedScorecardId(id);
             // Copied as text, ready to reword: nothing links back to the Scorecard.
             setValue('stack.afterHabitId', '', { shouldDirty: true });
             setValue('stack.anchor', behavior, { shouldDirty: true });

@@ -75,6 +75,22 @@ describe('parseDesignerPrefill', () => {
     expect(hasPrefill({})).toBe(false);
     expect(hasPrefill({ kind: 'break' })).toBe(true);
   });
+
+  it('never splits a character at the cut, even across the Basic Multilingual Plane boundary', () => {
+    // 60 ASCII characters (the limit) then an emoji (two UTF-16 code units): a plain
+    // slice(0, 60) would split the emoji and leave a lone surrogate.
+    const name = `${'a'.repeat(60)}🎯`;
+    const prefill = parseDesignerPrefill(query(`name=${encodeURIComponent(name)}`));
+    expect(prefill.name).toBe('a'.repeat(60));
+    expect(prefill.name).not.toMatch(/[\uD800-\uDFFF]/);
+  });
+});
+
+describe('hasPrefill', () => {
+  it('ignores a key explicitly set to undefined', () => {
+    expect(hasPrefill({ kind: undefined, name: undefined })).toBe(false);
+    expect(hasPrefill({ kind: undefined, cue: 'phone' })).toBe(true);
+  });
 });
 
 describe('designLinkForBehavior', () => {

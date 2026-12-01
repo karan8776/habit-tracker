@@ -82,12 +82,11 @@ describe('Habits Scorecard', () => {
     );
     renderApp('/habits/scorecard');
     expect(
-      await screen.findByRole('link', { name: 'Design a habit from Check my phone' }),
+      await screen.findByRole('link', { name: 'Design a habit to break it: Check my phone' }),
     ).toHaveAttribute('href', '/habits/new?kind=break&name=Check%20my%20phone');
-    expect(screen.getByRole('link', { name: 'Design a habit from Make coffee' })).toHaveAttribute(
-      'href',
-      '/habits/new?anchor=Make%20coffee',
-    );
+    expect(
+      screen.getByRole('link', { name: 'Design a habit after it: Make coffee' }),
+    ).toHaveAttribute('href', '/habits/new?anchor=Make%20coffee');
   });
 
   it('is reachable from the Habits screen', async () => {
