@@ -125,6 +125,16 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | POST | `/push/subscriptions` | `{ endpoint, keys: { p256dh, auth } }` (what `PushSubscription.toJSON()` gives) → `{ id }`. `201` for a new browser, `200` when the endpoint is known (keys are refreshed; the subscription moves to whoever registers it now, because the endpoint belongs to the browser, not the account). The subscription is tied to this device's session: once that device is signed out, it gets no reminders. `400` for a non-HTTPS endpoint, `503 SERVICE_UNAVAILABLE` without VAPID keys |
 | DELETE | `/push/subscriptions/:id` | Stop reminders on this browser. `204`; `404` for an unknown id or another user's |
 
+### 2.10 Habits Scorecard (Phase 7)
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/scorecard` | `{ items: ScorecardItem[] }`, oldest first (the app sorts a day by `timeOfDay`) |
+| PUT | `/scorecard/:id` | Add `{ behavior, timeOfDay?, rating }` (`rating`: `positive` · `negative` · `neutral`; `timeOfDay`: `HH:MM`) with the client's UUID → `201`. **Idempotent:** repeating it returns the existing item with `200`. `400` past 60 items. An id that belongs to another user is a `404` |
+| PATCH | `/scorecard/:id` | Change any of the three fields (`null` clears `timeOfDay`). No `If-Match`: the last write wins, because it is a personal awareness list |
+| DELETE | `/scorecard/:id` | Remove it → `204` (`404` if missing or someone else's) |
+
+The scorecard is **online only** on the web app (it is not in the outbox) and isn't part of the export file yet.
+
 **What is sent.** The worker (not an endpoint) sends `{ title, body, url, tag }` (`PushPayloadSchema`). A habit reminder goes out at the habit's intention time in the user's time zone, for habits that are active, due today and not yet checked in (a done, minimum, skipped or missed day is "handled"). The review reminder goes out at 18:00 on the user's review day unless a review was completed in the last 6 days. Each reminder is sent once (`reminders_sent`), and at most 30 minutes (3 hours for the review) after its time, so a restarted worker catches up but never sends yesterday's. The rules are `dueReminders()` in `@habit/shared`.
 
 ## 3. Example: check-in

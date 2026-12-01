@@ -10,6 +10,7 @@ import {
   type HabitKind,
   IdentityInputSchema,
   LAW_TITLES,
+  type LibraryTemplate,
   type LocalDate,
   SLIP_CATEGORIES,
   type Measure,
@@ -267,6 +268,52 @@ export function valuesFromHabit(habit: Habit): DesignerValues {
     durationMinutes: measure.type === 'duration' ? String(measure.targetMinutes) : '',
     startDate: habit.startDate,
     fullVersion: habit.fullVersion ?? '',
+  });
+}
+
+/**
+ * The form after choosing a library template: its whole design replaces the habit's fields, while
+ * the identity, start date and drafted if-then plans stay as the person had them.
+ */
+export function valuesFromTemplate(
+  template: LibraryTemplate,
+  current: DesignerValues,
+): DesignerValues {
+  const { obvious, attractive, easy, satisfying } = template.design;
+  const { schedule, measure } = template;
+  return DesignerValuesSchema.parse({
+    ...current,
+    kind: template.kind,
+    template: '',
+    name: template.name,
+    icon: template.icon,
+    color: template.color,
+    intention: {
+      behavior: obvious?.implementationIntention?.behavior ?? '',
+      time: obvious?.implementationIntention?.time ?? '',
+      location: obvious?.implementationIntention?.location ?? '',
+    },
+    stack: { afterHabitId: '', anchor: obvious?.habitStack?.anchor ?? '' },
+    environmentCue: obvious?.environmentCue ?? '',
+    temptationBundle: attractive?.temptationBundle ?? '',
+    reframe: attractive?.reframe ?? '',
+    motivationRitual: attractive?.motivationRitual ?? '',
+    culture: attractive?.culture ?? '',
+    twoMinuteVersion: easy?.twoMinuteVersion ?? '',
+    frictionReducers: (easy?.frictionReducers?.length ? easy.frictionReducers : ['']).map(
+      (value) => ({ value }),
+    ),
+    commitmentDevice: easy?.commitmentDevice ?? '',
+    immediateReward: satisfying?.immediateReward ?? '',
+    accountabilityPartner: satisfying?.accountabilityPartner ?? '',
+    scheduleType: schedule.type,
+    days: schedule.type === 'specificDays' ? schedule.days : [1, 3, 5],
+    timesPerWeek: schedule.type === 'timesPerWeek' ? String(schedule.times) : '3',
+    measureType: measure.type,
+    countTarget: measure.type === 'count' ? String(measure.target) : '',
+    countUnit: measure.type === 'count' ? measure.unit : '',
+    durationMinutes: measure.type === 'duration' ? String(measure.targetMinutes) : '',
+    fullVersion: template.fullVersion ?? '',
   });
 }
 

@@ -6,6 +6,7 @@ import {
   suggestedThenResponse,
   type Weekday,
 } from '@habit/shared';
+import { AnimatePresence } from 'motion/react';
 import { useState } from 'react';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
 import { Button } from '../../components/Button';
@@ -14,7 +15,7 @@ import { TextField } from '../../components/TextField';
 import { ObstaclePlanForm } from '../slip-ups/ObstaclePlanForm';
 import { ObstaclePlanList } from '../slip-ups/ObstaclePlanList';
 import { CATEGORY_LABELS } from '../slip-ups/planner-text';
-import type { DesignerValues, StepId } from './designer-form';
+import { type DesignerValues, type StepId, valuesFromTemplate } from './designer-form';
 import {
   ColorPicker,
   DesignTextField,
@@ -26,6 +27,7 @@ import {
   SchedulePicker,
 } from './fields';
 import { templatesFor } from './suggestions';
+import { TemplateLibrarySheet } from './TemplateLibrarySheet';
 
 interface StepContentProps {
   step: StepId;
@@ -312,6 +314,7 @@ const KIND_OPTIONS = [
 function BasicsStep({ mode }: { mode: 'new' | 'edit' }) {
   const { control, setValue, getValues } = useFormContext<DesignerValues>();
   const [kind, template] = useWatch({ control, name: ['kind', 'template'] });
+  const [libraryOpen, setLibraryOpen] = useState(0);
 
   return (
     <>
@@ -364,8 +367,26 @@ function BasicsStep({ mode }: { mode: 'new' | 'edit' }) {
             ))}
           </div>
           <p className="text-xs text-ink-muted">Its examples then show first in every step.</p>
+          <Button variant="secondary" onClick={() => setLibraryOpen((n) => n + 1)}>
+            Browse the template library
+          </Button>
         </div>
       )}
+      <AnimatePresence>
+        {libraryOpen % 2 === 1 && (
+          <TemplateLibrarySheet
+            key={libraryOpen}
+            onClose={() => setLibraryOpen((n) => n + 1)}
+            onChoose={(item) => {
+              const next = valuesFromTemplate(item, getValues());
+              for (const [key, value] of Object.entries(next)) {
+                setValue(key as keyof DesignerValues, value as never, { shouldDirty: true });
+              }
+              setLibraryOpen((n) => n + 1);
+            }}
+          />
+        )}
+      </AnimatePresence>
       <DesignTextField
         name="name"
         label={kind === 'build' ? 'Habit name' : 'Habit to break'}

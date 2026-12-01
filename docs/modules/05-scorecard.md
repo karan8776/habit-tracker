@@ -1,0 +1,22 @@
+# Module 5 · Habits Scorecard
+
+*Atomic Habits*, chapter 4: before you change a habit, notice what you already do. The scorecard is an **awareness exercise**, not a tracker: nothing is scheduled, checked in or streaked.
+
+## 1. User stories
+| ID | Story | Acceptance criteria |
+|----|-------|---------------------|
+| SC-1 | As a user, I list what I do in a normal day | I add a behaviour (up to 120 characters) with an optional time of day (`HH:MM`). The list reads like a day: timed items by time, then untimed ones in the order added. At most 60 items |
+| SC-2 | I rate each behaviour + / − / = | A good habit is `+`, a bad one `−`, a neutral one `=`. I can change a rating at any time. Ratings are buttons (a text label and a symbol), never colour alone |
+| SC-3 | I see the whole picture | A summary line: good · bad · neutral, and the share that is good. With at least one bad behaviour, a hint points to designing a habit from Habits |
+| SC-4 | I can remove a behaviour | Removing is final and needs no confirmation (it is only a note) |
+
+## 2. Rules
+- The scorecard belongs to one user; another user's items are a `404`.
+- It is **online only**: changes use `useMutation` and are disabled offline ("Available when online"). The last loaded list stays readable.
+- It is not part of the export file (yet).
+
+## 3. Screen
+`/habits/scorecard` (a detail screen of the Habits tab, linked from the bottom of Habits): an intro, the "Add a behaviour" form, the summary and the list.
+
+## 4. API
+See [API §2.10](../06-api-and-sync.md#210-habits-scorecard-phase-7). Shared schemas and the pure sorting / summary rules are in `packages/shared/src/scorecard`.

@@ -420,11 +420,16 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - **e2e:** `signUp()` now leaves the onboarding Designer and opens Today; `onboarding.spec.ts` walks the whole first launch.
 
 ## Phase 7 · Extras  `size: M` each, pick in any order
-- [ ] **Habits Scorecard**: list the daily routine and rate each + / − / = (Ch. 4)
+- [x] **Habits Scorecard**: list the daily routine and rate each + / − / = (Ch. 4)
 - [ ] **Habit Contract**: commitment, consequence, partner, printable / shareable (Ch. 17)
 - [ ] **Monthly & annual review** (Ch. 20), including an integrity report on values and identity
 - [ ] **Insights dashboard**: trends, best and worst weekdays, minimum vs full ratio, plan effectiveness
-- [ ] Habit template library
+- [x] Habit template library
+
+**Notes from Phase 7, part 1 (template library and Habits Scorecard)**
+- **Template library.** 11 complete designs in `@habit/shared` (`designer/template-library.ts`), shown in a sheet from the Designer's Basics step. Pure data plus a test that every template is a valid habit; no API change. The existing suggestion chips stay.
+- **Scorecard.** `scorecard_items` table, `/scorecard` endpoints (idempotent PUT, PATCH, DELETE; 60 items at most), the screen at `/habits/scorecard` linked from Habits ([module spec](modules/05-scorecard.md)). It is deliberately **online only** (no outbox) and **not in the export file**: it's an occasional awareness exercise, not tracking data. Both are easy to add later if wanted.
+- **Still open in Phase 7:** Habit Contract, Monthly & annual review, Insights dashboard (separate PRs).
 
 ## Phase 8 · Optional future
 - [ ] **Real-time updates** with Server-Sent Events (other open devices update instantly)

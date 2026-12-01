@@ -15,6 +15,8 @@ export const queryKeys = {
   slipUps: ['slip-ups'],
   /** Saved weekly reviews (drafts and completed), newest first: a short list, kept whole. */
   reviews: ['reviews'],
+  /** The Habits Scorecard (awareness exercise): a short list, online only. */
+  scorecard: ['scorecard'],
   readiness: ['system', 'ready'],
   pushConfig: ['push', 'config'],
 } as const;

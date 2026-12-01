@@ -374,6 +374,18 @@ export function HabitsPage() {
             })}
           </>
         )}
+        <Link
+          to="/habits/scorecard"
+          className="press flex min-h-11 items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 hover:bg-surface-muted"
+        >
+          <span>
+            <span className="block font-medium">Habits Scorecard</span>
+            <span className="block text-sm text-ink-muted">
+              Notice what you already do in a day, before you change anything.
+            </span>
+          </span>
+          <ChevronRightIcon className="size-5 shrink-0 text-ink-muted" />
+        </Link>
       </div>
 
       {createSheet}
