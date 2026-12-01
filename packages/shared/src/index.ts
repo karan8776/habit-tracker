@@ -3,6 +3,7 @@ export * from './contract/index.js';
 export * from './dates.js';
 export * from './designer/index.js';
 export * from './device.js';
+export * from './insights/index.js';
 export * from './reminders/index.js';
 export * from './scorecard/index.js';
 export * from './slip-ups/index.js';
