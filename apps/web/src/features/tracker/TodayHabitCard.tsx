@@ -307,7 +307,7 @@ function SwipeComplete({
   return (
     <div
       aria-hidden="true"
-      className={`absolute inset-0 flex items-center overflow-hidden rounded-card pl-5 font-semibold ${colors.soft} ${colors.text}`}
+      className={`absolute inset-0 flex items-center overflow-hidden rounded-card pl-5 font-semibold text-ink ${colors.soft}`}
     >
       <m.span
         className={`absolute inset-0 ${colors.swatch}`}

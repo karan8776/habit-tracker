@@ -184,6 +184,7 @@ export function PeekPanel({ label, summary, children }: PeekPanelProps) {
         <div
           id={panelId}
           // Closed, only the handle shows: the content can't be reached by Tab (a scroller can be).
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroll region must be focusable so the keyboard can scroll it
           tabIndex={open ? 0 : -1}
           className="min-h-0 overflow-y-auto overscroll-contain px-3 pb-3 focus-visible:-outline-offset-2"
         >
