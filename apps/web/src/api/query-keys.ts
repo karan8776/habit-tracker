@@ -18,6 +18,8 @@ export const queryKeys = {
   /** The Habits Scorecard (awareness exercise): a short list, online only. */
   contracts: ['contracts'],
   scorecard: ['scorecard'],
+  /** The Insights dashboard for one window (days): computed on the server, online only. */
+  insights: (days: number) => ['insights', days] as const,
   readiness: ['system', 'ready'],
   pushConfig: ['push', 'config'],
 } as const;

@@ -27,6 +27,23 @@ test.describe('Phase 7 extras', () => {
     await expect(page.getByText('Your scorecard is empty.')).toBeVisible();
   });
 
+  test('Insights: opens from Habits, changes window, and waits for data on a new habit', async ({
+    page,
+  }) => {
+    await signUp(page);
+    await createBuildHabit(page, { name: 'Run' });
+    await page.goto('/habits');
+    await page.getByRole('link', { name: /^Insights/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Insights' })).toBeVisible();
+
+    // A habit that started today has nothing due yet (today never counts as a miss).
+    await expect(page.getByText('Not enough to show yet')).toBeVisible();
+    await page.getByRole('radio', { name: '30 days' }).check();
+    await expect(page.getByText('Not enough to show yet')).toBeVisible();
+    await page.getByRole('link', { name: 'Habits', exact: true }).first().click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Habits' })).toBeVisible();
+  });
+
   test('Template library: a template fills in the whole design', async ({ page }) => {
     await signUp(page);
     await page.goto('/habits/new');

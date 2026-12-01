@@ -145,6 +145,13 @@ The scorecard is **online only** on the web app (it is not in the outbox) and is
 
 One contract per habit; it goes with the habit. Like the scorecard it is **online only** on the web and not in the export file.
 
+### 2.12 Insights (Phase 7)
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/insights?days=` | The dashboard for the last `days` days, today included (`30`, `90` (default), `180` or `365`; anything else is `400 VALIDATION_FAILED`) |
+
+Read-only and always the caller's own data. The response (`InsightsSchema`) has `overall` (consistency, full vs minimum, `fullShare`, slips, the never-miss-twice `recoveryRate`), `weeks` (consistency per calendar week), `weekdays` (seven entries, Sunday = 0) with `bestWeekday` / `worstWeekday` (null until each weekday has at least 4 settled days and they differ), `habits` (one row each) and `plans` (used / worked, and each plan the slips named). Computed from the same `trackingPeriods()` as the Tracker, so only settled days count: today never does. **Online only** on the web.
+
 **What is sent.** The worker (not an endpoint) sends `{ title, body, url, tag }` (`PushPayloadSchema`). A habit reminder goes out at the habit's intention time in the user's time zone, for habits that are active, due today and not yet checked in (a done, minimum, skipped or missed day is "handled"). The review reminder goes out at 18:00 on the user's review day unless a review was completed in the last 6 days. Each reminder is sent once (`reminders_sent`), and at most 30 minutes (3 hours for the review) after its time, so a restarted worker catches up but never sends yesterday's. The rules are `dueReminders()` in `@habit/shared`.
 
 ## 3. Example: check-in
