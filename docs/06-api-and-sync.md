@@ -135,6 +135,16 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 
 The scorecard is **online only** on the web app (it is not in the outbox) and isn't part of the export file yet.
 
+### 2.11 Habit contracts (Phase 7)
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/contracts` | `{ items: HabitContract[] }`: every contract of the user, oldest first |
+| GET | `/habits/:habitId/contract` | One habit's contract (`404` if it has none, or the habit is someone else's) |
+| PUT | `/habits/:habitId/contract` | Write or replace it with `{ commitment, consequence, partnerName?, signed? }` → `201` the first time, `200` after. **Idempotent.** `signed: true` stamps `signedAt` (kept if already signed); `signed: false` (the default) clears it. `404` for a habit that isn't the caller's |
+| DELETE | `/habits/:habitId/contract` | Tear it up → `204` (`404` if missing or someone else's) |
+
+One contract per habit; it goes with the habit. Like the scorecard it is **online only** on the web and not in the export file.
+
 **What is sent.** The worker (not an endpoint) sends `{ title, body, url, tag }` (`PushPayloadSchema`). A habit reminder goes out at the habit's intention time in the user's time zone, for habits that are active, due today and not yet checked in (a done, minimum, skipped or missed day is "handled"). The review reminder goes out at 18:00 on the user's review day unless a review was completed in the last 6 days. Each reminder is sent once (`reminders_sent`), and at most 30 minutes (3 hours for the review) after its time, so a restarted worker catches up but never sends yesterday's. The rules are `dueReminders()` in `@habit/shared`.
 
 ## 3. Example: check-in

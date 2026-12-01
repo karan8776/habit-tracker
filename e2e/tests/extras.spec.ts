@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { signUp } from './helpers.js';
+import { createBuildHabit, signUp } from './helpers.js';
 
 test.describe('Phase 7 extras', () => {
   test('Habits Scorecard: add, rate and remove a behaviour', async ({ page }) => {
@@ -42,5 +42,31 @@ test.describe('Phase 7 extras', () => {
     }
     await page.getByRole('button', { name: 'Save habit' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
+  });
+
+  test('Habit contract: write it, sign it, and it survives a reload', async ({ page }) => {
+    await signUp(page);
+    await createBuildHabit(page, { name: 'Run' });
+    await page.getByRole('tab', { name: 'Design' }).click();
+    await page.getByRole('link', { name: 'Write a contract' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Habit contract' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Sign the contract' }).click();
+    await expect(page.getByText('What do you commit to?')).toBeVisible();
+
+    await page.getByLabel('I commit to').fill('Run three mornings a week');
+    await page.getByLabel('If I break it').fill('Donate $20');
+    await page.getByLabel('Held to account by (optional)').fill('Sam');
+    await page.getByRole('button', { name: 'Sign the contract' }).click();
+
+    const contract = page.getByRole('article', { name: 'The contract' });
+    await expect(contract).toContainText('Run three mornings a week');
+    await expect(contract).toContainText(/Signed on \d{4}-\d{2}-\d{2}/);
+
+    await page.reload();
+    await expect(page.getByRole('article', { name: 'The contract' })).toContainText('Donate $20');
+
+    await page.getByRole('button', { name: 'Tear up the contract' }).click();
+    await expect(page.getByRole('link', { name: 'Write a contract' })).toBeVisible();
   });
 });

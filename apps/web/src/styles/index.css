@@ -657,3 +657,19 @@
     }
   }
 }
+
+/* Printing the habit contract: only the contract itself goes on the page. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .print-area,
+  .print-area * {
+    visibility: visible;
+  }
+  .print-area {
+    position: absolute;
+    inset: 0;
+    border: none;
+  }
+}

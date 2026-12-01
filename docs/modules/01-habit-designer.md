@@ -98,7 +98,7 @@ A static JSON list (`features/designer/suggestions.ts`) with examples for each l
 - **After saving** (UX-8): a new habit due today opens Today with it highlighted and a "Habit saved" toast (Open goes to its page); one that isn't due today opens its page. An edit goes back to the habit's page.
 
 ## 8. Out of scope here (later)
-Habit Contract (Phase 7, later). The Habits Scorecard is [its own module](05-scorecard.md).
+The Habits Scorecard is [its own module](05-scorecard.md), and so is the [Habit Contract](06-contract.md).
 
 ## 9. Template library (Phase 7)
 Besides the suggestion chips (which only offer examples for one field), **Basics → "Browse the template library"** opens a sheet of ready-made, complete designs grouped by theme (Health · Mind · Work & learning · Home & life · Digital wellbeing), build and break. Choosing one fills in the whole wizard (name, icon, colour, intention, stack, cue, 2-minute version, friction, reward, schedule, measure); the identity, start date and any drafted plans stay as they were, and nothing is saved until the wizard is. The templates are data in `@habit/shared` (`LIBRARY_TEMPLATES`), and a unit test checks that each one passes `HabitInputSchema`, so a template can never produce a habit the API would refuse. Adding one is adding an entry.

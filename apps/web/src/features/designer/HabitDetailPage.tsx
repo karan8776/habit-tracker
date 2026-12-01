@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { useSettings } from '../../api/account';
 import { useDesignerActions, useHabit, useHabits, useIdentities } from '../../api/designer';
+import { useContracts } from '../../api/contracts';
 import { useHabitPlans, useSlipUps } from '../../api/slip-ups';
 import { useEntries } from '../../api/tracker';
 import { ActionSheet, type SheetAction } from '../../components/ActionSheet';
@@ -351,6 +352,7 @@ export function HabitDetailPage() {
                   Edit design
                 </ButtonLink>
               )}
+              <ContractCard habitId={data.id} />
             </div>
           )}
 
@@ -468,5 +470,24 @@ export function HabitDetailPage() {
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+/** The habit's contract at a glance, with the way to write or open it (Atomic Habits ch. 17). */
+function ContractCard({ habitId }: { habitId: string }) {
+  const contract = useContracts().data?.find((item) => item.habitId === habitId);
+  return (
+    <Card
+      title="Habit contract"
+      description={
+        contract
+          ? `${contract.commitment} · ${contract.signedAt ? 'Signed' : 'Not signed yet'}`
+          : 'Put the commitment and what happens if you break it in writing.'
+      }
+    >
+      <ButtonLink variant="secondary" to={`/habits/${habitId}/contract`}>
+        {contract ? 'Open the contract' : 'Write a contract'}
+      </ButtonLink>
+    </Card>
   );
 }
