@@ -28,3 +28,16 @@ The weekly review fixes the system. The monthly review shows the trend across we
 
 ## 4. API
 See [API §2.13](../06-api-and-sync.md#213-monthly--annual-reviews-phase-7). Shared schemas and rules are in `packages/shared/src/periodic-review`.
+
+## 5. Planned: adapting habits to life changes (Phase 7)
+*From comparing the app with* The Atomic Habits Workbook *(2025), which has plans for adapting habits as life changes (see the [Roadmap](../05-roadmap.md)). Today a monthly review only reflects; this lets it change the system too.*
+
+| ID | Story | Acceptance criteria |
+|----|-------|---------------------|
+| PR-8 | Note what changed in my life this month | Monthly only, optional: chips (New job or hours · Moved home · Travel · Illness or injury · Family · New season · Other) and a one-line note |
+| PR-9 | Adapt several habits at once | Monthly only: each active habit can get a decision from the weekly review's set (keep · level up · scale down · redesign · pause · archive), **keep** by default. **Complete review** applies them with `applyDecision()` in the same transaction that freezes the review: all of them or none |
+
+- Stored in the review's JSONB `reflection` as `lifeChanges` and `decisions` (the weekly review's slim decision shape), so no new column is needed. Older reviews have neither.
+- Each habit's suggestion is `goldilocksSuggestion()` over the month's last two weeks, so it can't disagree with the weekly review. A life change doesn't alter the suggestion: it's context for choosing.
+- A decision naming another user's habit is a `400` ("Unknown habit"), as in the weekly review. Completing still needs a connection (online only).
+- Open question: should "pause" here take an end date ("pause until 1 March")? That would need a planned end on the pause period.

@@ -366,6 +366,8 @@ The number of completions across all habits linked to an identity. For break hab
 
 Thresholds are constants in `domain/review.ts` so they're easy to tune. The slip-up counts come from `slipPatterns()` (Phase 4).
 
+*Planned (Phase 7, [Weekly Review §10](modules/04-weekly-review.md#10-planned-how-it-felt-phase-7)):* when the rules above give **Keep** and the habit felt like "a chore" in this review and in the previous week's, suggest **Redesign → Attractive** instead. A **Level up** suggestion stays, with a note that a bit more challenge can make the habit interesting again.
+
 ### 5.9 As implemented in Phase 3 (`packages/shared/src/tracker/`)
 - **One primitive.** `trackingPeriods(habit, entries, { today, weekStartsOn })` lists the periods the user is asked to show up for: each due day for `daily` / `specificDays`, each calendar week (aligned to `weekStartsOn`) for `timesPerWeek`. Streaks, never miss twice, consistency and recovery are all computed from it, so they never disagree. Each day uses the schedule that applied then, and paused (or archived) days are left out.
 - **Partial weeks.** A `timesPerWeek` week with fewer eligible days (started mid-week, paused, or days skipped) has a pro-rated target: `min(eligible, ceil(times × eligible / 7))`. A 3×/week habit started on Saturday needs 1 that week; a week where every day was skipped is neutral. A week completed with some `minimum`s is `minimum`; a running week is `pending` until it reaches its target.
