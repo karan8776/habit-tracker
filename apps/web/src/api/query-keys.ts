@@ -20,6 +20,8 @@ export const queryKeys = {
   scorecard: ['scorecard'],
   /** The Insights dashboard for one window (days): computed on the server, online only. */
   insights: (days: number) => ['insights', days] as const,
+  periodicReviews: ['periodic-reviews'] as const,
+  periodicReview: (kind: string, period: string) => ['periodic-reviews', kind, period] as const,
   readiness: ['system', 'ready'],
   pushConfig: ['push', 'config'],
 } as const;

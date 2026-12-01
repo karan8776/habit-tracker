@@ -6,7 +6,7 @@
 ## 1. Purpose
 A guided **10-minute weekly ritual**. Look at the facts (pre-filled), reflect briefly, and leave with **one concrete decision for each habit** and **one focus for next week**. This is the step that makes the system get better over time.
 
-*(The book recommends an annual review and integrity report. A weekly cadence is this app's adaptation for habits that are still forming. Monthly and annual reviews are planned for later.)*
+*(The book recommends an annual review and integrity report. A weekly cadence is this app's adaptation for habits that are still forming. Monthly and annual reviews are in [Module 8](08-periodic-review.md).)*
 
 ## 2. User stories
 | ID | As a user I want to… | So that… |
@@ -71,4 +71,4 @@ All of this happens **server-side in one transaction** (`POST /reviews/:weekStar
 - [ ] The full review can be finished in ≤ 10 minutes in a test run. *(not yet timed by a person; the wizard is 7 short steps, mostly optional text)*
 
 ## 9. Later extensions
-Monthly review (trends across 4 weeks), annual review and integrity report (identity and values check), and printing or exporting a review as PDF or Markdown.
+Printing or exporting a review as PDF or Markdown.

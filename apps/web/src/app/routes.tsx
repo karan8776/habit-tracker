@@ -131,6 +131,11 @@ export const routes: RouteObject[] = [
         handle: tabScreen('review'),
       },
       {
+        path: 'review/periodic',
+        lazy: screen(() => import('../features/review/PeriodicReviewPage'), 'PeriodicReviewPage'),
+        handle: detailScreen('review'),
+      },
+      {
         path: 'review/:weekStart',
         lazy: screen(() => import('../features/review/ReviewDetailPage'), 'ReviewDetailPage'),
         handle: detailScreen('review'),
