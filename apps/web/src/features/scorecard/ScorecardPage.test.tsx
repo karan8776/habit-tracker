@@ -1,0 +1,80 @@
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { signedInApi } from '../../test/mock-api';
+import { scorecardRoutes, testScorecardItem } from '../../test/mock-scorecard-api';
+import { renderApp } from '../../test/render-app';
+
+describe('Habits Scorecard', () => {
+  it('starts empty, and adds a rated behaviour', async () => {
+    const backend = scorecardRoutes();
+    const api = signedInApi(backend.routes);
+    renderApp('/habits/scorecard');
+    expect(await screen.findByText('Your scorecard is empty.')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('What do you do?'), 'Drink a glass of water');
+    await userEvent.click(screen.getByRole('radio', { name: '+ Good habit' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Add to scorecard' }));
+
+    const list = await screen.findByRole('region', { name: 'Your scorecard' });
+    expect(within(list).getByText('Drink a glass of water')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('1 good · 0 bad · 0 neutral (100% good)');
+    expect(api.callsTo('PUT /scorecard/:id')[0]?.body).toMatchObject({
+      behavior: 'Drink a glass of water',
+      rating: 'positive',
+    });
+  });
+
+  it('asks what the behaviour is before adding', async () => {
+    signedInApi(scorecardRoutes().routes);
+    renderApp('/habits/scorecard');
+    await userEvent.click(await screen.findByRole('button', { name: 'Add to scorecard' }));
+    expect(await screen.findByText('What do you do?', { selector: 'p' })).toBeInTheDocument();
+  });
+
+  it('re-rates and removes a behaviour', async () => {
+    const backend = scorecardRoutes([testScorecardItem()]);
+    const api = signedInApi(backend.routes);
+    renderApp('/habits/scorecard');
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Neutral (=) for Check my phone' }),
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Neutral (=) for Check my phone', pressed: true }),
+    ).toBeInTheDocument();
+    expect(api.callsTo('PATCH /scorecard/:id')[0]?.body).toEqual({ rating: 'neutral' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Check my phone' }));
+    expect(await screen.findByText('Your scorecard is empty.')).toBeInTheDocument();
+  });
+
+  it('lists the day in time order', async () => {
+    signedInApi(
+      scorecardRoutes([
+        testScorecardItem({
+          id: '3b1f0a44-6a3e-4b8e-9d61-2f0c1d7e9a11',
+          behavior: 'Lunch',
+          timeOfDay: '12:30',
+        }),
+        testScorecardItem({
+          id: '3b1f0a44-6a3e-4b8e-9d61-2f0c1d7e9a12',
+          behavior: 'Wake up',
+          timeOfDay: '06:30',
+        }),
+      ]).routes,
+    );
+    renderApp('/habits/scorecard');
+    const region = await screen.findByRole('region', { name: 'Your scorecard' });
+    const items = within(region).getAllByRole('listitem');
+    expect(items.map((li) => li.querySelector('p')?.textContent)).toEqual(['Wake up', 'Lunch']);
+  });
+
+  it('is reachable from the Habits screen', async () => {
+    signedInApi(scorecardRoutes().routes);
+    renderApp('/habits');
+    await userEvent.click(await screen.findByRole('link', { name: /Habits Scorecard/ }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Habits Scorecard' }),
+    ).toBeInTheDocument();
+  });
+});

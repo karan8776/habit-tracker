@@ -19,7 +19,8 @@ User 1 ──< Session                (one per logged-in device)
                          └─ (snapshot) ── WeeklyReview.habitStats[]
 
 Every record below User is owned by exactly one user (userId).
-Later: ScorecardItem, HabitContract
+ScorecardItem (Phase 7)
+Later: HabitContract
 ```
 
 ## 2. Shared types
@@ -301,6 +302,7 @@ Defined in Prisma (`apps/api/prisma/schema.prisma`). Columns are `snake_case`. N
 | `weekly_reviews` | `id`, `user_id`, `week_start date`, `status`, `version`; **JSONB**: `habit_stats`, `identity_votes`, `reflection`, `decisions` | **`UNIQUE(user_id, week_start)`** |
 | `push_subscriptions` | `id`, `user_id → users`, `session_id → sessions` (nullable), `endpoint`, `p256dh`, `auth` | `UNIQUE(endpoint)`, `INDEX(user_id)`, `INDEX(session_id)`; all `ON DELETE CASCADE` |
 | `reminders_sent` | `user_id → users`, `key`, `sent_at` | `PRIMARY KEY(user_id, key)`, `INDEX(sent_at)`. Rows older than 3 days are deleted |
+| `scorecard_items` | `id`, `user_id → users` (`ON DELETE CASCADE`), `behavior`, `time_of_day`, `rating` | `INDEX(user_id, created_at)`, `CHECK` on `rating` and on `time_of_day` (`HH:MM` or null) |
 | `password_reset_tokens` | `id`, `user_id → users`, `token_hash`, `expires_at`, `used_at` | `UNIQUE(token_hash)` (SHA-256: the token itself is never stored), `INDEX(user_id)` |
 
 **Rules**

@@ -252,6 +252,24 @@ describe('Designer: a new build habit', () => {
     expect(screen.getByLabelText('At')).toHaveValue('21:30');
   });
 
+  it('starts from a library template: the whole design is filled in to edit', async () => {
+    signedInApi();
+    await openNewHabit();
+    await userEvent.click(screen.getByRole('radio', { name: 'Skip for now' }));
+    await next();
+    await userEvent.click(screen.getByRole('button', { name: 'Browse the template library' }));
+    const library = await screen.findByRole('dialog', { name: 'Template library' });
+    await userEvent.click(within(library).getByRole('button', { name: /Drink more water/ }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Template library' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByLabelText('Habit name')).toHaveValue('Drink water');
+    await next();
+    expect(await screen.findByLabelText('I will…')).toHaveValue('drink a glass of water');
+    expect(screen.getByLabelText('At')).toHaveValue('07:30');
+    expect(screen.getByLabelText('In')).toHaveValue('the kitchen');
+  });
+
   it('links an existing identity, preselected from the identity page', async () => {
     const runner = testIdentity();
     const reader = testIdentity({

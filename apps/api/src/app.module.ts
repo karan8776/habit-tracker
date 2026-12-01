@@ -15,6 +15,7 @@ import { EntriesModule } from './modules/entries/entries.module.js';
 import { ExportModule } from './modules/export/export.module.js';
 import { HabitsModule } from './modules/habits/habits.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { ScorecardModule } from './modules/scorecard/scorecard.module.js';
 import { IdentitiesModule } from './modules/identities/identities.module.js';
 import { PlansModule } from './modules/plans/plans.module.js';
 import { PushModule } from './modules/push/push.module.js';
@@ -57,6 +58,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     AuthModule,
     UsersModule,
     IdentitiesModule,
+    ScorecardModule,
     HabitsModule,
     EntriesModule,
     ExportModule,
