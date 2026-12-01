@@ -44,6 +44,26 @@ test.describe('Phase 7 extras', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Habits' })).toBeVisible();
   });
 
+  test('Monthly & annual review: reflect, complete, and it survives a reload', async ({ page }) => {
+    await signUp(page);
+    await page.goto('/review');
+    await page.getByRole('link', { name: /Monthly & annual review/ }).click();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Monthly & annual review' }),
+    ).toBeVisible();
+
+    await page.getByRole('radio', { name: 'Annual' }).check();
+    await page.getByLabel('Core values').fill('health, craft');
+    await page.getByLabel('My one focus for next year').fill('Keep showing up');
+    await page.getByRole('button', { name: 'Complete review' }).click();
+    await expect(page.getByText(/A finished review can’t be changed/)).toBeVisible();
+
+    await page.reload();
+    await page.getByRole('radio', { name: 'Annual' }).check();
+    await expect(page.getByLabel('My one focus for next year')).toHaveValue('Keep showing up');
+    await expect(page.getByText(/A finished review can’t be changed/)).toBeVisible();
+  });
+
   test('Template library: a template fills in the whole design', async ({ page }) => {
     await signUp(page);
     await page.goto('/habits/new');

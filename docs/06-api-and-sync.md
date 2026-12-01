@@ -152,6 +152,16 @@ One contract per habit; it goes with the habit. Like the scorecard it is **onlin
 
 Read-only and always the caller's own data. The response (`InsightsSchema`) has `overall` (consistency, full vs minimum, `fullShare`, slips, the never-miss-twice `recoveryRate`), `weeks` (consistency per calendar week), `weekdays` (seven entries, Sunday = 0) with `bestWeekday` / `worstWeekday` (null until each weekday has at least 4 settled days and they differ), `habits` (one row each) and `plans` (used / worked, and each plan the slips named). Computed from the same `trackingPeriods()` as the Tracker, so only settled days count: today never does. **Online only** on the web.
 
+### 2.13 Monthly & annual reviews (Phase 7)
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/periodic-reviews` | Saved reviews, newest first (`kind`, `period`, `status`, `rate`, `completedAt`) |
+| GET | `/periodic-reviews/:kind/:period` | A month (`monthly/2026-11`) or year (`annual/2026`): the saved review, or an empty draft with live stats. A period that hasn't started is `400 VALIDATION_FAILED` |
+| PUT | `/periodic-reviews/:kind/:period` | Save the reflection as a draft (idempotent). `409 CONFLICT` once completed |
+| POST | `/periodic-reviews/:kind/:period/complete` | Freeze the stats and the reflection. Needs a `focus` (else `400`); `409` if already completed |
+
+The response (`PeriodicReviewSchema`) has `stats` (`insights` for the whole period, `previousRate`, and `identities`: the integrity report), `reflection` (wins, challenges, lessons, focus, rating, and for an annual review `values` and an `integrity` answer per identity, which must be the caller's own) and `inProgress`. Always the caller's own data; **online only** on the web, and there is no `If-Match` (a later save wins).
+
 **What is sent.** The worker (not an endpoint) sends `{ title, body, url, tag }` (`PushPayloadSchema`). A habit reminder goes out at the habit's intention time in the user's time zone, for habits that are active, due today and not yet checked in (a done, minimum, skipped or missed day is "handled"). The review reminder goes out at 18:00 on the user's review day unless a review was completed in the last 6 days. Each reminder is sent once (`reminders_sent`), and at most 30 minutes (3 hours for the review) after its time, so a restarted worker catches up but never sends yesterday's. The rules are `dueReminders()` in `@habit/shared`.
 
 ## 3. Example: check-in
