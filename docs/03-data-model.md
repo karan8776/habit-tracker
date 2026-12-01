@@ -19,7 +19,7 @@ User 1 ──< Session                (one per logged-in device)
                          └─ (snapshot) ── WeeklyReview.habitStats[]
 
 Every record below User is owned by exactly one user (userId).
-ScorecardItem, HabitContract (Phase 7)
+ScorecardItem, HabitContract, EnvironmentSpace 1 ──< EnvironmentCue (Phase 7)
 ```
 
 ## 2. Shared types
@@ -277,6 +277,15 @@ interface ScorecardItem extends RecordMeta {   // Habits Scorecard (awareness)
   behavior: string; rating: 'positive' | 'negative' | 'neutral';
 }
 
+interface EnvironmentSpace {                   // Environment audit (Phase 7): a place, screen or people
+  id: ID; name: string; kind: 'place' | 'screen' | 'people';
+  sortOrder: number; cues: EnvironmentCue[];
+}
+interface EnvironmentCue {                     // what is in the space, and the one change planned for it
+  id: ID; spaceId: ID; text: string; effect: 'helps' | 'hurts';
+  change: string | null; changeDoneOn: LocalDate | null;   // a done date needs a change
+}
+
 interface HabitContract {                      // Habit Contract (Phase 7): one per habit, keyed by habitId
   habitId: ID;
   commitment: string; consequence: string;
@@ -303,6 +312,8 @@ Defined in Prisma (`apps/api/prisma/schema.prisma`). Columns are `snake_case`. N
 | `push_subscriptions` | `id`, `user_id → users`, `session_id → sessions` (nullable), `endpoint`, `p256dh`, `auth` | `UNIQUE(endpoint)`, `INDEX(user_id)`, `INDEX(session_id)`; all `ON DELETE CASCADE` |
 | `reminders_sent` | `user_id → users`, `key`, `sent_at` | `PRIMARY KEY(user_id, key)`, `INDEX(sent_at)`. Rows older than 3 days are deleted |
 | `scorecard_items` | `id`, `user_id → users` (`ON DELETE CASCADE`), `behavior`, `time_of_day`, `rating` | `INDEX(user_id, created_at)`, `CHECK` on `rating` and on `time_of_day` (`HH:MM` or null) |
+| `environment_spaces` | `id`, `user_id → users` (`ON DELETE CASCADE`), `name`, `kind`, `sort_order` | `INDEX(user_id, sort_order)`, `CHECK` on `kind` and that the name isn't blank |
+| `environment_cues` | `id`, `user_id → users`, `space_id → environment_spaces` (both `ON DELETE CASCADE`), `text`, `effect`, `change`, `change_done_on date` | `INDEX(user_id)`, `INDEX(space_id)`, `CHECK` on `effect`, blank `text` / `change`, and `change_done_on IS NULL OR change IS NOT NULL` |
 | `habit_contracts` | `habit_id pk → habits` (`ON DELETE CASCADE`), `user_id → users` (`ON DELETE CASCADE`), `commitment`, `consequence`, `partner_name`, `signed_at` | `INDEX(user_id)`, `CHECK` that the commitment and consequence aren't blank |
 | `periodic_reviews` | `id`, `user_id → users` (`ON DELETE CASCADE`), `kind`, `period`, `status`; **JSONB**: `reflection`, `stats` (frozen by `complete`), `completed_at` | **`UNIQUE(user_id, kind, period)`**, `CHECK` on `kind`, `status` and the `period` format |
 | `password_reset_tokens` | `id`, `user_id → users`, `token_hash`, `expires_at`, `used_at` | `UNIQUE(token_hash)` (SHA-256: the token itself is never stored), `INDEX(user_id)` |

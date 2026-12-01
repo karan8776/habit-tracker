@@ -1,6 +1,6 @@
 # Module 9 · Environment audit
 
-> **Status: planned (Phase 7).** Not built yet. The tables and endpoints below are a proposal: when it's built, write the final ones into the [Data Model](../03-data-model.md) and [API](../06-api-and-sync.md) docs.
+> **Status: built (Phase 7, part 5).** The tables are in the [Data Model](../03-data-model.md#4-postgresql-tables-constraints--indexes) and the endpoints in [API §2.14](../06-api-and-sync.md#214-environment-audit-phase-7).
 
 *Atomic Habits*, chapters 6, 7 and 9: environment often matters more than motivation. Make the cues of good habits obvious, hide the cues of bad ones, and spend time with people for whom your habit is normal. The Designer asks about one cue per habit. This module starts from the **places, screens and people** instead, the way the [Scorecard](05-scorecard.md) starts from the day. *The Atomic Habits Workbook* (2025) has prompts on the physical and social environment and an Environment Tracker. We haven't seen its pages, so this design is our own.
 
@@ -25,7 +25,9 @@ Like the Scorecard, it's an **awareness exercise**, not a tracker: nothing is sc
 ## 3. Screen
 `/habits/environment` is a detail screen of the Habits tab, linked from the bottom of Habits next to the Scorecard and Insights. It shows an intro (chapter 6's idea in two lines), the summary, then one card per space with its cues. Adding a space or a cue opens a `Sheet`. A cue's actions are an `ActionSheet`: Design a habit · Edit · Remove, destructive last.
 
-## 4. Shared rules & API (proposed)
-- `packages/shared/src/environment/`: Zod schemas, `environmentSummary()` and the limits, with tests.
-- Tables: `environment_spaces` (`id`, `user_id`, `name`, `kind`, `sort_order`) and `environment_cues` (`id`, `user_id`, `space_id → environment_spaces`, `text`, `effect`, `change`, `change_done_on date`). All `ON DELETE CASCADE`, with `INDEX(user_id)` and a `CHECK` on `kind` and on `effect`.
-- Endpoints: `GET /environment` (every space with its cues), `PUT/PATCH/DELETE /environment/spaces/:id` and `PUT/PATCH/DELETE /environment/cues/:id`. A `PUT` is idempotent with the client's UUID (`201`, or `200` for a retry). The last write wins (no `If-Match`), as for the Scorecard. Going over a limit answers `400`. Each id route gets a user-isolation test.
+## 4. Shared rules & API
+- `packages/shared/src/environment/`: Zod schemas and limits (`schemas.ts`), and the pure rules (`audit.ts`): `environmentSummary()`, `sortSpaces()` / `sortCues()`, `withCueChanges()` (clearing a change also clears its done date, and a done date needs a change; the API and the web cache both use it), `SPACE_STARTERS` (the chips), `cueChangePlaceholder()` and `designLinkForCue()` (EA-5), all with tests.
+- Tables `environment_spaces` and `environment_cues`: see the [Data Model](../03-data-model.md#4-postgresql-tables-constraints--indexes). All foreign keys cascade, and `CHECK`s cover `kind`, `effect`, blank texts and "a done date needs a change".
+- Endpoints: see [API §2.14](../06-api-and-sync.md#214-environment-audit-phase-7). The last write wins (no `If-Match`), as for the Scorecard, and every id route has a user-isolation test.
+- **Deviation from the first proposal:** spaces are reordered with one `PUT /environment/spaces/order` (like `PUT /habits/order`), not by patching each space's position, so Move up / Move down is a single atomic change.
+- **Web:** `features/environment/` (`EnvironmentPage`, `EnvironmentSheets`) and the resource hooks in `api/environment.ts`. A cue's **Design a habit** is a link, so the Designer's existing prefill ([Designer §10](01-habit-designer.md#10-starting-from-an-awareness-exercise-phase-7)) does the rest. Cue counts: a cue is "to do" only when it has a change that isn't done yet.

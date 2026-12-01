@@ -26,7 +26,7 @@ Other routes:
 | `/habits/scorecard` | [Habits Scorecard](modules/05-scorecard.md) |
 | `/habits/insights` | [Insights dashboard](modules/07-insights.md) |
 | `/habits/:id/contract` | [Habit Contract](modules/06-contract.md) |
-| `/habits/environment` | [Environment audit](modules/09-environment-audit.md) *(planned)* |
+| `/habits/environment` | [Environment audit](modules/09-environment-audit.md) |
 | `/review/periodic` | [Monthly & annual review](modules/08-periodic-review.md), with the integrity report |
 
 ## 2. Screens

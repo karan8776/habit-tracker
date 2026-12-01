@@ -145,6 +145,20 @@ The scorecard is **online only** on the web app (it is not in the outbox) and is
 
 One contract per habit; it goes with the habit. Like the scorecard it is **online only** on the web and not in the export file.
 
+### 2.14 Environment audit (Phase 7)
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/environment` | `{ spaces: EnvironmentSpace[] }` in display order (`sortOrder`, then oldest), each with its `cues` in the order added |
+| PUT | `/environment/spaces/:id` | Add `{ name, kind }` (`kind`: `place` · `screen` · `people`) with the client's UUID, at the end → `201`. **Idempotent:** repeating it returns the existing space with `200`. `400` past 20 spaces. An id that belongs to another user is a `404` |
+| PATCH | `/environment/spaces/:id` | Change the name and/or kind. No `If-Match`: the last write wins |
+| DELETE | `/environment/spaces/:id` | Remove it and its cues → `204` (`404` if missing or someone else's) |
+| PUT | `/environment/spaces/order` | `{ ids: [...] }` → `{ spaces }`. The listed spaces swap the positions they already hold. `404` if any id isn't the caller's |
+| PUT | `/environment/cues/:id` | Add `{ spaceId, text, effect, change? }` (`effect`: `helps` · `hurts`; text and change up to 120 characters) → `201`, or `200` for a retry. `404` if the space isn't the caller's, `400` past 12 cues in a space |
+| PATCH | `/environment/cues/:id` | Change `text`, `effect`, `change` (`null` clears it, and with it the done date) or `changeDoneOn` (`YYYY-MM-DD`, not later than today anywhere on Earth; `null` unticks). A done date on a cue with no change is ignored |
+| DELETE | `/environment/cues/:id` | Remove it → `204` |
+
+Like the scorecard it is **online only** on the web app and isn't part of the export file.
+
 ### 2.12 Insights (Phase 7)
 | Method | Path | Purpose |
 |--------|------|---------|

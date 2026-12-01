@@ -118,4 +118,69 @@ test.describe('Phase 7 extras', () => {
     await page.getByRole('button', { name: 'Tear up the contract' }).click();
     await expect(page.getByRole('link', { name: 'Write a contract' })).toBeVisible();
   });
+
+  test('Environment audit: add a space and a cue, tick the change done, and reload', async ({
+    page,
+  }) => {
+    await signUp(page);
+    await page.goto('/habits');
+    await page.getByRole('link', { name: /Environment audit/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Environment audit' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add a space' }).click();
+    await page.getByRole('button', { name: 'Bedroom' }).click();
+    await page.getByRole('button', { name: 'Add space' }).click();
+    const bedroom = page.getByRole('region', { name: 'Bedroom' });
+    await expect(bedroom).toBeVisible();
+
+    await page.getByRole('button', { name: 'Add a cue to Bedroom' }).click();
+    await page
+      .getByLabel('What is there, and what does it prompt?')
+      .fill('Charger next to the bed → scrolling');
+    await page.getByLabel('One change (optional)').fill('Charge it in the kitchen');
+    await page.getByRole('button', { name: 'Add cue' }).click();
+    await expect(bedroom).toContainText('Charger next to the bed → scrolling');
+
+    const summary = page.getByRole('region', { name: 'Your environment' }).getByRole('status');
+    await expect(summary).toContainText(
+      '1 space · 0 helping · 1 hurting · 0 changes done · 1 to do',
+    );
+    // Clicked, not `check()`: the box flips when the server has answered, not instantly.
+    await page.getByRole('checkbox', { name: 'Done: Charge it in the kitchen' }).click();
+    await expect(summary).toContainText('1 change done · 0 to do');
+
+    // It is saved on the server: it is all still there after a reload.
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Bedroom' })).toContainText(
+      'Charge it in the kitchen',
+    );
+    await expect(
+      page.getByRole('checkbox', { name: 'Done: Charge it in the kitchen' }),
+    ).toBeChecked();
+  });
+
+  test('Environment audit: design a habit from a cue that hurts', async ({ page }) => {
+    await signUp(page);
+    await page.goto('/habits/environment');
+    await page.getByRole('button', { name: 'Add a space' }).click();
+    await page.getByRole('button', { name: 'Desk' }).click();
+    await page.getByRole('button', { name: 'Add space' }).click();
+    await page.getByRole('button', { name: 'Add a cue to Desk' }).click();
+    await page
+      .getByLabel('What is there, and what does it prompt?')
+      .fill('Phone face up → checking it');
+    await page.getByLabel('One change (optional)').fill('Put the phone in a drawer');
+    await page.getByRole('button', { name: 'Add cue' }).click();
+
+    await page
+      .getByRole('button', { name: 'Actions for cue: Phone face up → checking it' })
+      .click();
+    await page.getByRole('link', { name: /Design a habit/ }).click();
+    // The Designer opens on Basics in break mode, and the Habit Card preview already shows the
+    // change as the cue to hide.
+    await expect(page.getByRole('radio', { name: 'Break a habit' })).toBeChecked();
+    await expect(page.getByRole('region', { name: 'Habit Card preview' })).toContainText(
+      'Hide the cue: Put the phone in a drawer.',
+    );
+  });
 });
