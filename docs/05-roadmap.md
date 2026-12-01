@@ -390,10 +390,16 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - [x] **Push reminders:** job worker (`worker.ts`, a Nest application context with no HTTP; pg-boss) + Web Push (VAPID), `POST/DELETE /push/subscriptions`, reminder at the intention time in the user's time zone, review-day reminder ([Architecture §7](02-architecture.md#7-reminders-now-possible-thanks-to-the-backend))
 - [x] Password reset by email (`/auth/password/forgot|reset`) using an email provider (Resend)
 - [x] "Soft limit" warning for more than 3 new habits
-- [ ] Accessibility pass (keyboard, screen reader labels, contrast)
+- [x] Accessibility pass (keyboard, screen reader labels, contrast)
 - [ ] Performance: Today < 1s from cache; API p95 < 200 ms for common endpoints
 - [ ] Production hardening: confirm database backups (and test a restore once), error-tracking alerts, uptime check, dependency scanning
 - [x] Install instructions (Android, iPhone, desktop) in the README
+
+**Notes from Phase 6, accessibility pass**
+- **Automated checks in the unit suite.** `app/accessibility.test.tsx` renders every main screen (signed out and signed in, plus a habit page) and runs axe-core on it (`test/axe.ts`): labels, roles, names, ARIA, headings, duplicate ids. All pass. jsdom has no CSS, so two rules are off there: `color-contrast`, and `landmark-unique` (the sidebar and the tab bar are both "Main" in the DOM; CSS shows only one).
+- **Contrast is checked on the design tokens** (`styles/contrast.test.ts`, WCAG AA 4.5:1 for text, 3:1 for icons and rings) in both themes, for every text/background pair the app uses. It found one real issue: the swipe-reveal label on a Today card used the habit colour on its own tint (about 4.0:1 in light mode). It now uses `ink`.
+- **ESLint `jsx-a11y`** (recommended rules) runs on the web app. `no-autofocus` is off on purpose: autofocus is only used to move focus into a sheet or dialog that just opened.
+- **Not covered by a tool:** a manual screen reader pass (VoiceOver / TalkBack) and a keyboard walk-through on a real device. Do them before v1.0 is announced.
 
 **Notes from Phase 6, part 2 (push reminders and password reset)**
 - **Password reset.** `POST /auth/password/forgot` always answers `204` and sends the email in the background, so neither the response nor its timing says whether an address has an account. The token is 256 random bits; only its SHA-256 is stored (`password_reset_tokens`). A new request replaces the old link, an account gets at most one email a minute, a link works once and for 60 minutes, and using it **signs out every device** (one transaction: spend the token, set the password, revoke the sessions). A weak new password is refused *before* the link is spent. The web app handles `/forgot-password` and `/reset-password?token=`; the latter opens even on a device that is still logged in, and logs that device out afterwards.
