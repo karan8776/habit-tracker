@@ -96,6 +96,11 @@ export const routes: RouteObject[] = [
         handle: detailScreen('habits'),
       },
       {
+        path: 'habits/environment',
+        lazy: screen(() => import('../features/environment/EnvironmentPage'), 'EnvironmentPage'),
+        handle: detailScreen('habits'),
+      },
+      {
         path: 'habits/:id',
         lazy: screen(() => import('../features/designer/HabitDetailPage'), 'HabitDetailPage'),
         handle: detailScreen('habits'),

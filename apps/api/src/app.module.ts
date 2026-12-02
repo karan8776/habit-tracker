@@ -18,6 +18,7 @@ import { EntriesModule } from './modules/entries/entries.module.js';
 import { ExportModule } from './modules/export/export.module.js';
 import { HabitsModule } from './modules/habits/habits.module.js';
 import { HealthModule } from './modules/health/health.module.js';
+import { EnvironmentModule } from './modules/environment/environment.module.js';
 import { ScorecardModule } from './modules/scorecard/scorecard.module.js';
 import { IdentitiesModule } from './modules/identities/identities.module.js';
 import { PlansModule } from './modules/plans/plans.module.js';
@@ -65,6 +66,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     PeriodicReviewsModule,
     InsightsModule,
     ScorecardModule,
+    EnvironmentModule,
     HabitsModule,
     EntriesModule,
     ExportModule,

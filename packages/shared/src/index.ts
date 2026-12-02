@@ -2,6 +2,7 @@ export * from './api/index.js';
 export * from './contract/index.js';
 export * from './dates.js';
 export * from './designer/index.js';
+export * from './environment/index.js';
 export * from './device.js';
 export * from './insights/index.js';
 export * from './periodic-review/index.js';

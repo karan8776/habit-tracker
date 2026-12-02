@@ -1,8 +1,10 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axeViolations } from '../test/axe';
 import { signedInApi, signedOutApi } from '../test/mock-api';
 import { testHabit, testIdentity } from '../test/mock-designer-api';
+import { environmentRoutes, testCue, testSpace } from '../test/mock-environment-api';
 import { reviewRoutes } from '../test/mock-review-api';
 import { testEntry, trackerRoutes } from '../test/mock-tracker-api';
 import { renderApp } from '../test/render-app';
@@ -63,6 +65,21 @@ describe('accessibility (axe) — signed in', () => {
     signedIn();
     renderApp(`/habits/${run.id}`);
     await screen.findByRole('heading', { level: 1 });
+    expect(await axeViolations()).toEqual([]);
+  });
+
+  it('the Environment audit has no violations, with a cue and with its sheet open', async () => {
+    signedInApi(
+      environmentRoutes([testSpace({ cues: [testCue({ change: 'Charge it in the kitchen' })] })])
+        .routes,
+    );
+    renderApp('/habits/environment');
+    await screen.findByRole('heading', { level: 1, name: 'Environment audit' });
+    await screen.findByRole('region', { name: 'Bedroom' });
+    expect(await axeViolations()).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add a cue to Bedroom' }));
+    await screen.findByRole('dialog', { name: 'Add a cue' });
     expect(await axeViolations()).toEqual([]);
   });
 });
