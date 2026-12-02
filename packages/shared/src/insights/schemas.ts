@@ -44,6 +44,33 @@ export const InsightWeekdaySchema = z.object({
 });
 export type InsightWeekday = z.infer<typeof InsightWeekdaySchema>;
 
+/**
+ * The parts of the day Insights compares (IN-7), with Today's boundaries (`dayPartOf()`). "Anytime"
+ * is left out: a habit with no time can't be placed.
+ */
+export const INSIGHT_DAY_PARTS = ['morning', 'afternoon', 'evening'] as const;
+export const InsightDayPartNameSchema = z.enum(INSIGHT_DAY_PARTS);
+export type InsightDayPartName = z.infer<typeof InsightDayPartNameSchema>;
+
+export const InsightDayPartSchema = z.object({
+  part: InsightDayPartNameSchema,
+  rate,
+  /** Settled periods (a day, or a week for a "times per week" habit) behind the rate. */
+  periods: z.number().int().nonnegative(),
+  due: z.number().int().nonnegative(),
+  completed: z.number().int().nonnegative(),
+});
+export type InsightDayPart = z.infer<typeof InsightDayPartSchema>;
+
+/** Nothing counted yet: what a monthly or annual review frozen before IN-7 reads as. */
+export const EMPTY_DAY_PARTS: InsightDayPart[] = INSIGHT_DAY_PARTS.map((part) => ({
+  part,
+  rate: null,
+  periods: 0,
+  due: 0,
+  completed: 0,
+}));
+
 export const InsightHabitSchema = z.object({
   habitId: z.uuid(),
   name: z.string(),
@@ -88,6 +115,14 @@ export const InsightsSchema = z.object({
   /** Null until there is enough data (see `MIN_WEEKDAY_DUE`) and the days differ. */
   bestWeekday: WeekdaySchema.nullable(),
   worstWeekday: WeekdaySchema.nullable(),
+  /**
+   * Morning, afternoon and evening, by each build habit's planned time (IN-7). Optional on input so
+   * a stored monthly or annual review from before it existed still parses.
+   */
+  dayParts: z.array(InsightDayPartSchema).length(3).default(EMPTY_DAY_PARTS),
+  /** Null until at least two parts have enough periods and differ (see `MIN_DAY_PART_PERIODS`). */
+  bestDayPart: InsightDayPartNameSchema.nullable().default(null),
+  worstDayPart: InsightDayPartNameSchema.nullable().default(null),
   habits: z.array(InsightHabitSchema),
   plans: z.object({
     used: z.number().int().nonnegative(),

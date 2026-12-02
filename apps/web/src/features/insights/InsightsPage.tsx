@@ -14,6 +14,7 @@ import { formatDay, weekdayNames } from '../../lib/format';
 import { percentText } from '../designer/habit-list';
 import { LoadState } from '../designer/LoadState';
 import { CATEGORY_LABELS } from '../slip-ups/planner-text';
+import { DAY_PART_LABELS } from '../tracker/today-text';
 
 const WINDOW_OPTIONS = INSIGHT_WINDOWS.map((value) => ({ value, label: `${value} days` }));
 
@@ -55,6 +56,7 @@ function Dashboard({ data }: { data: Insights }) {
       <Summary data={data} />
       <TrendCard data={data} />
       <WeekdaysCard data={data} />
+      <DayPartsCard data={data} />
       <LevelsCard data={data} />
       <PlansCard data={data} />
       <HabitsCard data={data} />
@@ -165,6 +167,40 @@ function WeekdaysCard({ data }: { data: Insights }) {
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+function DayPartsCard({ data }: { data: Insights }) {
+  const { bestDayPart, worstDayPart } = data;
+  const plural = (part: NonNullable<typeof bestDayPart>) => `${DAY_PART_LABELS[part]}s`;
+  return (
+    <section aria-labelledby="day-part-heading" className={card}>
+      <h2 id="day-part-heading" className="font-semibold">
+        Time of day
+      </h2>
+      <p className="text-sm text-ink-muted" role="status">
+        {bestDayPart === null || worstDayPart === null
+          ? 'Not enough yet to tell the parts of the day apart.'
+          : `${plural(bestDayPart)} are your strongest part of the day; ${plural(worstDayPart).toLowerCase()} are the hardest.`}
+      </p>
+      <ol className="mt-3 grid grid-cols-3 gap-2" aria-label="Completion by time of day">
+        {data.dayParts.map((part) => (
+          <li key={part.part} className="text-center text-xs text-ink-muted">
+            <Bar
+              rate={part.rate}
+              label={`${DAY_PART_LABELS[part.part]}: ${percentText(part.rate)} of ${part.due} due`}
+            />
+            <span className={part.part === worstDayPart ? 'font-semibold text-ink' : ''}>
+              {DAY_PART_LABELS[part.part]}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-xs text-ink-muted">
+        By each habit’s planned time, not when you checked it off. Habits you’re breaking and habits
+        with no time aren’t counted.
+      </p>
     </section>
   );
 }

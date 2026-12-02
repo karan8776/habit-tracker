@@ -30,6 +30,13 @@ export const testInsights = (overrides: Partial<Insights> = {}): Insights => ({
   })),
   bestWeekday: 6,
   worstWeekday: 1,
+  dayParts: [
+    { part: 'morning', rate: 0.9, periods: 20, due: 20, completed: 18 },
+    { part: 'afternoon', rate: null, periods: 0, due: 0, completed: 0 },
+    { part: 'evening', rate: 0.5, periods: 10, due: 10, completed: 5 },
+  ],
+  bestDayPart: 'morning',
+  worstDayPart: 'evening',
   habits: [
     { habitId: HABIT_ID, name: 'Morning run', rate: 0.8, due: 50, full: 30, minimum: 10, slips: 3 },
   ],

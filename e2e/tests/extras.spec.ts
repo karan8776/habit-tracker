@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { createBuildHabit, signUp } from './helpers.js';
+import { build, createBuildHabit, day, seedAccount, signUp } from './helpers.js';
 
 test.describe('Phase 7 extras', () => {
   test('Habits Scorecard: add, rate and remove a behaviour', async ({ page }) => {
@@ -54,6 +54,30 @@ test.describe('Phase 7 extras', () => {
     await expect(page.getByText('Not enough to show yet')).toBeVisible();
     await page.getByRole('link', { name: 'Habits', exact: true }).first().click();
     await expect(page.getByRole('heading', { level: 1, name: 'Habits' })).toBeVisible();
+  });
+
+  test('Insights: time of day compares a morning habit with an evening one', async ({ page }) => {
+    const api = await seedAccount(page.request, 'insights-time');
+    const morning = await api.habit({
+      ...build('Run', '🏃', 'teal', '07:00', 'the park', 'Put on shoes'),
+      startDate: day(-10),
+    });
+    const evening = await api.habit({
+      ...build('Read', '📖', 'blue', '21:30', 'bed', 'Read one page'),
+      startDate: day(-10),
+    });
+    // Ten settled days: the morning habit always, the evening one only on the last two.
+    await api.entries(morning, [-10, -9, -8, -7, -6, -5, -4, -3, -2, -1]);
+    await api.entries(evening, [-10, -9, -8, -7, -6, -5, -4, -3], 'missed');
+    await api.entries(evening, [-2, -1]);
+
+    await page.goto('/habits/insights');
+    const card = page.getByRole('region', { name: 'Time of day' });
+    await expect(card.getByRole('status')).toHaveText(
+      'Mornings are your strongest part of the day; evenings are the hardest.',
+    );
+    await expect(card.getByRole('img', { name: 'Morning: 100% of 10 due' })).toBeVisible();
+    await expect(card.getByRole('img', { name: 'Evening: 20% of 10 due' })).toBeVisible();
   });
 
   test('Monthly & annual review: reflect, complete, and it survives a reload', async ({ page }) => {

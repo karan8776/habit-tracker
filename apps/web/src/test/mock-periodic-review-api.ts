@@ -1,5 +1,6 @@
 import {
   completePeriodIssues,
+  EMPTY_DAY_PARTS,
   EMPTY_PERIOD_REFLECTION,
   periodRange,
   PeriodReflectionSchema,
@@ -47,6 +48,9 @@ export const testPeriodicReview = (
         })),
         bestWeekday: null,
         worstWeekday: null,
+        dayParts: EMPTY_DAY_PARTS,
+        bestDayPart: null,
+        worstDayPart: null,
         habits: [],
         plans: { used: 0, worked: 0, rate: null, items: [] },
       },
