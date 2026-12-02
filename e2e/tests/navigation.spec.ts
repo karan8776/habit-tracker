@@ -1,5 +1,12 @@
 import { expect, type Page, test } from '@playwright/test';
-import { createBuildHabit, mainNav, openSettings, scrollPageTo, signUp } from './helpers.js';
+import {
+  createBuildHabit,
+  mainNav,
+  openSettings,
+  persistedQueryData,
+  scrollPageTo,
+  signUp,
+} from './helpers.js';
 
 /**
  * The app shell (docs/08-mobile-app-experience.md, UX-2): page transitions, the tab bar, focused
@@ -216,6 +223,14 @@ test('the status bar colour follows the app’s theme, from the first paint', as
 
   await page.getByRole('radio', { name: 'Dark' }).check();
   await expect.poll(colours).toEqual(['#0b1513', '#0b1513']);
+  // The choice is saved a moment after the screen changes. Reloading before then restores the old
+  // cached setting, which the app applies over what the inline script set.
+  await expect
+    .poll(
+      async () =>
+        ((await persistedQueryData(page, ['me', 'settings'])) as { theme?: string })?.theme,
+    )
+    .toBe('dark');
   // Set by the inline script in index.html, before the app starts.
   await page.reload();
   expect(await colours()).toEqual(['#0b1513', '#0b1513']);

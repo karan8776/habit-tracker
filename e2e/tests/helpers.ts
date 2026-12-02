@@ -187,6 +187,40 @@ function readDeviceState(page: Page): Promise<DeviceState> {
 }
 
 /**
+ * The data the device has persisted for one query (the first query with this key), or undefined.
+ * For waiting until a change is in the saved cache, not only on screen: the cache is written a
+ * moment after a change, so a reload straight away would restore the old value.
+ */
+export function persistedQueryData(page: Page, queryKey: string[]): Promise<unknown> {
+  return page.evaluate(
+    (wanted) =>
+      new Promise<unknown>((resolve, reject) => {
+        const open = indexedDB.open('habit-tracker');
+        open.onerror = () => reject(open.error ?? new Error('IndexedDB unavailable'));
+        open.onsuccess = () => {
+          const request = open.result
+            .transaction('keyval', 'readonly')
+            .objectStore('keyval')
+            .get('query-cache');
+          request.onsuccess = () => {
+            const saved = request.result
+              ? (JSON.parse(request.result as string) as {
+                  clientState: { queries: { queryKey: string[]; state: { data?: unknown } }[] };
+                })
+              : undefined;
+            resolve(
+              saved?.clientState.queries.find(
+                (query) => JSON.stringify(query.queryKey) === JSON.stringify(wanted),
+              )?.state.data,
+            );
+          };
+        };
+      }),
+    queryKey,
+  );
+}
+
+/**
  * Waits until the device has saved `changes` queued changes and a cache holding `queries`, so a
  * reload is like closing the app afterwards (both are written a moment after a change).
  */
