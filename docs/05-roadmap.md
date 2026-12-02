@@ -471,11 +471,21 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - **Changes to built modules stay inside them.** "How it felt" is one more optional field on a weekly review decision, so it syncs through the existing review draft (outbox). Life changes and decisions go into a periodic review's JSONB `reflection`, and `complete` applies the decisions in the transaction that already freezes the review. The Scorecard anchors only read the cached scorecard, and the Designer prefill is query parameters on `/habits/new`. None of them needs a database migration: the new fields are optional, so only the shared Zod schemas change and older reviews stay valid.
 
 ## Phase 8 · Optional future
+- [x] **Offline everywhere** (December 2026): the Phase 7 screens work offline too (Scorecard, Habit Contract and Environment audit through the outbox; Insights and a monthly or annual review's stats computed on the device; review drafts queued), and the browser is asked to keep the app's data on the device. Only signing in, completing a review, import / export and the account settings still need a connection
 - [ ] **Real-time updates** with Server-Sent Events (other open devices update instantly)
 - [ ] **Full offline-first sync** (`/sync/pull` + `/sync/push` with cursors) for long offline use
 - [ ] Google sign-in
 - [ ] Native apps (Capacitor or React Native) using the same API
 - [ ] AI coach: suggests designs, if-then plans and review insights from your data
+
+**Notes from Offline everywhere**
+- **The rule for each screen follows the module that already worked offline.** Changes go through the outbox (13 new operations, [API & Sync §5](06-api-and-sync.md#5-sync--offline-behaviour)), and numbers are computed on the device with the same shared functions as the API, as the weekly review's scoreboard already was. Each operation's optimistic update is idempotent (`operations.test.ts` applies each twice).
+- **Deletes stay idempotent without a soft delete.** Scorecard items, contracts, spaces and cues answer a repeated `DELETE` with `404`; the operations count that as done (`deleteIfPresent()`), so the API didn't change.
+- **Insights:** `buildWindowInsights()` (shared) reads only the rows from the window's first day on, exactly as the API reads them, so a week that straddles that day counts the same on both. `InsightsService` uses it too. `GET /insights` stays, unused by the web app.
+- **Monthly and annual reviews:** `GET /periodic-reviews` now lists each saved review whole (reflection, and the frozen stats of a completed one), so the device keeps them all like the weekly reviews. `periodicReviewOf()` and `periodStatsToShow()` (shared) build one review the same way on the API and the device. Completing stays online only, as for the weekly review.
+- **The screens that now queue changes show the sync status** (`ScreenHeader sync`), so "Offline · 3 changes waiting" and a change that couldn't be saved are visible there.
+- **Persistent storage:** once signed in, `keepDataOnDevice()` calls `navigator.storage.persist()`. Chrome, Edge and Safari decide without asking; Firefox may ask the person.
+- **Still online only:** signing up, logging in and resetting a password; completing a review; import and export; account settings. A screen also needs to have loaded its data once while online. A long time offline is Phase 8's full sync.
 
 ---
 

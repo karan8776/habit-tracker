@@ -1,11 +1,18 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signedInApi } from '../../test/mock-api';
 import { scorecardRoutes, testScorecardItem } from '../../test/mock-scorecard-api';
 import { renderApp } from '../../test/render-app';
 
+function setOnline(online: boolean) {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
+  window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+}
+
 describe('Habits Scorecard', () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it('starts empty, and adds a rated behaviour', async () => {
     const backend = scorecardRoutes();
     const api = signedInApi(backend.routes);
@@ -18,7 +25,9 @@ describe('Habits Scorecard', () => {
 
     const list = await screen.findByRole('region', { name: 'Your scorecard' });
     expect(within(list).getByText('Drink a glass of water')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('1 good · 0 bad · 0 neutral (100% good)');
+    expect(within(list).getByRole('status')).toHaveTextContent(
+      '1 good · 0 bad · 0 neutral (100% good)',
+    );
     expect(api.callsTo('PUT /scorecard/:id')[0]?.body).toMatchObject({
       behavior: 'Drink a glass of water',
       rating: 'positive',
@@ -42,10 +51,42 @@ describe('Habits Scorecard', () => {
     expect(
       await screen.findByRole('button', { name: 'Neutral (=) for Check my phone', pressed: true }),
     ).toBeInTheDocument();
-    expect(api.callsTo('PATCH /scorecard/:id')[0]?.body).toEqual({ rating: 'neutral' });
+    await waitFor(() =>
+      expect(api.callsTo('PATCH /scorecard/:id')[0]?.body).toEqual({ rating: 'neutral' }),
+    );
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove Check my phone' }));
     expect(await screen.findByText('Your scorecard is empty.')).toBeInTheDocument();
+  });
+
+  it('works offline: changes show at once and are sent in order once back online', async () => {
+    const backend = scorecardRoutes([testScorecardItem()]);
+    const api = signedInApi(backend.routes);
+    renderApp('/habits/scorecard');
+    await screen.findByRole('region', { name: 'Your scorecard' });
+    setOnline(false);
+
+    await userEvent.type(screen.getByLabelText('What do you do?'), 'Make coffee');
+    await userEvent.click(screen.getByRole('button', { name: 'Add to scorecard' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Good habit (+) for Make coffee' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Check my phone' }));
+
+    const list = screen.getByRole('region', { name: 'Your scorecard' });
+    expect(within(list).getByRole('status')).toHaveTextContent('1 good · 0 bad · 0 neutral');
+    expect(
+      await screen.findByRole('status', { name: 'Sync status: Offline · 3 changes waiting' }),
+    ).toBeInTheDocument();
+    expect(api.calls.filter((call) => call.path.startsWith('/scorecard/'))).toEqual([]);
+
+    setOnline(true);
+    await waitFor(() =>
+      expect(
+        api.calls.filter((call) => call.path.startsWith('/scorecard/')).map((call) => call.method),
+      ).toEqual(['PUT', 'PATCH', 'DELETE']),
+    );
+    expect(backend.items.map(({ behavior, rating }) => [behavior, rating])).toEqual([
+      ['Make coffee', 'positive'],
+    ]);
   });
 
   it('lists the day in time order', async () => {

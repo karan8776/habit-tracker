@@ -134,18 +134,22 @@ describe('Monthly and annual reviews', () => {
       .expect(400);
   });
 
-  it('lists the saved reviews with the rate of a completed one', async () => {
+  it('lists the saved reviews whole: the reflection, and the frozen stats once completed', async () => {
     const device = await registerUser(app);
     const habit = await createHabit(app, device, buildHabitBody({ startDate: daysAgo(10) }));
     await checkIn(app, device, habit.id, daysAgo(2));
     await as(device)
       .put(`/periodic-reviews/annual/${today().slice(0, 4)}`)
-      .send({ reflection: {} })
+      .send({ reflection: { wins: 'Started' } })
       .expect(200);
-    await as(device)
-      .post(`/periodic-reviews/monthly/${thisMonth()}/complete`)
-      .send({ reflection: { focus: 'More' } })
-      .expect(200);
+    const completed = PeriodicReviewSchema.parse(
+      (
+        await as(device)
+          .post(`/periodic-reviews/monthly/${thisMonth()}/complete`)
+          .send({ reflection: { focus: 'More' } })
+          .expect(200)
+      ).body,
+    );
 
     const list = PeriodicReviewListSchema.parse(
       (await as(device).get('/periodic-reviews').expect(200)).body,
@@ -156,7 +160,17 @@ describe('Monthly and annual reviews', () => {
         ['monthly', 'completed'],
       ]),
     );
-    expect(list.items.find((item) => item.kind === 'annual')?.rate).toBeNull();
+    const draft = list.items.find((item) => item.kind === 'annual');
+    expect(draft).toMatchObject({ rate: null, stats: null, reflection: { wins: 'Started' } });
+    expect(draft?.updatedAt).toEqual(expect.any(String));
+    // The same as the review's own GET, so the web app can show it from the list (offline too).
+    const monthly = list.items.find((item) => item.kind === 'monthly');
+    expect(monthly).toMatchObject({
+      reflection: { focus: 'More' },
+      stats: completed.stats,
+      rate: completed.stats.insights.overall.rate,
+      completedAt: completed.completedAt,
+    });
   });
 
   describe('user isolation', () => {

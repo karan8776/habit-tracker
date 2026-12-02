@@ -4,6 +4,7 @@ import {
   ScorecardItemPatchSchema,
   sortScorecard,
   summarizeScorecard,
+  withScorecardChanges,
 } from './schemas.js';
 
 const item = (id: string, timeOfDay: string | null, createdAt: string) => ({
@@ -57,6 +58,27 @@ describe('sortScorecard', () => {
       item('d', null, '2026-12-01T09:30:00.000Z'),
     ]);
     expect(sorted.map((x) => x.id)).toEqual(['a', 'b', 'd', 'c']);
+  });
+});
+
+describe('withScorecardChanges', () => {
+  const phone = { behavior: 'Check my phone', timeOfDay: '07:00', rating: 'negative' as const };
+
+  it('changes only the fields the patch names', () => {
+    expect(withScorecardChanges(phone, { rating: 'neutral' })).toEqual({
+      ...phone,
+      rating: 'neutral',
+    });
+    expect(withScorecardChanges(phone, { behavior: 'Read', timeOfDay: null })).toEqual({
+      behavior: 'Read',
+      timeOfDay: null,
+      rating: 'negative',
+    });
+  });
+
+  it('changes nothing more when applied twice', () => {
+    const once = withScorecardChanges(phone, { rating: 'positive' });
+    expect(withScorecardChanges(once, { rating: 'positive' })).toEqual(once);
   });
 });
 

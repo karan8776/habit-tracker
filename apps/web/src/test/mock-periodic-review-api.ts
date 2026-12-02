@@ -1,122 +1,99 @@
 import {
+  buildPeriodStats,
   completePeriodIssues,
-  EMPTY_DAY_PARTS,
-  EMPTY_PERIOD_REFLECTION,
-  periodRange,
+  periodicReviewOf,
   PeriodReflectionSchema,
-  type PeriodicReview,
+  periodStatsToShow,
   type PeriodKind,
+  type SavedPeriodicReview,
+  toLocalDate,
 } from '@habit/shared';
-import type { MockRoute } from './mock-api';
+import { testSettings, type MockRoute } from './mock-api';
+import type { TrackerState } from './mock-tracker-api';
 
-export const IDENTITY_ID = '7c2e9b10-1f3a-4d5b-8a6c-9e0f1a2b3c4d';
+const error = (status: number, code: string, message: string) => ({
+  status,
+  body: { error: { code, message } },
+});
 
-export const testPeriodicReview = (
-  kind: PeriodKind,
-  period: string,
-  overrides: Partial<PeriodicReview> = {},
-): PeriodicReview => {
-  const { from, to } = periodRange(kind, period);
-  return {
-    kind,
-    period,
-    from,
-    to,
-    inProgress: false,
-    status: 'draft',
-    stats: {
-      insights: {
-        days: 30,
-        from,
-        to,
-        overall: {
-          rate: 0.8,
-          completed: 24,
-          due: 30,
-          full: 18,
-          minimum: 6,
-          fullShare: 0.75,
-          slips: 2,
-          recoveryRate: 0.5,
-        },
-        weeks: [],
-        weekdays: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
-          weekday: weekday as 0,
-          rate: null,
-          due: 0,
-          completed: 0,
-        })),
-        bestWeekday: null,
-        worstWeekday: null,
-        dayParts: EMPTY_DAY_PARTS,
-        bestDayPart: null,
-        worstDayPart: null,
-        habits: [],
-        plans: { used: 0, worked: 0, rate: null, items: [] },
-      },
-      previousRate: 0.7,
-      identities: [
-        {
-          identityId: IDENTITY_ID,
-          statement: 'I am a runner',
-          votes: 24,
-          completed: 24,
-          due: 30,
-          rate: 0.8,
-          alignment: 'strong',
-        },
-      ],
-    },
-    reflection: EMPTY_PERIOD_REFLECTION,
-    completedAt: null,
-    updatedAt: null,
-    ...overrides,
+/**
+ * `/periodic-reviews` routes on the same shared rules as the real API: live stats from the
+ * tracker's `state` for a draft, frozen by `complete`, and a completed review can't change.
+ * `saved` is the list `GET /periodic-reviews` answers with, whole.
+ */
+export function periodicReviewRoutes(state: TrackerState, saved: SavedPeriodicReview[] = []) {
+  const find = (kind: string, period: string) =>
+    saved.find((review) => review.kind === kind && review.period === period);
+  const store = (review: SavedPeriodicReview) => {
+    const index = saved.findIndex((r) => r.kind === review.kind && r.period === review.period);
+    if (index >= 0) saved[index] = review;
+    else saved.push(review);
   };
-};
-
-/** `/periodic-reviews/:kind/:period` routes sharing one in-memory store of saved reviews. */
-export function periodicReviewRoutes() {
-  const saved = new Map<string, PeriodicReview>();
-  const keyOf = (kind: string, period: string) => `${kind}/${period}`;
-  const current = (params: Record<string, string>) =>
-    saved.get(keyOf(params['kind']!, params['period']!)) ??
-    testPeriodicReview(params['kind'] as PeriodKind, params['period']!);
+  const liveStats = (kind: PeriodKind, period: string) =>
+    buildPeriodStats(
+      state.habits,
+      state.entries,
+      state.slipUps ?? [],
+      (state.plans ?? []).filter((plan) => !plan.deleted),
+      state.identities.filter((identity) => identity.status === 'active'),
+      { today: toLocalDate(), weekStartsOn: testSettings.weekStartsOn, kind, period },
+    );
+  const view = (kind: PeriodKind, period: string) => {
+    const review = find(kind, period) ?? null;
+    const stats = periodStatsToShow(review, () => liveStats(kind, period));
+    return periodicReviewOf(kind, period, review, stats, toLocalDate());
+  };
+  const paramsOf = (params: Record<string, string>) => ({
+    kind: params['kind'] as PeriodKind,
+    period: params['period']!,
+  });
+  const completed = () => error(409, 'CONFLICT', 'This review is completed and can’t be changed.');
 
   const routes: Record<string, MockRoute> = {
-    'GET /periodic-reviews': () => ({
-      body: {
-        items: [...saved.values()].map((review) => ({
-          kind: review.kind,
-          period: review.period,
-          status: review.status,
-          rate: review.status === 'completed' ? review.stats.insights.overall.rate : null,
-          completedAt: review.completedAt,
-        })),
-      },
-    }),
-    'GET /periodic-reviews/:kind/:period': ({ params }) => ({ body: current(params) }),
+    'GET /periodic-reviews': () => ({ body: { items: saved } }),
+    'GET /periodic-reviews/:kind/:period': ({ params }) => {
+      const { kind, period } = paramsOf(params);
+      return { body: view(kind, period) };
+    },
     'PUT /periodic-reviews/:kind/:period': ({ params, body }) => {
+      const { kind, period } = paramsOf(params);
+      if (find(kind, period)?.status === 'completed') return completed();
       const reflection = PeriodReflectionSchema.parse((body as { reflection: unknown }).reflection);
-      const review = { ...current(params), reflection, updatedAt: new Date().toISOString() };
-      saved.set(keyOf(params['kind']!, params['period']!), review);
-      return { body: review };
+      store({
+        kind,
+        period,
+        status: 'draft',
+        reflection,
+        stats: null,
+        rate: null,
+        completedAt: null,
+        updatedAt: new Date().toISOString(),
+      });
+      return { body: view(kind, period) };
     },
     'POST /periodic-reviews/:kind/:period/complete': ({ params, body }) => {
-      const reflection = PeriodReflectionSchema.parse((body as { reflection: unknown }).reflection);
-      if (completePeriodIssues(reflection).length > 0) {
-        return { status: 400, body: { error: { code: 'VALIDATION_FAILED', message: 'Focus' } } };
+      const { kind, period } = paramsOf(params);
+      const existing = find(kind, period);
+      if (existing?.status === 'completed') return completed();
+      const sent = (body as { reflection?: unknown } | undefined)?.reflection;
+      const reflection = sent ? PeriodReflectionSchema.parse(sent) : existing?.reflection;
+      if (!reflection || completePeriodIssues(reflection).length > 0) {
+        return error(400, 'VALIDATION_FAILED', 'Write one focus before you complete the review.');
       }
+      const stats = liveStats(kind, period);
       const now = new Date().toISOString();
-      const review = {
-        ...current(params),
+      store({
+        kind,
+        period,
+        status: 'completed',
         reflection,
-        status: 'completed' as const,
+        stats,
+        rate: stats.insights.overall.rate,
         completedAt: now,
         updatedAt: now,
-      };
-      saved.set(keyOf(params['kind']!, params['period']!), review);
-      return { body: review };
+      });
+      return { body: view(kind, period) };
     },
   };
-  return { routes, saved };
+  return { routes, saved, state };
 }

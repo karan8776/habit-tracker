@@ -1,6 +1,7 @@
 import {
   designLinkForBehavior,
   SCORECARD_BEHAVIOR_MAX,
+  SCORECARD_MAX_ITEMS,
   SCORECARD_RATINGS,
   type ScorecardItem,
   ScorecardItemInputSchema,
@@ -8,7 +9,6 @@ import {
   summarizeScorecard,
 } from '@habit/shared';
 import { type FormEvent, useState } from 'react';
-import { useOnline } from '../../api/online';
 import { useScorecard, useScorecardActions } from '../../api/scorecard';
 import { Button } from '../../components/Button';
 import { ChoiceGroup } from '../../components/ChoiceGroup';
@@ -18,9 +18,7 @@ import { TrashIcon } from '../../components/icons';
 import { Link } from '../../components/Link';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { TextField } from '../../components/TextField';
-import { useToast } from '../../components/toast-context';
 import { LoadState } from '../designer/LoadState';
-import { serverErrorMessage } from '../settings/form-errors';
 
 const SYMBOL: Record<ScorecardRating, string> = { positive: '+', negative: '−', neutral: '=' };
 const MEANING: Record<ScorecardRating, string> = {
@@ -41,35 +39,33 @@ const TONE: Record<ScorecardRating, string> = {
 /**
  * `/habits/scorecard`: the Habits Scorecard (Atomic Habits ch. 4). List what you do in a normal
  * day and rate each behaviour + (good), − (bad) or = (neutral). The aim is only to notice: there
- * is no scoring of right and wrong, and nothing here is tracked.
+ * is no scoring of right and wrong, and nothing here is tracked. Works offline: changes are queued.
  */
 export function ScorecardPage() {
   const scorecard = useScorecard();
-  const online = useOnline();
 
   return (
     <>
-      <ScreenHeader title="Habits Scorecard" back={{ to: '/habits', label: 'Habits' }}>
+      <ScreenHeader title="Habits Scorecard" back={{ to: '/habits', label: 'Habits' }} sync>
         <p className="text-sm text-ink-muted">
           Before you change anything, notice what you already do. Write your day down, then rate
           each behaviour. Don’t judge: just be honest.
         </p>
       </ScreenHeader>
       <div className="space-y-4">
-        <AddForm online={online} />
+        <AddForm count={scorecard.data?.length ?? 0} />
         {!scorecard.data ? (
           <LoadState error={scorecard.error} onRetry={() => void scorecard.refetch()} rows={2} />
         ) : (
-          <ScorecardList items={scorecard.data} online={online} />
+          <ScorecardList items={scorecard.data} />
         )}
       </div>
     </>
   );
 }
 
-function AddForm({ online }: { online: boolean }) {
+function AddForm({ count }: { count: number }) {
   const { add } = useScorecardActions();
-  const toast = useToast();
   const [behavior, setBehavior] = useState('');
   const [timeOfDay, setTimeOfDay] = useState('');
   const [rating, setRating] = useState<ScorecardRating>('neutral');
@@ -82,17 +78,15 @@ function AddForm({ online }: { online: boolean }) {
       setError(parsed.error.issues[0]?.message);
       return;
     }
+    // The server's limit, checked here too: a change made offline can't be refused later for it.
+    if (count >= SCORECARD_MAX_ITEMS) {
+      setError(`A scorecard holds up to ${SCORECARD_MAX_ITEMS} behaviours`);
+      return;
+    }
     setError(undefined);
-    add.mutate(
-      { id: crypto.randomUUID(), input: parsed.data },
-      {
-        onSuccess: () => {
-          setBehavior('');
-          setTimeOfDay('');
-        },
-        onError: (failure) => toast.show({ message: serverErrorMessage(failure) }),
-      },
-    );
+    add(parsed.data);
+    setBehavior('');
+    setTimeOfDay('');
   };
 
   return (
@@ -122,19 +116,14 @@ function AddForm({ online }: { online: boolean }) {
         options={RATING_OPTIONS}
         onChange={setRating}
       />
-      <Button type="submit" busy={add.isPending} disabled={!online}>
-        Add to scorecard
-      </Button>
-      {!online && <p className="text-sm text-ink-muted">Available when online</p>}
+      <Button type="submit">Add to scorecard</Button>
     </form>
   );
 }
 
-function ScorecardList({ items, online }: { items: ScorecardItem[]; online: boolean }) {
+function ScorecardList({ items }: { items: ScorecardItem[] }) {
   const { update, remove } = useScorecardActions();
-  const toast = useToast();
   const summary = summarizeScorecard(items);
-  const onError = (failure: unknown) => toast.show({ message: serverErrorMessage(failure) });
 
   if (items.length === 0) {
     return (
@@ -180,13 +169,8 @@ function ScorecardList({ items, online }: { items: ScorecardItem[]; online: bool
                   type="button"
                   aria-pressed={item.rating === rating}
                   aria-label={`${MEANING[rating]} (${SYMBOL[rating]}) for ${item.behavior}`}
-                  disabled={!online}
-                  onClick={() =>
-                    item.rating === rating
-                      ? undefined
-                      : update.mutate({ id: item.id, patch: { rating } }, { onError })
-                  }
-                  className={`press grid size-11 place-items-center rounded-full border text-lg font-semibold disabled:opacity-50 ${
+                  onClick={() => (item.rating === rating ? undefined : update(item, { rating }))}
+                  className={`press grid size-11 place-items-center rounded-full border text-lg font-semibold ${
                     item.rating === rating
                       ? `${TONE[rating]} border-current`
                       : 'border-line text-ink-muted'
@@ -198,9 +182,8 @@ function ScorecardList({ items, online }: { items: ScorecardItem[]; online: bool
               <button
                 type="button"
                 aria-label={`Remove ${item.behavior}`}
-                disabled={!online}
-                onClick={() => remove.mutate(item.id, { onError })}
-                className="press grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted disabled:opacity-50"
+                onClick={() => remove(item)}
+                className="press grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted"
               >
                 <TrashIcon className="size-5" />
               </button>

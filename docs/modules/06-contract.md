@@ -14,7 +14,7 @@
 ## 2. Rules
 - One contract per habit, keyed by the habit. Another user's habit or contract is a `404`.
 - Signing is a flag in the request: `signed: true` stamps `signedAt` (kept when already signed), `false` clears it (`nextSignedAt()` in `@habit/shared`).
-- It goes when its habit does. It is **online only** (no outbox) and not in the export file.
+- It goes when its habit does. It works **offline** (outbox: `contract.save|delete`; signing offline shows the device's date until the server's comes back) and isn't in the export file.
 - A contract is a personal commitment, not a rule the app enforces: nothing about check-ins or streaks changes.
 
 ## 3. Screen

@@ -81,10 +81,33 @@ export function dayPartExtremes(dayParts: readonly InsightDayPart[]): {
   return { best: best?.part ?? null, worst: worst?.part ?? null };
 }
 
+/** The first day of the last `days` days, today included. */
+export const insightsWindowStart = (today: LocalDate, days: number): LocalDate =>
+  addDays(today, -(days - 1));
+
+/**
+ * The dashboard from every check-in and slip-up one has (the web app holds all of them): only the
+ * rows from the window's first day on are read, as the API reads them from the database, so a week
+ * that straddles that day counts the same on the device and on the server.
+ */
+export function buildWindowInsights(
+  habits: readonly InsightHabitFacts[],
+  entries: readonly EntryFacts[],
+  slipUps: readonly InsightSlipFacts[],
+  plans: readonly InsightPlanFacts[],
+  options: { today: LocalDate; weekStartsOn?: Weekday; days: number },
+): Insights {
+  const from = insightsWindowStart(options.today, options.days);
+  const since = <T extends { date: LocalDate }>(rows: readonly T[]) =>
+    rows.filter((row) => compareLocalDates(row.date, from) >= 0);
+  return buildInsights(habits, since(entries), since(slipUps), plans, options);
+}
+
 /**
  * The dashboard for the last `days` days (today included). Only settled periods count (today and a
  * running week never do), exactly like `consistency()`. Weekday figures use the habits due on a
  * given day; a `timesPerWeek` week isn't tied to a day, so it only feeds the trend and the totals.
+ * The caller passes the rows from the window's first day on (`buildWindowInsights` does that).
  */
 export function buildInsights(
   habits: readonly InsightHabitFacts[],
@@ -93,7 +116,7 @@ export function buildInsights(
   plans: readonly InsightPlanFacts[],
   { today, weekStartsOn = 1, days }: { today: LocalDate; weekStartsOn?: Weekday; days: number },
 ): Insights {
-  const from = addDays(today, -(days - 1));
+  const from = insightsWindowStart(today, days);
   const inWindow = (date: LocalDate) =>
     compareLocalDates(date, from) >= 0 && compareLocalDates(date, today) <= 0;
   const options = { today, weekStartsOn, from };

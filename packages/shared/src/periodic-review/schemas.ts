@@ -144,16 +144,25 @@ export const PeriodicReviewSchema = z.object({
 });
 export type PeriodicReview = z.infer<typeof PeriodicReviewSchema>;
 
-export const PeriodicReviewSummarySchema = z.object({
+/**
+ * One saved review, whole, as `GET /periodic-reviews` lists it: about 13 a year, a short list, so
+ * the web app keeps all of them and shows or edits any one offline. `stats` is the frozen copy of
+ * a completed review; a draft has none (its stats are live: `buildPeriodStats`).
+ */
+export const SavedPeriodicReviewSchema = z.object({
   kind: PeriodKindSchema,
   period: z.string(),
   status: PeriodReviewStatusSchema,
+  reflection: PeriodReflectionSchema,
+  stats: PeriodStatsSchema.nullable(),
+  /** The frozen overall rate of a completed review; null for a draft. */
   rate: z.number().min(0).max(1).nullable(),
   completedAt: z.iso.datetime().nullable(),
+  updatedAt: z.iso.datetime(),
 });
-export type PeriodicReviewSummary = z.infer<typeof PeriodicReviewSummarySchema>;
+export type SavedPeriodicReview = z.infer<typeof SavedPeriodicReviewSchema>;
 
-export const PeriodicReviewListSchema = z.object({ items: z.array(PeriodicReviewSummarySchema) });
+export const PeriodicReviewListSchema = z.object({ items: z.array(SavedPeriodicReviewSchema) });
 export type PeriodicReviewList = z.infer<typeof PeriodicReviewListSchema>;
 
 export const PERIOD_ALREADY_COMPLETED = 'This review is completed and can’t be changed.';

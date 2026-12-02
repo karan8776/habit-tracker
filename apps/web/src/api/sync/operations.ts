@@ -1,6 +1,29 @@
 import {
   applyHabitChanges,
   applyPlanChanges,
+  type ContractData,
+  type EnvironmentCue,
+  type EnvironmentCueInput,
+  EnvironmentCueSchema,
+  type EnvironmentCuePatch,
+  EnvironmentResponseSchema,
+  type EnvironmentSpace,
+  type EnvironmentSpaceInput,
+  type EnvironmentSpacePatch,
+  EnvironmentSpaceSchema,
+  type HabitContract,
+  HabitContractSchema,
+  nextSignedAt,
+  type PeriodKind,
+  type PeriodReflection,
+  PeriodicReviewSchema,
+  type SavedPeriodicReview,
+  type ScorecardItem,
+  type ScorecardItemInput,
+  type ScorecardItemPatch,
+  ScorecardItemSchema,
+  withCueChanges,
+  withScorecardChanges,
   type EntryInput,
   type HabitEntry,
   HabitEntrySchema,
@@ -37,7 +60,7 @@ import {
   type WeeklyReview,
   WeeklyReviewSchema,
 } from '@habit/shared';
-import { apiRequest, NoContentSchema } from '../client';
+import { ApiError, apiRequest, NoContentSchema } from '../client';
 import { queryKeys } from '../query-keys';
 import type { OutboxOperation } from './outbox';
 
@@ -61,6 +84,19 @@ export const OutboxKind = {
   DeletePlan: 'plan.delete',
   LogSlipUp: 'slip-up.log',
   SaveReviewDraft: 'review.save-draft',
+  CreateScorecardItem: 'scorecard.create',
+  UpdateScorecardItem: 'scorecard.update',
+  DeleteScorecardItem: 'scorecard.delete',
+  SaveContract: 'contract.save',
+  DeleteContract: 'contract.delete',
+  CreateSpace: 'environment.space.create',
+  UpdateSpace: 'environment.space.update',
+  DeleteSpace: 'environment.space.delete',
+  ReorderSpaces: 'environment.space.reorder',
+  CreateCue: 'environment.cue.create',
+  UpdateCue: 'environment.cue.update',
+  DeleteCue: 'environment.cue.delete',
+  SavePeriodicDraft: 'periodic-review.save-draft',
 } as const;
 
 const updateSettings: OutboxOperation<UpdateSettingsRequest, Settings> = {
@@ -86,6 +122,19 @@ const versionAfterEdit = (record: { version: number }, baseVersion: number) =>
   Math.max(record.version, baseVersion + 1);
 
 const quoted = (name: string) => `“${name}”`;
+
+/**
+ * Deletes a record that has no soft delete. Finding nothing to delete means it is already gone
+ * (sent twice, or removed on another device first), which is what was asked: the outbox counts a
+ * 404 as done, so the send stays idempotent.
+ */
+async function deleteIfPresent(path: string): Promise<void> {
+  try {
+    await apiRequest(path, NoContentSchema, { method: 'DELETE' });
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 404)) throw error;
+  }
+}
 
 /**
  * "Keep my changes" after a 409: the same edit, based on the newest version known — the cached
@@ -570,6 +619,334 @@ const saveReviewDraft: OutboxOperation<SaveDraftVariables, WeeklyReview[]> = {
   },
 };
 
+/* ---------- Habits Scorecard (Phase 7) ---------- */
+
+export interface CreateScorecardItemVariables {
+  id: string;
+  input: ScorecardItemInput;
+  createdAt: string;
+}
+
+const createScorecardItem: OutboxOperation<CreateScorecardItemVariables, ScorecardItem[]> = {
+  label: 'New scorecard behaviour',
+  describe: ({ input }) => quoted(input.behavior),
+  send: ({ id, input }) =>
+    apiRequest(path('/scorecard', id), ScorecardItemSchema, { method: 'PUT', json: input }),
+  optimistic: {
+    queryKey: queryKeys.scorecard,
+    apply: (items, { id, input, createdAt }) =>
+      items.some((item) => item.id === id)
+        ? items
+        : [...items, { id, ...input, createdAt, updatedAt: createdAt }],
+  },
+};
+
+export interface UpdateScorecardItemVariables {
+  id: string;
+  patch: ScorecardItemPatch;
+  /** The behaviour before the edit, to name it in messages. */
+  name: string;
+}
+
+const updateScorecardItem: OutboxOperation<UpdateScorecardItemVariables, ScorecardItem[]> = {
+  label: 'Scorecard changes',
+  describe: ({ name }) => quoted(name),
+  send: ({ id, patch }) =>
+    apiRequest(path('/scorecard', id), ScorecardItemSchema, { method: 'PATCH', json: patch }),
+  optimistic: {
+    queryKey: queryKeys.scorecard,
+    apply: (items, { id, patch }) =>
+      items.map((item) => (item.id === id ? withScorecardChanges(item, patch) : item)),
+  },
+};
+
+export interface DeleteScorecardItemVariables {
+  id: string;
+  name: string;
+}
+
+const deleteScorecardItem: OutboxOperation<DeleteScorecardItemVariables, ScorecardItem[]> = {
+  label: 'Removing a behaviour',
+  describe: ({ name }) => `Removing ${quoted(name)}`,
+  send: ({ id }) => deleteIfPresent(path('/scorecard', id)),
+  optimistic: {
+    queryKey: queryKeys.scorecard,
+    apply: (items, { id }) => items.filter((item) => item.id !== id),
+  },
+};
+
+/* ---------- Habit contracts (Phase 7) ---------- */
+
+export interface SaveContractVariables {
+  habitId: string;
+  input: ContractData;
+  /** When it was saved: stamps the signing date shown until the server's comes back. */
+  savedAt: string;
+  /** The habit's name, to name the contract in messages. */
+  name: string;
+}
+
+const saveContract: OutboxOperation<SaveContractVariables, HabitContract[]> = {
+  label: 'Habit contract',
+  describe: ({ name }) => `The contract for ${quoted(name)}`,
+  send: ({ habitId, input }) =>
+    apiRequest(path('/habits', habitId, 'contract'), HabitContractSchema, {
+      method: 'PUT',
+      json: input,
+    }),
+  optimistic: {
+    queryKey: queryKeys.contracts,
+    // The server's rules: create or replace; signing keeps an earlier date (`nextSignedAt`), so
+    // re-applying this on top of a refetch keeps the server's date.
+    apply: (contracts, { habitId, input, savedAt }) => {
+      const existing = contracts.find((contract) => contract.habitId === habitId);
+      const contract: HabitContract = {
+        habitId,
+        commitment: input.commitment,
+        consequence: input.consequence,
+        partnerName: input.partnerName,
+        signedAt: nextSignedAt(existing?.signedAt, input.signed, new Date(savedAt)),
+        createdAt: existing?.createdAt ?? savedAt,
+        updatedAt: existing?.updatedAt ?? savedAt,
+      };
+      return existing
+        ? contracts.map((item) => (item === existing ? contract : item))
+        : [...contracts, contract];
+    },
+  },
+};
+
+export interface DeleteContractVariables {
+  habitId: string;
+  name: string;
+}
+
+const deleteContract: OutboxOperation<DeleteContractVariables, HabitContract[]> = {
+  label: 'Tearing up a contract',
+  describe: ({ name }) => `Tearing up the contract for ${quoted(name)}`,
+  send: ({ habitId }) => deleteIfPresent(path('/habits', habitId, 'contract')),
+  optimistic: {
+    queryKey: queryKeys.contracts,
+    apply: (contracts, { habitId }) => contracts.filter((item) => item.habitId !== habitId),
+  },
+};
+
+/* ---------- Environment audit (Phase 7) ---------- */
+
+export interface CreateSpaceVariables {
+  id: string;
+  input: EnvironmentSpaceInput;
+  createdAt: string;
+}
+
+const createSpace: OutboxOperation<CreateSpaceVariables, EnvironmentSpace[]> = {
+  label: 'New space',
+  describe: ({ input }) => quoted(input.name),
+  send: ({ id, input }) =>
+    apiRequest(path('/environment/spaces', id), EnvironmentSpaceSchema, {
+      method: 'PUT',
+      json: input,
+    }),
+  optimistic: {
+    queryKey: queryKeys.environment,
+    // Last in the list, like the server (`nextSortOrder`).
+    apply: (spaces, { id, input, createdAt }) => {
+      if (spaces.some((space) => space.id === id)) return spaces;
+      const sortOrder = Math.max(-1, ...spaces.map((space) => space.sortOrder)) + 1;
+      return [...spaces, { id, ...input, sortOrder, cues: [], createdAt, updatedAt: createdAt }];
+    },
+  },
+};
+
+export interface UpdateSpaceVariables {
+  id: string;
+  patch: EnvironmentSpacePatch;
+  /** The space's name before the edit, to name it in messages. */
+  name: string;
+}
+
+const updateSpace: OutboxOperation<UpdateSpaceVariables, EnvironmentSpace[]> = {
+  label: 'Space changes',
+  describe: ({ name }) => quoted(name),
+  send: ({ id, patch }) =>
+    apiRequest(path('/environment/spaces', id), EnvironmentSpaceSchema, {
+      method: 'PATCH',
+      json: patch,
+    }),
+  optimistic: {
+    queryKey: queryKeys.environment,
+    apply: (spaces, { id, patch }) =>
+      spaces.map((space) =>
+        space.id === id
+          ? {
+              ...space,
+              ...(patch.name !== undefined && { name: patch.name }),
+              ...(patch.kind !== undefined && { kind: patch.kind }),
+            }
+          : space,
+      ),
+  },
+};
+
+export interface DeleteSpaceVariables {
+  id: string;
+  name: string;
+}
+
+const deleteSpace: OutboxOperation<DeleteSpaceVariables, EnvironmentSpace[]> = {
+  label: 'Removing a space',
+  describe: ({ name }) => `Removing ${quoted(name)}`,
+  send: ({ id }) => deleteIfPresent(path('/environment/spaces', id)),
+  optimistic: {
+    queryKey: queryKeys.environment,
+    // Its cues go with it, as on the server.
+    apply: (spaces, { id }) => spaces.filter((space) => space.id !== id),
+  },
+};
+
+export interface ReorderSpacesVariables {
+  ids: string[];
+}
+
+const reorderSpaces: OutboxOperation<ReorderSpacesVariables, EnvironmentSpace[]> = {
+  label: 'Space order',
+  send: ({ ids }) =>
+    apiRequest('/environment/spaces/order', EnvironmentResponseSchema, {
+      method: 'PUT',
+      json: { ids },
+    }),
+  optimistic: {
+    queryKey: queryKeys.environment,
+    apply: (spaces, { ids }) => {
+      const sortOrders = reorderSortOrders(spaces, ids);
+      return spaces.map((space) => {
+        const sortOrder = sortOrders.get(space.id);
+        return sortOrder === undefined ? space : { ...space, sortOrder };
+      });
+    },
+  },
+};
+
+/** One space's cues, changed. */
+const withSpaceCues = (
+  spaces: EnvironmentSpace[],
+  spaceId: string,
+  change: (cues: EnvironmentCue[]) => EnvironmentCue[],
+) => spaces.map((space) => (space.id === spaceId ? { ...space, cues: change(space.cues) } : space));
+
+export interface CreateCueVariables {
+  id: string;
+  input: EnvironmentCueInput;
+  createdAt: string;
+}
+
+const createCue: OutboxOperation<CreateCueVariables, EnvironmentSpace[]> = {
+  label: 'New cue',
+  describe: ({ input }) => quoted(input.text),
+  send: ({ id, input }) =>
+    apiRequest(path('/environment/cues', id), EnvironmentCueSchema, { method: 'PUT', json: input }),
+  optimistic: {
+    queryKey: queryKeys.environment,
+    apply: (spaces, { id, input, createdAt }) =>
+      withSpaceCues(spaces, input.spaceId, (cues) =>
+        cues.some((cue) => cue.id === id)
+          ? cues
+          : [...cues, { id, ...input, changeDoneOn: null, createdAt, updatedAt: createdAt }],
+      ),
+  },
+};
+
+export interface UpdateCueVariables {
+  id: string;
+  spaceId: string;
+  patch: EnvironmentCuePatch;
+  /** The cue before the edit, to name it in messages. */
+  name: string;
+}
+
+const updateCue: OutboxOperation<UpdateCueVariables, EnvironmentSpace[]> = {
+  label: 'Cue changes',
+  describe: ({ name }) => quoted(name),
+  send: ({ id, patch }) =>
+    apiRequest(path('/environment/cues', id), EnvironmentCueSchema, {
+      method: 'PATCH',
+      json: patch,
+    }),
+  optimistic: {
+    queryKey: queryKeys.environment,
+    apply: (spaces, { id, spaceId, patch }) =>
+      withSpaceCues(spaces, spaceId, (cues) =>
+        cues.map((cue) => (cue.id === id ? withCueChanges(cue, patch) : cue)),
+      ),
+  },
+};
+
+export interface DeleteCueVariables {
+  id: string;
+  spaceId: string;
+  name: string;
+}
+
+const deleteCue: OutboxOperation<DeleteCueVariables, EnvironmentSpace[]> = {
+  label: 'Removing a cue',
+  describe: ({ name }) => `Removing ${quoted(name)}`,
+  send: ({ id }) => deleteIfPresent(path('/environment/cues', id)),
+  optimistic: {
+    queryKey: queryKeys.environment,
+    apply: (spaces, { id, spaceId }) =>
+      withSpaceCues(spaces, spaceId, (cues) => cues.filter((cue) => cue.id !== id)),
+  },
+};
+
+/* ---------- Monthly & annual review (Phase 7) ---------- */
+
+export interface SavePeriodicDraftVariables {
+  kind: PeriodKind;
+  period: string;
+  /** Already checked with `PeriodReflectionSchema`. */
+  reflection: PeriodReflection;
+  /** When it was saved (a new draft's `updatedAt` until the server's comes back). */
+  savedAt: string;
+}
+
+const periodLabel = (kind: PeriodKind, period: string) =>
+  `The ${kind === 'annual' ? 'annual' : 'monthly'} review for ${period}`;
+
+/**
+ * A draft of a monthly or annual review. There is no version: the later save wins, as on the
+ * server. A review completed meanwhile (on another device) refuses it, and it's reported.
+ */
+const savePeriodicDraft: OutboxOperation<SavePeriodicDraftVariables, SavedPeriodicReview[]> = {
+  label: 'Review draft',
+  describe: ({ kind, period }) => periodLabel(kind, period),
+  send: ({ kind, period, reflection }) =>
+    apiRequest(path('/periodic-reviews', kind, period), PeriodicReviewSchema, {
+      method: 'PUT',
+      json: { reflection },
+    }),
+  optimistic: {
+    queryKey: queryKeys.periodicReviews,
+    apply: (reviews, { kind, period, reflection, savedAt }) => {
+      const existing = reviews.find((review) => review.kind === kind && review.period === period);
+      // A completed review can't be changed: the send is refused and reported.
+      if (existing?.status === 'completed') return reviews;
+      const draft: SavedPeriodicReview = {
+        kind,
+        period,
+        status: 'draft',
+        reflection,
+        stats: null,
+        rate: null,
+        completedAt: null,
+        updatedAt: existing?.updatedAt ?? savedAt,
+      };
+      return existing
+        ? reviews.map((review) => (review === existing ? draft : review))
+        : [...reviews, draft];
+    },
+  },
+};
+
 export const outboxOperations = {
   [OutboxKind.UpdateSettings]: updateSettings,
   [OutboxKind.CreateIdentity]: createIdentity,
@@ -586,4 +963,17 @@ export const outboxOperations = {
   [OutboxKind.DeletePlan]: deletePlan,
   [OutboxKind.LogSlipUp]: logSlipUp,
   [OutboxKind.SaveReviewDraft]: saveReviewDraft,
+  [OutboxKind.CreateScorecardItem]: createScorecardItem,
+  [OutboxKind.UpdateScorecardItem]: updateScorecardItem,
+  [OutboxKind.DeleteScorecardItem]: deleteScorecardItem,
+  [OutboxKind.SaveContract]: saveContract,
+  [OutboxKind.DeleteContract]: deleteContract,
+  [OutboxKind.CreateSpace]: createSpace,
+  [OutboxKind.UpdateSpace]: updateSpace,
+  [OutboxKind.DeleteSpace]: deleteSpace,
+  [OutboxKind.ReorderSpaces]: reorderSpaces,
+  [OutboxKind.CreateCue]: createCue,
+  [OutboxKind.UpdateCue]: updateCue,
+  [OutboxKind.DeleteCue]: deleteCue,
+  [OutboxKind.SavePeriodicDraft]: savePeriodicDraft,
 };

@@ -4,14 +4,18 @@ import {
   alignmentOf,
   buildPeriodStats,
   completePeriodIssues,
+  periodicReviewOf,
   periodOf,
   periodRange,
+  periodStatsToShow,
   previousPeriod,
 } from './build.js';
 import {
   EMPTY_PERIOD_REFLECTION,
+  PeriodicReviewSchema,
   PeriodParamsSchema,
   PeriodReflectionSchema,
+  type PeriodStats,
   PeriodStatsSchema,
 } from './schemas.js';
 
@@ -144,5 +148,62 @@ describe('reflection', () => {
   it('needs a focus to complete', () => {
     expect(completePeriodIssues(EMPTY_PERIOD_REFLECTION)).toHaveLength(1);
     expect(completePeriodIssues({ ...EMPTY_PERIOD_REFLECTION, focus: 'Run more' })).toEqual([]);
+  });
+});
+
+describe('periodicReviewOf', () => {
+  const stats = buildPeriodStats([], [], [], [], [], {
+    today: '2026-12-05',
+    kind: 'monthly',
+    period: '2026-11',
+  });
+
+  it('is an empty draft with the given stats when nothing was saved', () => {
+    const review = periodicReviewOf('monthly', '2026-11', null, stats, '2026-12-05');
+    expect(PeriodicReviewSchema.parse(review)).toEqual(review);
+    expect(review).toMatchObject({
+      from: '2026-11-01',
+      to: '2026-11-30',
+      inProgress: false,
+      status: 'draft',
+      reflection: EMPTY_PERIOD_REFLECTION,
+      completedAt: null,
+      updatedAt: null,
+    });
+  });
+
+  it('is in progress up to and on the last day of the period', () => {
+    expect(periodicReviewOf('monthly', '2026-11', null, stats, '2026-11-30').inProgress).toBe(true);
+    expect(periodicReviewOf('annual', '2026', null, stats, '2026-12-05').inProgress).toBe(true);
+  });
+
+  it('shows the saved reflection and status', () => {
+    const saved = {
+      status: 'completed' as const,
+      reflection: { ...EMPTY_PERIOD_REFLECTION, focus: 'Run before work' },
+      completedAt: '2026-12-02T08:00:00.000Z',
+      updatedAt: '2026-12-02T08:00:00.000Z',
+    };
+    expect(periodicReviewOf('monthly', '2026-11', saved, stats, '2026-12-05')).toMatchObject(saved);
+  });
+});
+
+describe('periodStatsToShow', () => {
+  const frozen = { previousRate: 0.5 } as PeriodStats;
+  const live = { previousRate: 0.9 } as PeriodStats;
+
+  it('shows the frozen stats of a completed review, without building live ones', () => {
+    let built = false;
+    const build = () => {
+      built = true;
+      return live;
+    };
+    expect(periodStatsToShow({ status: 'completed', stats: frozen }, build)).toBe(frozen);
+    expect(built).toBe(false);
+  });
+
+  it('shows live stats for a draft or a review never saved', () => {
+    expect(periodStatsToShow({ status: 'draft', stats: null }, () => live)).toBe(live);
+    expect(periodStatsToShow(undefined, () => live)).toBe(live);
   });
 });

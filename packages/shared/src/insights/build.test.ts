@@ -4,7 +4,9 @@ import { plan, PLAN_ID, slip } from '../slip-ups/fixtures.test-utils.js';
 import { log, trackedHabit } from '../tracker/fixtures.test-utils.js';
 import {
   buildInsights,
+  buildWindowInsights,
   dayPartExtremes,
+  insightsWindowStart,
   MIN_DAY_PART_PERIODS,
   MIN_WEEKDAY_DUE,
   weekdayExtremes,
@@ -101,6 +103,33 @@ describe('buildInsights', () => {
     expect(insights.overall.rate).toBeNull();
     expect(insights.weeks).toEqual([]);
     expect(insights.bestWeekday).toBeNull();
+  });
+});
+
+describe('buildWindowInsights', () => {
+  it('reads only the rows from the window’s first day on, exactly as the API does', () => {
+    const weekly = trackedHabit({
+      startDate: '2026-10-26',
+      schedule: { type: 'timesPerWeek', times: 3 },
+    });
+    // Done Mon 2 – Wed 4 Nov; 30 days up to Fri 4 Dec start on Thu 5 Nov, mid-week.
+    const entries = log('2026-10-26', '.......ddd');
+    const slips = [slip('2026-11-04'), slip('2026-11-10')];
+    const window = { today: '2026-12-04', days: 30 };
+    const from = insightsWindowStart(window.today, window.days);
+    expect(from).toBe('2026-11-05');
+
+    // The API fetches only the rows from `from` on.
+    const fromApi = buildInsights(
+      [weekly],
+      entries.filter((e) => e.date >= from),
+      slips.filter((s) => s.date >= from),
+      [],
+      window,
+    );
+    const onDevice = buildWindowInsights([weekly], entries, slips, [], window);
+    expect(onDevice).toEqual(fromApi);
+    expect(onDevice.overall.slips).toBe(1);
   });
 });
 

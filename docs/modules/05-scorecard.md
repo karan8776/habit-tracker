@@ -14,7 +14,7 @@
 
 ## 2. Rules
 - The scorecard belongs to one user; another user's items are a `404`.
-- It is **online only**: changes use `useMutation` and are disabled offline ("Available when online"). The last loaded list stays readable.
+- It works **offline**: changes go through the outbox (`scorecard.create|update|delete`), show at once and are sent when back online. The 60-item limit is checked on the device too, so a change made offline isn't refused later for it.
 - It is not part of the export file (yet).
 
 ## 3. Screen

@@ -18,7 +18,7 @@ Like the Scorecard, it's an **awareness exercise**, not a tracker: nothing is sc
 
 ## 2. Rules
 - The audit belongs to one user. Another user's space or cue is a `404`.
-- **Online only:** changes use `useMutation` and are disabled offline ("Available when online"). The last loaded audit stays readable.
+- **Works offline:** changes go through the outbox (`environment.space.*`, `environment.cue.*`), show at once and are sent in order when back online (a space created offline is sent before its cues).
 - Not in the export file (like the Scorecard).
 - Nothing links a cue to a habit made from it: the Designer copies the text.
 
