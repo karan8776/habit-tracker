@@ -125,8 +125,9 @@ describe('Today', () => {
     expect(within(items[0]!).getByText('7:00 · the park')).toBeInTheDocument();
     expect(screen.getByText('0 of 3 done today')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
-    // All of the user's check-ins, from the earliest start date.
-    expect(api.callsTo('GET /entries')[0]!.query.get('from')).toBe('2026-11-02');
+    // Everything comes in one pull (full sync), the first one without a cursor.
+    expect(api.callsTo('GET /sync/pull')[0]!.query.get('cursor')).toBeNull();
+    expect(api.callsTo('GET /entries')).toHaveLength(0);
   });
 
   it('done is one tap: it shows at once, with the streak and the identity vote, and can be undone', async () => {
@@ -526,16 +527,19 @@ describe('Gestures (docs/08-mobile-app-experience.md §4.2, UX-5)', () => {
     const { api } = setup();
     renderApp('/');
     await todayList();
-    const fetched = api.callsTo('GET /entries').length;
+    const fetched = api.callsTo('GET /sync/pull').length;
 
     pullDown(40); // not far enough: nothing happens
     await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(screen.queryByText('Synced', { selector: '.sr-only' })).not.toBeInTheDocument();
-    expect(api.callsTo('GET /entries')).toHaveLength(fetched);
+    expect(api.callsTo('GET /sync/pull')).toHaveLength(fetched);
 
     pullDown(160);
     expect(await screen.findByText('Synced', { selector: '.sr-only' })).toBeInTheDocument();
-    expect(api.callsTo('GET /entries').length).toBeGreaterThan(fetched);
+    // The next pull sends the previous pull's cursor: only the changes since come back.
+    const pulls = api.callsTo('GET /sync/pull');
+    expect(pulls.length).toBeGreaterThan(fetched);
+    expect(pulls.at(-1)!.query.get('cursor')).not.toBeNull();
   });
 
   it('pull to refresh offline says what it shows instead', async () => {

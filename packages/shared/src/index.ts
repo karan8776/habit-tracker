@@ -9,5 +9,6 @@ export * from './periodic-review/index.js';
 export * from './reminders/index.js';
 export * from './scorecard/index.js';
 export * from './slip-ups/index.js';
+export * from './sync/index.js';
 export * from './tracker/index.js';
 export * from './weekly-review/index.js';

@@ -3,20 +3,18 @@ import {
   type HabitAction,
   type HabitChanges,
   type HabitInput,
-  HabitListResponseSchema,
   type Identity,
   type IdentityInput,
-  IdentityListResponseSchema,
   type IdentityPatch,
   sortHabits,
   toLocalDate,
 } from '@habit/shared';
-import { queryOptions, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { apiRequest } from './client';
 import { queryKeys } from './query-keys';
-import type { Outbox } from './sync/outbox';
+import type {} from './sync/outbox';
 import { useOutbox } from './sync/outbox-context';
+import { useSync } from './sync/sync-context';
 import { OutboxKind } from './sync/operations';
 
 /*
@@ -27,34 +25,16 @@ import { OutboxKind } from './sync/operations';
 
 /** Every identity, oldest first. */
 export function useIdentities() {
-  const outbox = useOutbox();
-  return useQuery({
-    queryKey: queryKeys.identities,
-    queryFn: async ({ signal }) =>
-      outbox.withPendingChanges(
-        queryKeys.identities,
-        (await apiRequest('/identities', IdentityListResponseSchema, { signal })).items,
-      ),
-  });
+  const sync = useSync();
+  return useQuery(sync.query<Identity[]>(queryKeys.identities));
 }
 
 const sorted = (habits: Habit[]) => sortHabits(habits);
 
-/** The habits query, also used where another query needs the habits first (check-ins). */
-export const habitsQuery = (outbox: Outbox) =>
-  queryOptions({
-    queryKey: queryKeys.habits,
-    queryFn: async ({ signal }) =>
-      outbox.withPendingChanges(
-        queryKeys.habits,
-        (await apiRequest('/habits', HabitListResponseSchema, { signal })).items,
-      ),
-  });
-
 /** Every habit (all statuses), in display order. */
 export function useHabits() {
-  const outbox = useOutbox();
-  return useQuery({ ...habitsQuery(outbox), select: sorted });
+  const sync = useSync();
+  return useQuery({ ...sync.query<Habit[]>(queryKeys.habits), select: sorted });
 }
 
 /** One habit, from the list (so it is there offline and after an optimistic create). */

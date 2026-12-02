@@ -473,7 +473,7 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 ## Phase 8 · Optional future
 - [x] **Offline everywhere** (December 2026): the Phase 7 screens work offline too (Scorecard, Habit Contract and Environment audit through the outbox; Insights and a monthly or annual review's stats computed on the device; review drafts queued), and the browser is asked to keep the app's data on the device. Only signing in, completing a review, import / export and the account settings still need a connection
 - [ ] **Real-time updates** with Server-Sent Events (other open devices update instantly)
-- [ ] **Full offline-first sync** (`/sync/pull` + `/sync/push` with cursors) for long offline use
+- [x] **Full offline-first sync** (December 2026): `GET /sync/pull?cursor=` returns what changed and what was deleted since the last pull; the device keeps a copy of everything, every screen is filled from it, and the cache never expires. Writes stay in the outbox (a batched `/sync/push` wasn't needed)
 - [ ] Google sign-in
 - [ ] Native apps (Capacitor or React Native) using the same API
 - [ ] AI coach: suggests designs, if-then plans and review insights from your data
@@ -485,7 +485,15 @@ Each story is **one branch and one PR** (an exception to "one PR per phase": the
 - **Monthly and annual reviews:** `GET /periodic-reviews` now lists each saved review whole (reflection, and the frozen stats of a completed one), so the device keeps them all like the weekly reviews. `periodicReviewOf()` and `periodStatsToShow()` (shared) build one review the same way on the API and the device. Completing stays online only, as for the weekly review.
 - **The screens that now queue changes show the sync status** (`ScreenHeader sync`), so "Offline · 3 changes waiting" and a change that couldn't be saved are visible there.
 - **Persistent storage:** once signed in, `keepDataOnDevice()` calls `navigator.storage.persist()`. Chrome, Edge and Safari decide without asking; Firefox may ask the person.
-- **Still online only:** signing up, logging in and resetting a password; completing a review; import and export; account settings. A screen also needs to have loaded its data once while online. A long time offline is Phase 8's full sync.
+- **Still online only:** signing up, logging in and resetting a password; completing a review; import and export; account settings. A screen also needs to have loaded its data once while online. A long time offline is Phase 8's full sync *(done: see below)*.
+
+**Notes from Full offline-first sync**
+- **Shared:** `SyncPullResponseSchema`, `syncKeys` (each collection's natural key: what a deletion names and what records merge by, e.g. `habitId:date` for a check-in, so two devices' check-ins for one day are one record), and `applySyncPull()`, the pure merge (idempotent, tested).
+- **Deletions are recorded by triggers** (migration `sync_tombstones`): `AFTER DELETE` on the 11 synced tables writes a tombstone with the sync key, and `AFTER INSERT` of the same key removes it. No existing endpoint changed, and cascades and imports are covered. Kept 180 days; an older cursor gets everything again.
+- **The cursor overlaps by 60 s** so a change committed during a pull (or stamped by a server with a slow clock) isn't missed; merging by key makes repeats harmless. Reads are one `REPEATABLE READ` transaction.
+- **Web:** `SyncClient` (`api/sync/pull.ts`) keeps the server's copy under `['sync']`, separate from what the screens show, so a change the server refused can't linger, and unsent changes are re-applied on top after every pull. One driver query (mounted by `AuthProvider` while signed in) pulls on start, focus, reconnect and every 60 s; the collection queries never fetch on their own, and when invalidated they ask for a pull. Pulls never overlap, and one asked for during another gets a fresh pull afterwards.
+- **The persisted cache no longer expires** (it did after 30 days). A device offline longer than the 30-day session still opens with everything and keeps queuing; it asks to log in once online.
+- **Tests:** the fake API in web tests builds `GET /sync/pull` from its list routes (always `full`), so existing tests and their overrides keep working; `pull.test.ts` covers deltas, coalescing and unsent changes; the e2e test adds a behaviour on a laptop, sees it reach the phone's saved copy, opens it offline on a screen the phone never opened, then syncs a removal.
 
 ---
 

@@ -50,6 +50,7 @@ model User {
   scorecardItems    ScorecardItem[]
   environmentSpaces EnvironmentSpace[]
   environmentCues   EnvironmentCue[]
+  syncTombstones    SyncTombstone[]
 
   @@map("users")
 }
@@ -243,6 +244,7 @@ model HabitEntry {
 
   @@unique([habitId, date])
   @@index([userId, date])
+  @@index([userId, updatedAt])
   @@map("habit_entries")
 }
 
@@ -453,4 +455,22 @@ model PeriodicReview {
 
   @@unique([userId, kind, period])
   @@map("periodic_reviews")
+}
+
+// ---------- Phase 8: Full offline-first sync (docs/06-api-and-sync.md §5) ----------
+
+/// A record deleted from a synced table, so `GET /sync/pull` can tell devices to remove it.
+/// Written by database triggers (migration `sync_tombstones`), never by the app: every delete,
+/// cascades included, is recorded, and re-creating the record removes its tombstone. `key` is the
+/// record's sync key (`syncKeys` in @habit/shared). Kept for SYNC_TOMBSTONE_RETENTION_DAYS.
+model SyncTombstone {
+  userId     String   @map("user_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection String
+  key        String
+  deletedAt  DateTime @default(now()) @map("deleted_at") @db.Timestamptz(3)
+
+  @@id([userId, collection, key])
+  @@index([userId, deletedAt])
+  @@map("sync_tombstones")
 }

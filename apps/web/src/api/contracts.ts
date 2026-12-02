@@ -1,9 +1,9 @@
-import { type ContractData, ContractListResponseSchema } from '@habit/shared';
+import { type ContractData, type HabitContract } from '@habit/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { apiRequest } from './client';
 import { queryKeys } from './query-keys';
 import { useOutbox } from './sync/outbox-context';
+import { useSync } from './sync/sync-context';
 import { OutboxKind } from './sync/operations';
 
 /*
@@ -13,15 +13,8 @@ import { OutboxKind } from './sync/operations';
 
 /** Every contract of the user. */
 export function useContracts() {
-  const outbox = useOutbox();
-  return useQuery({
-    queryKey: queryKeys.contracts,
-    queryFn: async ({ signal }) =>
-      outbox.withPendingChanges(
-        queryKeys.contracts,
-        (await apiRequest('/contracts', ContractListResponseSchema, { signal })).items,
-      ),
-  });
+  const sync = useSync();
+  return useQuery(sync.query<HabitContract[]>(queryKeys.contracts));
 }
 
 const warn = (error: unknown) => console.warn('Could not queue the contract change', error);
