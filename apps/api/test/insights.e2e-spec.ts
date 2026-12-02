@@ -4,7 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from './create-test-app.js';
 import { API, bearer, registerUser, type TestDevice } from './helpers/auth.js';
-import { buildHabitBody, createHabit, daysAgo } from './helpers/designer.js';
+import { breakHabitBody, buildHabitBody, createHabit, daysAgo } from './helpers/designer.js';
 import { createPlan, logSlip } from './helpers/slip-ups.js';
 import { checkIn } from './helpers/tracker.js';
 
@@ -108,6 +108,55 @@ describe('Insights', () => {
         worked: 1,
       }),
     ]);
+  });
+
+  describe('time of day (IN-7)', () => {
+    /** A daily check habit planned for `time`, started 10 days ago so every day is settled. */
+    const plannedAt = (time: string) =>
+      dailyCheck({
+        startDate: daysAgo(10),
+        design: {
+          obvious: {
+            implementationIntention: { behavior: 'do it', time, location: 'at home' },
+            environmentCue: 'A cue',
+          },
+          easy: { twoMinuteVersion: 'Two minutes' },
+        },
+      });
+
+    it('groups habits by their planned time and names the strongest and hardest part', async () => {
+      const device = await registerUser(app);
+      const morning = await createHabit(app, device, plannedAt('07:00'));
+      const evening = await createHabit(app, device, plannedAt('21:00'));
+      const breaking = await createHabit(app, device, breakHabitBody({ startDate: daysAgo(10) }));
+      for (let ago = 10; ago >= 1; ago--) {
+        await checkIn(app, device, morning.id, daysAgo(ago), { status: 'done' });
+        await checkIn(app, device, evening.id, daysAgo(ago), {
+          status: ago <= 3 ? 'done' : 'missed',
+        });
+      }
+
+      const result = await insights(device, '?days=30');
+      expect(result.dayParts.map((part) => part.part)).toEqual(['morning', 'afternoon', 'evening']);
+      expect(result.dayParts[0]).toMatchObject({ rate: 1, periods: 10, due: 10, completed: 10 });
+      expect(result.dayParts[1]).toMatchObject({ rate: null, periods: 0 });
+      expect(result.dayParts[2]).toMatchObject({ rate: 0.3, periods: 10, completed: 3 });
+      expect(result.bestDayPart).toBe('morning');
+      expect(result.worstDayPart).toBe('evening');
+      // The habit being broken has no planned time: it counts in the totals, not in any part.
+      expect(result.habits.map((habit) => habit.habitId)).toContain(breaking.id);
+      expect(result.dayParts.reduce((sum, part) => sum + part.periods, 0)).toBe(20);
+    });
+
+    it('is empty for a user with no timed habit, and never uses another user’s habits', async () => {
+      const alice = await registerUser(app);
+      await createHabit(app, alice, plannedAt('07:00'));
+      const bob = await registerUser(app);
+      const result = await insights(bob);
+      expect(result.dayParts.every((part) => part.periods === 0 && part.rate === null)).toBe(true);
+      expect(result.bestDayPart).toBeNull();
+      expect(result.worstDayPart).toBeNull();
+    });
   });
 
   it('only uses the window asked for', async () => {

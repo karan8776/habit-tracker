@@ -1,5 +1,11 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { addDays, ApiErrorBodySchema, HabitListResponseSchema, weekRange } from '@habit/shared';
+import {
+  addDays,
+  ApiErrorBodySchema,
+  HabitListResponseSchema,
+  WeeklyReviewSchema,
+  weekRange,
+} from '@habit/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp } from './create-test-app.js';
@@ -226,7 +232,13 @@ describe('Weekly Review', () => {
       expect(completed.body.habitStats).toHaveLength(6);
       expect(completed.body.decisions).toEqual(
         expect.arrayContaining([
-          { habitId: redesign.id, decision: 'redesign', lawToFix: 'easy', note: null },
+          {
+            habitId: redesign.id,
+            decision: 'redesign',
+            lawToFix: 'easy',
+            note: null,
+            enjoyment: null,
+          },
         ]),
       );
 
@@ -328,6 +340,138 @@ describe('Weekly Review', () => {
           .sort()
           .reverse(),
       );
+    });
+  });
+
+  describe('how it felt (enjoyment, WR-11)', () => {
+    /** A steady habit (6 of 7 settled days): the Goldilocks rules say "keep". */
+    async function steadyHabit(device: TestDevice, week: { start: string }) {
+      const habit = await createHabit(app, device, dailyCheck());
+      const statuses = ['done', 'done', 'done', 'done', 'done', 'minimum', 'missed'];
+      for (let i = 0; i < 7; i++) {
+        await checkIn(app, device, habit.id, addDays(week.start, i), { status: statuses[i] });
+      }
+      return habit;
+    }
+    const previousWeekOf = (week: { start: string }) => weekRange(addDays(week.start, -7), 1);
+
+    /** Answers "how it felt" for one habit in a week's review, completing it if asked. */
+    async function answer(
+      device: TestDevice,
+      week: { start: string },
+      habitId: string,
+      enjoyment: string | null,
+      complete: boolean,
+    ) {
+      const draft = await saveDraft(app, device, week.start, {
+        decisions: [{ habitId, decision: 'keep', enjoyment }],
+      });
+      if (!complete) return draft;
+      const res = await completeReview(
+        app,
+        device,
+        week.start,
+        {
+          decisions: [{ habitId, decision: 'keep', enjoyment }],
+          focusNextWeek: 'Keep going',
+          today: today(),
+        },
+        draft.version,
+      ).expect(200);
+      return WeeklyReviewSchema.parse(res.body);
+    }
+
+    it('saves the answer in the draft, and reads one saved without it as not answered', async () => {
+      const device = await registerUser(app);
+      const week = lastFullWeek();
+      const habit = await steadyHabit(device, week);
+
+      const saved = await answer(device, week, habit.id, 'enjoyable', false);
+      expect(saved.decisions).toEqual([expect.objectContaining({ enjoyment: 'enjoyable' })]);
+
+      const other = lastFullWeek();
+      const bare = await saveDraft(app, device, addDays(other.start, -14), {
+        decisions: [{ habitId: habit.id, decision: 'keep' }],
+      });
+      expect(bare.decisions[0]?.enjoyment).toBeNull();
+    });
+
+    it('rejects an unknown answer (400)', async () => {
+      const device = await registerUser(app);
+      const week = lastFullWeek();
+      const habit = await steadyHabit(device, week);
+      const res = await putDraft(app, device, week.start, {
+        decisions: [{ habitId: habit.id, decision: 'keep', enjoyment: 'amazing' }],
+      });
+      expect(res.status).toBe(400);
+    });
+
+    it('freezes the answer when the review is completed', async () => {
+      const device = await registerUser(app);
+      const week = lastFullWeek();
+      const habit = await steadyHabit(device, week);
+      const completed = await answer(device, week, habit.id, 'chore', true);
+      expect(completed.status).toBe('completed');
+      expect((await getReview(app, device, week.start)).decisions[0]?.enjoyment).toBe('chore');
+    });
+
+    it('suggests redesign → attractive after a chore this week and in last week’s completed review', async () => {
+      const device = await registerUser(app);
+      const week = lastFullWeek();
+      const habit = await steadyHabit(device, week);
+      await answer(device, previousWeekOf(week), habit.id, 'chore', true);
+      await answer(device, week, habit.id, 'chore', false);
+
+      const preview = await previewReview(app, device, week.start);
+      expect(preview.suggestions[0]).toMatchObject({
+        habitId: habit.id,
+        decision: 'redesign',
+        lawToFix: 'attractive',
+      });
+    });
+
+    it('keeps when it felt like a chore only this week, or only last week', async () => {
+      const device = await registerUser(app);
+      const week = lastFullWeek();
+      const habit = await steadyHabit(device, week);
+      await answer(device, week, habit.id, 'chore', false);
+      expect((await previewReview(app, device, week.start)).suggestions[0]?.decision).toBe('keep');
+
+      await answer(device, previousWeekOf(week), habit.id, 'chore', true);
+      await saveDraft(
+        app,
+        device,
+        week.start,
+        { decisions: [{ habitId: habit.id, decision: 'keep', enjoyment: 'ok' }] },
+        1,
+      );
+      expect((await previewReview(app, device, week.start)).suggestions[0]?.decision).toBe('keep');
+    });
+
+    it('ignores last week’s answer while that review is still only a draft', async () => {
+      const device = await registerUser(app);
+      const week = lastFullWeek();
+      const habit = await steadyHabit(device, week);
+      await answer(device, previousWeekOf(week), habit.id, 'chore', false);
+      await answer(device, week, habit.id, 'chore', false);
+      expect((await previewReview(app, device, week.start)).suggestions[0]?.decision).toBe('keep');
+    });
+
+    it('never uses another user’s answers (user isolation)', async () => {
+      const alice = await registerUser(app);
+      const week = lastFullWeek();
+      const alicesHabit = await steadyHabit(alice, week);
+      await answer(alice, previousWeekOf(week), alicesHabit.id, 'chore', true);
+      await answer(alice, week, alicesHabit.id, 'chore', false);
+
+      const bob = await registerUser(app);
+      const bobsHabit = await steadyHabit(bob, week);
+      const bobs = await previewReview(app, bob, week.start);
+      expect(bobs.suggestions).toEqual([
+        expect.objectContaining({ habitId: bobsHabit.id, decision: 'keep' }),
+      ]);
+      const alices = await previewReview(app, alice, week.start);
+      expect(alices.suggestions[0]).toMatchObject({ decision: 'redesign', lawToFix: 'attractive' });
     });
   });
 

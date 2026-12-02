@@ -2,8 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { HABIT_ID } from '../designer/fixtures.test-utils.js';
 import { plan, PLAN_ID, slip } from '../slip-ups/fixtures.test-utils.js';
 import { log, trackedHabit } from '../tracker/fixtures.test-utils.js';
-import { buildInsights, MIN_WEEKDAY_DUE, weekdayExtremes } from './build.js';
-import { InsightsQuerySchema, InsightsSchema } from './schemas.js';
+import {
+  buildInsights,
+  dayPartExtremes,
+  MIN_DAY_PART_PERIODS,
+  MIN_WEEKDAY_DUE,
+  weekdayExtremes,
+} from './build.js';
+import {
+  EMPTY_DAY_PARTS,
+  type InsightDayPart,
+  InsightsQuerySchema,
+  InsightsSchema,
+} from './schemas.js';
 
 const TODAY = '2026-12-01'; // a Tuesday; weeks start on Monday
 const habit = trackedHabit({ startDate: '2026-11-02' });
@@ -105,6 +116,180 @@ describe('weekdayExtremes', () => {
     expect(weekdayExtremes([day(1, 1, 3), day(2, 0, 3)])).toEqual({ best: null, worst: null });
     expect(weekdayExtremes([day(1, 1), day(2, 1)])).toEqual({ best: null, worst: null });
     expect(weekdayExtremes([day(1, 1), day(2, 0.5), day(3, 0.25)])).toEqual({ best: 1, worst: 3 });
+  });
+});
+
+const MORNING_ID = '00000000-0000-4000-8000-0000000000a1';
+const AFTERNOON_ID = '00000000-0000-4000-8000-0000000000a2';
+const EVENING_ID = '00000000-0000-4000-8000-0000000000a3';
+
+/** A daily build habit planned for `time`, with its own id so each gets its own check-ins. */
+const plannedAt = (id: string, time: string, startDate = '2026-11-02') => {
+  const base = trackedHabit({ id, startDate });
+  const intention = base.design.obvious.implementationIntention!;
+  return {
+    ...base,
+    design: {
+      ...base.design,
+      obvious: { ...base.design.obvious, implementationIntention: { ...intention, time } },
+    },
+  };
+};
+
+describe('buildInsights · time of day (IN-7)', () => {
+  // Four settled weeks, Mon 2 Nov – Sun 29 Nov (today is Mon 30 Nov, so all 28 days are settled).
+  const today = '2026-11-30';
+  const run = (
+    habits: Parameters<typeof buildInsights>[0],
+    entries: Parameters<typeof buildInsights>[1],
+  ) => buildInsights(habits, entries, [], [], { today, days: 30 });
+  const part = (insights: ReturnType<typeof run>, name: string) =>
+    insights.dayParts.find((p) => p.part === name)!;
+
+  it('groups each build habit by its planned time, and finds the strongest and hardest part', () => {
+    const insights = run(
+      [
+        plannedAt(MORNING_ID, '07:00'),
+        plannedAt(AFTERNOON_ID, '14:30'),
+        plannedAt(EVENING_ID, '21:00'),
+      ],
+      [
+        ...log('2026-11-02', 'd'.repeat(28), MORNING_ID),
+        ...log('2026-11-02', 'dx'.repeat(14), AFTERNOON_ID),
+        ...log('2026-11-02', 'xxxd'.repeat(7), EVENING_ID),
+      ],
+    );
+    expect(InsightsSchema.parse(insights)).toEqual(insights);
+    expect(insights.dayParts.map((p) => p.part)).toEqual(['morning', 'afternoon', 'evening']);
+    expect(part(insights, 'morning')).toMatchObject({
+      rate: 1,
+      due: 28,
+      completed: 28,
+      periods: 28,
+    });
+    expect(part(insights, 'afternoon')).toMatchObject({ rate: 0.5, due: 28, completed: 14 });
+    expect(part(insights, 'evening')).toMatchObject({ rate: 0.25, due: 28, completed: 7 });
+    expect(insights.bestDayPart).toBe('morning');
+    expect(insights.worstDayPart).toBe('evening');
+  });
+
+  it('uses the same boundaries as Today: 12:00 starts the afternoon, 17:00 the evening', () => {
+    const at = (id: string, time: string) =>
+      [plannedAt(id, time), log('2026-11-02', 'd'.repeat(5), id)] as const;
+    const [a, aLog] = at(MORNING_ID, '11:59');
+    const [b, bLog] = at(AFTERNOON_ID, '12:00');
+    const [c, cLog] = at(EVENING_ID, '17:00');
+    const insights = run([a, b, c], [...aLog, ...bLog, ...cLog]);
+    // Each habit lands in exactly one part (28 settled days each, none counted twice).
+    expect(insights.dayParts.map((p) => [p.part, p.periods])).toEqual([
+      ['morning', 28],
+      ['afternoon', 28],
+      ['evening', 28],
+    ]);
+  });
+
+  it('does not count a habit you are breaking', () => {
+    const breaking = { ...plannedAt(MORNING_ID, '07:00'), kind: 'break' as const };
+    const insights = run([breaking], log('2026-11-02', 'd'.repeat(28), MORNING_ID));
+    expect(insights.dayParts).toEqual(EMPTY_DAY_PARTS);
+    expect(insights.overall.due).toBe(28); // …but it still counts everywhere else
+  });
+
+  it('counts a "times per week" habit once per settled week', () => {
+    const weekly = {
+      ...plannedAt(MORNING_ID, '07:00'),
+      schedule: { type: 'timesPerWeek' as const, times: 3 },
+      scheduleHistory: [
+        { from: '2026-11-02', schedule: { type: 'timesPerWeek' as const, times: 3 } },
+      ],
+    };
+    const insights = run([weekly], log('2026-11-02', 'ddd....'.repeat(4), MORNING_ID));
+    expect(part(insights, 'morning')).toMatchObject({
+      rate: 1,
+      periods: 4,
+      due: 12,
+      completed: 12,
+    });
+  });
+
+  it('counts settled periods only: a pending today does not count', () => {
+    const insights = run(
+      [plannedAt(MORNING_ID, '07:00')],
+      log('2026-11-02', 'd'.repeat(28), MORNING_ID), // nothing logged for today, 30 Nov
+    );
+    expect(part(insights, 'morning').periods).toBe(28);
+  });
+
+  it('names no best or worst part while there is too little to compare', () => {
+    // The morning habit began three days ago: too little to call, so only one part can be compared.
+    const insights = run(
+      [plannedAt(MORNING_ID, '07:00', '2026-11-27'), plannedAt(EVENING_ID, '21:00')],
+      [...log('2026-11-27', 'ddd', MORNING_ID), ...log('2026-11-02', 'dx'.repeat(14), EVENING_ID)],
+    );
+    expect(part(insights, 'morning').periods).toBe(3);
+    expect(part(insights, 'evening').periods).toBe(28);
+    expect(insights.bestDayPart).toBeNull();
+    expect(insights.worstDayPart).toBeNull();
+  });
+
+  it('has an empty, valid answer without any habit', () => {
+    const insights = run([], []);
+    expect(insights.dayParts).toEqual(EMPTY_DAY_PARTS);
+    expect(insights.bestDayPart).toBeNull();
+  });
+});
+
+describe('dayPartExtremes', () => {
+  const partOf = (
+    name: InsightDayPart['part'],
+    rate: number | null,
+    periods = 10,
+  ): InsightDayPart => ({
+    part: name,
+    rate,
+    periods,
+    due: periods,
+    completed: rate === null ? 0 : Math.round(rate * periods),
+  });
+
+  it('compares only the parts with enough periods, so two are enough', () => {
+    expect(
+      dayPartExtremes([partOf('morning', 1), partOf('afternoon', 0, 0), partOf('evening', 0.5)]),
+    ).toEqual({ best: 'morning', worst: 'evening' });
+  });
+
+  it('needs at least four periods and a real difference', () => {
+    expect(MIN_DAY_PART_PERIODS).toBe(4);
+    expect(dayPartExtremes([partOf('morning', 1, 3), partOf('evening', 0, 10)])).toEqual({
+      best: null,
+      worst: null,
+    });
+    expect(dayPartExtremes([partOf('morning', 0.5), partOf('evening', 0.5)])).toEqual({
+      best: null,
+      worst: null,
+    });
+    expect(dayPartExtremes(EMPTY_DAY_PARTS)).toEqual({ best: null, worst: null });
+  });
+
+  it('breaks a tie between the best parts in day order', () => {
+    expect(
+      dayPartExtremes([partOf('morning', 1), partOf('afternoon', 1), partOf('evening', 0.2)]),
+    ).toEqual({ best: 'morning', worst: 'evening' });
+  });
+});
+
+describe('InsightsSchema · stored before IN-7', () => {
+  it('reads a frozen insights object without time of day as having none', () => {
+    const {
+      dayParts: _p,
+      bestDayPart: _b,
+      worstDayPart: _w,
+      ...old
+    } = buildInsights([], [], [], [], options);
+    const parsed = InsightsSchema.parse(old);
+    expect(parsed.dayParts).toEqual(EMPTY_DAY_PARTS);
+    expect(parsed.bestDayPart).toBeNull();
+    expect(parsed.worstDayPart).toBeNull();
   });
 });
 

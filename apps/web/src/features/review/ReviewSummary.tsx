@@ -8,7 +8,7 @@ import {
   type WeekRating,
 } from '@habit/shared';
 import type { ReactNode } from 'react';
-import { DECISION_LABELS } from './review-text';
+import { DECISION_LABELS, ENJOYMENT_LABELS } from './review-text';
 
 interface ReviewSummaryProps {
   habitStats: readonly HabitWeekStats[];
@@ -94,6 +94,11 @@ export function ReviewSummary({
                       habit &&
                       ` · ${LAW_TITLES[habit.kind][decision.lawToFix]}`}
                   </span>
+                  {decision.enjoyment && (
+                    <span className="basis-full text-xs text-ink-muted">
+                      It felt: {ENJOYMENT_LABELS[decision.enjoyment]}
+                    </span>
+                  )}
                 </li>
               );
             })}

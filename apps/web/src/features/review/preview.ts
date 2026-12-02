@@ -4,6 +4,7 @@ import {
   compareLocalDates,
   compareWithPreviousWeek,
   type DateRange,
+  type Enjoyment,
   type Habit,
   type HabitEntry,
   goldilocksSuggestion,
@@ -22,6 +23,19 @@ import {
  * offline too and never needs a request of its own.
  */
 
+/** How each habit felt, by habit id: this week's answers, and last week's completed review's. */
+export interface FeltByHabit {
+  thisWeek?: Readonly<Record<string, Enjoyment | null | undefined>>;
+  lastWeek?: Readonly<Record<string, Enjoyment | null | undefined>>;
+}
+
+/** The "how it felt" answers of a list of decisions, by habit id. */
+export function enjoymentByHabit(
+  decisions: readonly { habitId: string; enjoyment?: Enjoyment | null }[] | undefined,
+): Record<string, Enjoyment | null> {
+  return Object.fromEntries((decisions ?? []).map((d) => [d.habitId, d.enjoyment ?? null]));
+}
+
 const inRange = (date: LocalDate, range: DateRange) =>
   compareLocalDates(date, range.start) >= 0 && compareLocalDates(date, range.end) <= 0;
 
@@ -31,6 +45,7 @@ export function buildReviewPreview(
   slipUps: readonly SlipUp[],
   weekStart: LocalDate,
   { today, weekStartsOn }: { today: LocalDate; weekStartsOn: Weekday },
+  felt: FeltByHabit = {},
 ): ReviewPreview {
   const week = weekRange(weekStart, weekStartsOn);
   const previousWeek = weekRange(addDays(week.start, -7), weekStartsOn);
@@ -46,7 +61,10 @@ export function buildReviewPreview(
     );
     return {
       habitId: stats.habitId,
-      ...goldilocksSuggestion(stats, prior, slipPatterns(habitSlips)),
+      ...goldilocksSuggestion(stats, prior, slipPatterns(habitSlips), {
+        thisWeek: felt.thisWeek?.[stats.habitId],
+        lastWeek: felt.lastWeek?.[stats.habitId],
+      }),
     };
   });
 

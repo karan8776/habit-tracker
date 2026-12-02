@@ -220,7 +220,8 @@ interface WeeklyReview extends RecordMeta {
     lessons: string;
     identity: string;               // "Did my actions this week vote for who I want to be?"
   };
-  decisions: { habitId: ID; decision: HabitDecision; lawToFix?: Law; note?: string }[];
+  decisions: { habitId: ID; decision: HabitDecision; lawToFix?: Law; note?: string;
+               enjoyment?: 'chore' | 'ok' | 'enjoyable' }[];   // how the habit felt (Phase 7)
   focusNextWeek: string;            // one sentence
   weekRating?: 1 | 2 | 3 | 4 | 5;
   completedAt?: ISODateTime;
@@ -377,7 +378,7 @@ The number of completions across all habits linked to an identity. For break hab
 
 Thresholds are constants in `domain/review.ts` so they're easy to tune. The slip-up counts come from `slipPatterns()` (Phase 4).
 
-*Planned (Phase 7, [Weekly Review §10](modules/04-weekly-review.md#10-planned-how-it-felt-phase-7)):* when the rules above give **Keep** and the habit felt like "a chore" in this review and in the previous week's, suggest **Redesign → Attractive** instead. A **Level up** suggestion stays, with a note that a bit more challenge can make the habit interesting again.
+*How it felt (Phase 7, [Weekly Review §10](modules/04-weekly-review.md#10-how-it-felt-phase-7)):* when the rules above give **Keep** and the habit felt like "a chore" in this review and in the previous week's **completed** review, the suggestion is **Redesign → Attractive** instead. A **Level up** suggestion stays, with a note that a bit more challenge can make the habit interesting again. Scale down is unchanged, and so is the obstacle-category rule (a redesign suggestion still names a slip category that came up 3 times).
 
 ### 5.9 As implemented in Phase 3 (`packages/shared/src/tracker/`)
 - **One primitive.** `trackingPeriods(habit, entries, { today, weekStartsOn })` lists the periods the user is asked to show up for: each due day for `daily` / `specificDays`, each calendar week (aligned to `weekStartsOn`) for `timesPerWeek`. Streaks, never miss twice, consistency and recovery are all computed from it, so they never disagree. Each day uses the schedule that applied then, and paused (or archived) days are left out.

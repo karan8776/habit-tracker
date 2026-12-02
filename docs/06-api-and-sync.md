@@ -107,7 +107,7 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/reviews?limit=&cursor=` | History (newest first) |
-| GET | `/reviews/:weekStart/preview` | Live scoreboard + Goldilocks suggestions, computed server-side with the shared domain logic |
+| GET | `/reviews/:weekStart/preview` | Live scoreboard + Goldilocks suggestions, computed server-side with the shared domain logic. A suggestion can be `redesign` with `lawToFix: 'attractive'` and may carry a `note`: the "how it felt" answers come from this week's saved draft and last week's *completed* review |
 | GET | `/reviews/:weekStart` | Saved review (draft or completed) |
 | PUT | `/reviews/:weekStart` | Save the draft (`If-Match`, so the same draft open on two devices can't silently overwrite) |
 | POST | `/reviews/:weekStart/complete` | **One transaction**: freezes the snapshot, applies decisions to habits (level, target, status), marks the review completed |
@@ -164,7 +164,7 @@ Like the scorecard it is **online only** on the web app and isn't part of the ex
 |--------|------|---------|
 | GET | `/insights?days=` | The dashboard for the last `days` days, today included (`30`, `90` (default), `180` or `365`; anything else is `400 VALIDATION_FAILED`) |
 
-Read-only and always the caller's own data. The response (`InsightsSchema`) has `overall` (consistency, full vs minimum, `fullShare`, slips, the never-miss-twice `recoveryRate`), `weeks` (consistency per calendar week), `weekdays` (seven entries, Sunday = 0) with `bestWeekday` / `worstWeekday` (null until each weekday has at least 4 settled days and they differ), `habits` (one row each) and `plans` (used / worked, and each plan the slips named). Computed from the same `trackingPeriods()` as the Tracker, so only settled days count: today never does. **Online only** on the web.
+Read-only and always the caller's own data. The response (`InsightsSchema`) has `overall` (consistency, full vs minimum, `fullShare`, slips, the never-miss-twice `recoveryRate`), `weeks` (consistency per calendar week), `weekdays` (seven entries, Sunday = 0) with `bestWeekday` / `worstWeekday` (null until each weekday has at least 4 settled days and they differ), `dayParts` (morning, afternoon and evening, each with `rate`, `periods`, `due`, `completed`, by the build habit's planned time) with `bestDayPart` / `worstDayPart` (null until at least two parts have 4 settled periods and differ), `habits` (one row each) and `plans` (used / worked, and each plan the slips named). The three time-of-day fields have defaults, so a monthly or annual review frozen before they existed still reads. Computed from the same `trackingPeriods()` as the Tracker, so only settled days count: today never does. **Online only** on the web.
 
 ### 2.13 Monthly & annual reviews (Phase 7)
 | Method | Path | Purpose |

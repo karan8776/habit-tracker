@@ -46,7 +46,7 @@ Me first, using **one account on both my phone and my laptop, always in sync**. 
 James Clear's official workbook (Penguin, December 2025) turns the book into exercises. Compared with this app in December 2026:
 
 - **Already covered:** the Habits Scorecard, habit tracking, habit stacking, the Habit Contract, the monthly and annual reviews with the integrity report, and the Environment audit.
-- **Led to planned items** (Phase 7 in the [Roadmap](05-roadmap.md)): the Time and Energy Audit → time of day in [Insights](modules/07-insights.md) (IN-7). Plans for adapting habits as life changes → a "What changed?" step in the [monthly review](modules/08-periodic-review.md#5-planned-adapting-habits-to-life-changes-phase-7). The role of fun → "how it felt" in the [weekly review](modules/04-weekly-review.md#10-planned-how-it-felt-phase-7).
+- **Led to planned items** (Phase 7 in the [Roadmap](05-roadmap.md)): the Time and Energy Audit → time of day in [Insights](modules/07-insights.md) (IN-7). Plans for adapting habits as life changes → a "What changed?" step in the [monthly review](modules/08-periodic-review.md#5-planned-adapting-habits-to-life-changes-phase-7). The role of fun → "how it felt" in the [weekly review](modules/04-weekly-review.md#10-how-it-felt-phase-7).
 
 The comparison used the publisher's description and the workbook's table of contents, not its pages, so these designs are this app's own.
 

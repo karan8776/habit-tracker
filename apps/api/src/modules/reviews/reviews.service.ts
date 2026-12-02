@@ -11,6 +11,7 @@ import {
   goldilocksSuggestion,
   type LocalDate,
   type ReviewCompleteRequest,
+  type ReviewDecision,
   type ReviewDraftInput,
   type ReviewListQuery,
   type ReviewListResponse,
@@ -102,6 +103,17 @@ export class ReviewsService {
     const previous = buildWeekSnapshot(habits, entries, slipUps, previousWeek, options);
     const comparison = compareWithPreviousWeek(current.habitStats, previous.habitStats);
 
+    // "How it felt" (WR-11): this week's answers come from the saved draft (or review), last
+    // week's only from a *completed* review: a draft you never finished doesn't count.
+    const [thisRow, lastRow] = await Promise.all([
+      this.reviews.find(userId, week.start),
+      this.reviews.find(userId, previousWeek.start),
+    ]);
+    const thisWeekFelt = thisRow ? toReviewResponse(thisRow).decisions : [];
+    const lastWeekFelt = lastRow?.status === 'completed' ? toReviewResponse(lastRow).decisions : [];
+    const feltBy = (decisions: ReviewDecision[], habitId: string) =>
+      decisions.find((decision) => decision.habitId === habitId)?.enjoyment ?? null;
+
     const suggestions = current.habitStats.map((stats) => {
       const prior = previous.habitStats.find((p) => p.habitId === stats.habitId);
       const habitSlips = slipUps.filter(
@@ -109,7 +121,10 @@ export class ReviewsService {
       );
       return {
         habitId: stats.habitId,
-        ...goldilocksSuggestion(stats, prior, slipPatterns(habitSlips)),
+        ...goldilocksSuggestion(stats, prior, slipPatterns(habitSlips), {
+          thisWeek: feltBy(thisWeekFelt, stats.habitId),
+          lastWeek: feltBy(lastWeekFelt, stats.habitId),
+        }),
       };
     });
 

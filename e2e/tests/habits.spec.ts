@@ -6,6 +6,7 @@ import {
   range,
   scrollPageTo,
   seedAccount,
+  settledTop,
   syncStatus,
   touchDrag,
 } from './helpers.js';
@@ -139,6 +140,9 @@ test.describe('on a phone, with motion on', () => {
       if (request.method() === 'GET' && request.url().endsWith('/identities')) refetches++;
     });
 
+    // Cards still settling into place (the page just loaded) would move under the finger.
+    for (const name of ['Read', 'Run', 'Stretch']) await settledTop(card(page, name));
+
     // A quick drag without holding is a scroll, not a move.
     const stretch = await centreOf(card(page, 'Stretch').getByRole('link'));
     const readBox = (await card(page, 'Read').boundingBox())!;
@@ -147,6 +151,8 @@ test.describe('on a phone, with motion on', () => {
 
     // Held, then dragged below Stretch: Read lifts, the others make room, and it's saved once.
     // The finger goes down at the top of the page, which would otherwise be a pull to refresh.
+    await settledTop(card(page, 'Read'));
+    await settledTop(card(page, 'Stretch'));
     const read = await centreOf(card(page, 'Read').getByRole('link'));
     const stretchBox = (await card(page, 'Stretch').boundingBox())!;
     await touchDrag(
@@ -183,6 +189,10 @@ test.describe('on a phone, with motion on', () => {
 
     const item = (name: string) =>
       reader.getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) });
+    // Measure only once the scroll and the list have stopped moving: a position read mid-motion
+    // sends the finger to the wrong place.
+    await settledTop(item('Poems'));
+    await settledTop(item('News'));
     const poems = await centreOf(reader.getByRole('link', { name: 'Poems', exact: true }));
     const news = (await item('News').boundingBox())!;
     await touchDrag(page, poems, { x: poems.x, y: news.y + news.height * 0.7 }, 20, 30, () =>

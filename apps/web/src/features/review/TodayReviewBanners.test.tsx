@@ -69,7 +69,15 @@ describe('RedesignBanners', () => {
   it('links an active habit to the Designer at the law the review named', () => {
     const habit = testHabit();
     const review = testReview({
-      decisions: [{ habitId: habit.id, decision: 'redesign', lawToFix: 'attractive', note: null }],
+      decisions: [
+        {
+          habitId: habit.id,
+          decision: 'redesign',
+          lawToFix: 'attractive',
+          note: null,
+          enjoyment: null,
+        },
+      ],
     });
     renderInRouter(<RedesignBanners reviews={[review]} habits={[habit]} />);
     expect(screen.getByText(habit.name)).toBeInTheDocument();

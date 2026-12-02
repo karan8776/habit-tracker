@@ -21,7 +21,7 @@ A guided **10-minute weekly ritual**. Look at the facts (pre-filled), reflect br
 | WR-8 | set one focus for next week | I have a clear priority |
 | WR-9 | save a draft and resume later | I can review in two sittings |
 | WR-10 | browse past reviews | I can see my long-term journey |
-| WR-11 | *(planned, Phase 7)* say how each habit felt this week: a chore, OK or enjoyable | the suggestion notices a habit turning dull before I drop it ([§10](#10-planned-how-it-felt-phase-7)) |
+| WR-11 | say how each habit felt this week: a chore, OK or enjoyable | the suggestion notices a habit turning dull before I drop it ([§10](#10-how-it-felt-phase-7)) |
 
 ## 3. Wizard steps
 
@@ -30,7 +30,7 @@ A guided **10-minute weekly ritual**. Look at the facts (pre-filled), reflect br
 | 1 | **Scoreboard** | For each habit: due / done / minimum / skipped / missed, consistency %, recoveries, slip-ups. Total identity votes. Compared with last week (↑ ↓) | — |
 | 2 | **Wins** | "What went well? Which habit felt easiest?" | `reflection.wins` |
 | 3 | **Slips & patterns** | `slipPatterns` card: top categories, weekdays, weakest law, plan effectiveness. "What got in the way?" | `reflection.challenges` |
-| 4 | **Habit by habit** | One card per habit: stats + **suggested decision** (Goldilocks rules, [Data Model §5.8](../03-data-model.md#58-goldilocks-suggestion-used-by-the-weekly-review)). Choose: keep · level up · scale down · redesign (pick the law to fix) · pause · archive. Optional note | `decisions[]` |
+| 4 | **Habit by habit** | One card per habit: stats + **suggested decision** (Goldilocks rules, [Data Model §5.8](../03-data-model.md#58-goldilocks-suggestion-used-by-the-weekly-review)). Choose: keep · level up · scale down · redesign (pick the law to fix) · pause · archive. Optional note, and an optional **How did it feel?** (a chore · OK · enjoyable) | `decisions[]` |
 | 5 | **Identity check** | Votes per identity. "Did my actions vote for who I want to become? What would that person do next week?" | `reflection.identity` |
 | 6 | **Lessons & focus** | "One lesson from this week" · "My one focus for next week" · week rating 1–5 | `reflection.lessons`, `focusNextWeek`, `weekRating` |
 | 7 | **Summary & apply** | Read-only summary. **"Complete review"** applies the decisions | — |
@@ -55,7 +55,7 @@ All of this happens **server-side in one transaction** (`POST /reviews/:weekStar
 6. Target: completable in about 10 minutes. Prompts must stay short.
 
 ## 6. Domain functions (in `packages/shared`, run by the API, with unit tests)
-`weekRange(date, weekStartsOn)`, `buildWeekSnapshot(habits, entries, slipUps, week)`, `compareWithPreviousWeek`, `goldilocksSuggestion(habitStats, prevStats, slipPatterns)`, `applyDecision(habit, decision, params, today)`.
+`weekRange(date, weekStartsOn)`, `buildWeekSnapshot(habits, entries, slipUps, week)`, `compareWithPreviousWeek`, `goldilocksSuggestion(habitStats, prevStats, slipPatterns, enjoyment?)`, `applyDecision(habit, decision, params, today)`.
 
 ## 7. Components & API
 **API** ([06 §2.7](../06-api-and-sync.md#27-weekly-reviews-module-4)): `GET /reviews`, `GET /reviews/:weekStart/preview`, `GET/PUT /reviews/:weekStart`, `POST /reviews/:weekStart/complete`. Prisma table: `weekly_reviews` (`UNIQUE(user_id, week_start)`).
@@ -69,15 +69,19 @@ All of this happens **server-side in one transaction** (`POST /reviews/:weekStar
 - [x] Completing the review applies the decisions (level, target, status) correctly. *(`decisions.test.ts`, API integration tests, e2e `weekly-review.spec.ts`)*
 - [x] A completed review's snapshot doesn't change after the habit is edited. *(frozen at `complete()`; a completed review is immutable — API integration tests)*
 - [x] A draft survives reload, and I can complete a review for a past week. *(the draft is saved server-side through the outbox; e2e `weekly-review.spec.ts` resumes it on a second device, strictly harder than a reload on one, and for a week two weeks in the past)*
+- [x] A habit's "How did it feel?" answer is saved with its decision, survives resuming the draft on another device, and shows in the summary and on the finished review. *(`schemas.test.ts`, `ReviewWizardPage.test.tsx`, API integration tests, e2e `weekly-review.spec.ts`)*
+- [x] A steady habit that felt like a chore in this review and in the previous week's completed review gets **Redesign → Attractive** suggested; one chore week alone, or a previous week that is still a draft, doesn't. *(`goldilocks.test.ts`, `preview.test.ts`, API integration tests)*
 - [ ] The full review can be finished in ≤ 10 minutes in a test run. *(not yet timed by a person; the wizard is 7 short steps, mostly optional text)*
 
 ## 9. Later extensions
 Printing or exporting a review as PDF or Markdown.
 
-## 10. Planned: how it felt (Phase 7)
+## 10. How it felt (Phase 7)
 *Chapter 19: the greatest threat to success is boredom, not failure.* The Atomic Habits Workbook *(2025) adds material on the role of fun.*
 
-- **Asked in the review, not at check-in.** Step 4's card for each habit gets an optional **How did it feel?** row with three chips: A chore · OK · Enjoyable. It can be left empty. Asking at check-in would push it past 10 seconds.
-- **Stored with the decision** as `decisions[].enjoyment` (`'chore' | 'ok' | 'enjoyable'`, optional): in drafts and in the frozen review. Older reviews have none.
-- **One new Goldilocks rule** ([Data Model §5.8](../03-data-model.md#58-goldilocks-suggestion-used-by-the-weekly-review)): when the suggestion would be **keep** and the habit felt like a chore in this review *and* in the previous week's completed review, suggest **redesign → Attractive** instead: "It's felt like a chore two weeks running. Make it more attractive: a temptation bundle, a reframe or a new ritual." A **level-up** suggestion stays, and gets one more line when the habit felt like a chore: "Too easy can feel dull: a bit more challenge keeps it interesting." **Scale down** is unchanged.
-- `goldilocksSuggestion()` gains the two weeks' `enjoyment`, and its result can be `redesign` with `lawToFix: 'attractive'`. Unit tests cover each combination.
+- **Asked in the review, not at check-in.** Step 4's card for each habit has an optional **How did it feel?** row with three chips: A chore · OK · Enjoyable, and a **Clear answer** button (the chips are radio buttons, which can't be unticked). It can be left empty. Asking at check-in would push it past 10 seconds.
+- **Stored with the decision** as `decisions[].enjoyment` (`'chore' | 'ok' | 'enjoyable'`, optional): in drafts and in the frozen review. Older reviews have none, and read as `null`. The summary and the finished review show it under the decision ("It felt: A chore").
+- **One new Goldilocks rule** ([Data Model §5.8](../03-data-model.md#58-goldilocks-suggestion-used-by-the-weekly-review)): when the suggestion would be **keep** and the habit felt like a chore in this review *and* in the previous week's **completed** review, suggest **redesign → Attractive** instead: "It's felt like a chore two weeks running. Make it more attractive: a temptation bundle, a reframe or a new ritual." A **level-up** suggestion stays, and gets one more line (`note`) when the habit felt like a chore: "Too easy can feel dull: a bit more challenge keeps it interesting." **Scale down** is unchanged.
+- `goldilocksSuggestion()` takes the two weeks' `enjoyment` as an optional fourth argument, and its result can be `redesign` with `lawToFix: 'attractive'`. Unit tests cover each combination.
+- **The suggestion follows the answers, the decision doesn't.** Tapping "A chore" can change the suggestion while the card is open. The card then shows "Suggested: Redesign · Attractive" and a **Use suggestion** button, and never switches a decision that may already be the person's own choice. The web app recomputes the suggestions on the device (as it does for the scoreboard); `GET /reviews/:weekStart/preview` reads this week's saved draft and last week's completed review, and gives the same answer.
+- **Only a completed previous review counts.** A draft you never finished says nothing about last week. The previous week is the one right before `weekStart`, so changing `weekStartsOn` can leave one week without a "last week".

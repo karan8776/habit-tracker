@@ -10,35 +10,75 @@ import type { Habit } from '../designer/schemas.js';
 import { slipPatterns, type SlipFacts } from '../slip-ups/patterns.js';
 import type { ObstaclePlan, SlipUp } from '../slip-ups/schemas.js';
 import { isSettled, trackingPeriods, type TrackingPeriod } from '../tracker/periods.js';
+import { dayPartOf } from '../tracker/today.js';
 import type { TrackedHabit } from '../tracker/schedule.js';
 import type { EntryFacts } from '../tracker/schemas.js';
 import { recoveryFromPeriods } from '../tracker/stats.js';
-import type { Insights, InsightWeek, InsightWeekday } from './schemas.js';
+import {
+  INSIGHT_DAY_PARTS,
+  type InsightDayPart,
+  type InsightDayPartName,
+  type Insights,
+  type InsightWeek,
+  type InsightWeekday,
+} from './schemas.js';
 
 /** A weekday needs this many settled due days before it can be called best or worst. */
 export const MIN_WEEKDAY_DUE = 4;
 
-export type InsightHabitFacts = TrackedHabit & Pick<Habit, 'name'>;
+/** `design` holds the intention time that places a habit in a part of the day (IN-7). */
+export type InsightHabitFacts = TrackedHabit & Pick<Habit, 'name' | 'design'>;
 export type InsightSlipFacts = SlipFacts & Pick<SlipUp, 'habitId'>;
 export type InsightPlanFacts = Pick<
   ObstaclePlan,
   'id' | 'habitId' | 'category' | 'ifTrigger' | 'thenResponse'
 >;
 
+/** A part of the day needs this many settled periods before it can be called best or worst. */
+export const MIN_DAY_PART_PERIODS = 4;
+
 const rateOf = (completed: number, due: number) => (due === 0 ? null : completed / due);
+
+/** The first and last of items already sorted from best to worst, or none if they tie. */
+function extremes<T extends { rate: number | null }>(ranked: readonly T[]) {
+  const first = ranked[0];
+  const last = ranked.at(-1);
+  if (!first || !last || first.rate === last.rate) return { best: null, worst: null };
+  return { best: first, worst: last };
+}
 
 /** The weekday with the highest (`best`) or lowest (`worst`) rate, or null if it isn't clear. */
 export function weekdayExtremes(weekdays: readonly InsightWeekday[]): {
   best: Weekday | null;
   worst: Weekday | null;
 } {
-  const ranked = weekdays
-    .filter((day) => day.due >= MIN_WEEKDAY_DUE && day.rate !== null)
-    .sort((a, b) => b.rate! - a.rate! || a.weekday - b.weekday);
-  const first = ranked[0];
-  const last = ranked.at(-1);
-  if (!first || !last || first.rate === last.rate) return { best: null, worst: null };
-  return { best: first.weekday, worst: last.weekday };
+  const { best, worst } = extremes(
+    weekdays
+      .filter((day) => day.due >= MIN_WEEKDAY_DUE && day.rate !== null)
+      .sort((a, b) => b.rate! - a.rate! || a.weekday - b.weekday),
+  );
+  return { best: best?.weekday ?? null, worst: worst?.weekday ?? null };
+}
+
+/**
+ * The part of the day with the highest (`best`) or lowest (`worst`) rate (IN-7). Only parts with
+ * enough settled periods are compared, so a person with no afternoon habit still gets an answer
+ * from the other two; null while fewer than two can be told apart.
+ */
+export function dayPartExtremes(dayParts: readonly InsightDayPart[]): {
+  best: InsightDayPartName | null;
+  worst: InsightDayPartName | null;
+} {
+  const { best, worst } = extremes(
+    dayParts
+      .filter((part) => part.periods >= MIN_DAY_PART_PERIODS && part.rate !== null)
+      .sort(
+        (a, b) =>
+          b.rate! - a.rate! ||
+          INSIGHT_DAY_PARTS.indexOf(a.part) - INSIGHT_DAY_PARTS.indexOf(b.part),
+      ),
+  );
+  return { best: best?.part ?? null, worst: worst?.part ?? null };
 }
 
 /**
@@ -65,10 +105,18 @@ export function buildInsights(
   let recoveries = 0;
   const weekMap = new Map<LocalDate, { completed: number; due: number }>();
   const weekdayTotals = Array.from({ length: 7 }, () => ({ completed: 0, due: 0 }));
+  const dayPartTotals = new Map(
+    INSIGHT_DAY_PARTS.map((part) => [part, { completed: 0, due: 0, periods: 0 }]),
+  );
   const habitRows: Insights['habits'] = [];
   const slipsInWindow = slipUps.filter((slip) => inWindow(slip.date));
 
   for (const habit of habits) {
+    // A build habit's part of the day is its planned time, not when it was logged (IN-7). A habit
+    // you're breaking has no intention time, so it isn't placed.
+    const part =
+      habit.kind === 'build' ? dayPartOf(habit.design.obvious.implementationIntention?.time) : null;
+    const partTotal = part && part !== 'anytime' ? dayPartTotals.get(part) : undefined;
     const periods = trackingPeriods(habit, entries, options).filter(
       (period: TrackingPeriod) =>
         compareLocalDates(period.end, from) >= 0 && isSettled(period.status),
@@ -88,6 +136,12 @@ export function buildInsights(
       week.completed += done;
       week.due += period.target;
       weekMap.set(weekStart, week);
+
+      if (partTotal) {
+        partTotal.completed += done;
+        partTotal.due += period.target;
+        partTotal.periods += 1;
+      }
 
       if (period.kind === 'day') {
         const weekday = weekdayTotals[weekdayOf(period.start)]!;
@@ -127,6 +181,11 @@ export function buildInsights(
     completed: total.completed,
   }));
   const { best, worst } = weekdayExtremes(weekdays);
+  const dayParts: InsightDayPart[] = INSIGHT_DAY_PARTS.map((part) => {
+    const total = dayPartTotals.get(part)!;
+    return { part, rate: rateOf(total.completed, total.due), ...total };
+  });
+  const partExtremes = dayPartExtremes(dayParts);
 
   const patterns = slipPatterns(slipsInWindow);
   const planItems = patterns.byPlan.flatMap((usage) => {
@@ -165,6 +224,9 @@ export function buildInsights(
     weekdays,
     bestWeekday: best,
     worstWeekday: worst,
+    dayParts,
+    bestDayPart: partExtremes.best,
+    worstDayPart: partExtremes.worst,
     habits: habitRows,
     plans: {
       used: patterns.plans.used,

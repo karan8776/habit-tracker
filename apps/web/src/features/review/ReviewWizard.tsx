@@ -6,6 +6,7 @@ import {
   type Reflection,
   type ReviewCompleteRequest,
   type ReviewDecisionInput,
+  type ReviewPreview,
   reviewDecisionOf,
   completeReviewIssues,
   reviewDecisionIssues,
@@ -28,7 +29,7 @@ import { SlipPatternsCard } from '../slip-ups/SlipPatternsCard';
 import { defaultDecisionInput } from './decision-defaults';
 import { HabitDecisionCard } from './HabitDecisionCard';
 import { IdentityVotes } from './Scoreboard';
-import { buildReviewPreview } from './preview';
+import { buildReviewPreview, enjoymentByHabit } from './preview';
 import { ReviewSummary } from './ReviewSummary';
 import { Scoreboard } from './Scoreboard';
 
@@ -51,6 +52,23 @@ interface WizardState {
   weekRating: WeekRating | null;
 }
 
+/** The decision each habit starts with: its saved one, else the (pre-selected) suggestion. */
+function suggestedDecisions(
+  activeHabits: readonly Habit[],
+  preview: ReviewPreview,
+): Record<string, ReviewDecisionInput> {
+  const map: Record<string, ReviewDecisionInput> = {};
+  for (const stats of preview.habitStats) {
+    const habit = activeHabits.find((h) => h.id === stats.habitId);
+    const suggestion = preview.suggestions.find((s) => s.habitId === stats.habitId);
+    if (habit && suggestion)
+      map[habit.id] = defaultDecisionInput(habit, suggestion.decision, {
+        lawToFix: suggestion.lawToFix,
+      });
+  }
+  return map;
+}
+
 function initialState(
   activeHabits: readonly Habit[],
   suggested: Record<string, ReviewDecisionInput>,
@@ -60,8 +78,12 @@ function initialState(
   for (const habit of activeHabits) {
     const saved = existing?.decisions.find((d) => d.habitId === habit.id);
     decisions[habit.id] = saved
-      ? defaultDecisionInput(habit, saved.decision, saved.note, saved.lawToFix ?? undefined)
-      : (suggested[habit.id] ?? defaultDecisionInput(habit, 'keep', null));
+      ? defaultDecisionInput(habit, saved.decision, {
+          note: saved.note,
+          lawToFix: saved.lawToFix ?? undefined,
+          enjoyment: saved.enjoyment,
+        })
+      : (suggested[habit.id] ?? defaultDecisionInput(habit, 'keep'));
   }
   return {
     reflection: existing?.reflection ?? EMPTY_REFLECTION,
@@ -81,6 +103,8 @@ interface ReviewWizardProps {
   slipUps: readonly SlipUp[];
   /** The draft as it was when the wizard opened: seeds its fields, but is never re-read live. */
   existingReview: WeeklyReview | undefined;
+  /** The previous week's review, if it was completed: last week's "how it felt" (WR-11). */
+  previousReview?: WeeklyReview | undefined;
   onComplete: () => void;
 }
 
@@ -100,13 +124,24 @@ export function ReviewWizard({
   entries,
   slipUps,
   existingReview,
+  previousReview,
   onComplete,
 }: ReviewWizardProps) {
   const activeHabits = useMemo(() => habits.filter((h) => h.status === 'active'), [habits]);
-  const preview = useMemo(
-    () => buildReviewPreview(habits, entries, slipUps, weekStart, { today, weekStartsOn }),
-    [habits, entries, slipUps, weekStart, today, weekStartsOn],
+  const lastWeekFelt = useMemo(
+    () =>
+      previousReview?.status === 'completed' ? enjoymentByHabit(previousReview.decisions) : {},
+    [previousReview],
   );
+  const previewWith = (thisWeek: ReturnType<typeof enjoymentByHabit>) =>
+    buildReviewPreview(
+      habits,
+      entries,
+      slipUps,
+      weekStart,
+      { today, weekStartsOn },
+      { thisWeek, lastWeek: lastWeekFelt },
+    );
   const week = useMemo(() => weekRange(weekStart, weekStartsOn), [weekStart, weekStartsOn]);
   const weekSlips = useMemo(
     () =>
@@ -117,18 +152,24 @@ export function ReviewWizard({
       ),
     [slipUps, week],
   );
-  const suggested = useMemo(() => {
-    const map: Record<string, ReviewDecisionInput> = {};
-    for (const stats of preview.habitStats) {
-      const habit = activeHabits.find((h) => h.id === stats.habitId);
-      const suggestion = preview.suggestions.find((s) => s.habitId === stats.habitId);
-      if (habit && suggestion)
-        map[habit.id] = defaultDecisionInput(habit, suggestion.decision, null);
-    }
-    return map;
-  }, [preview, activeHabits]);
-
-  const [state, setState] = useState(() => initialState(activeHabits, suggested, existingReview));
+  const [state, setState] = useState(() =>
+    initialState(
+      activeHabits,
+      suggestedDecisions(activeHabits, previewWith(enjoymentByHabit(existingReview?.decisions))),
+      existingReview,
+    ),
+  );
+  // The suggestions follow the answers as they're given (a chore twice in a row changes them), but
+  // they never overwrite a decision: the card offers the new suggestion instead.
+  const thisWeekFelt = useMemo(
+    () => enjoymentByHabit(Object.values(state.decisions)),
+    [state.decisions],
+  );
+  const preview = useMemo(
+    () => previewWith(thisWeekFelt),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [habits, entries, slipUps, weekStart, today, weekStartsOn, thisWeekFelt, lastWeekFelt],
+  );
   const [step, setStep] = useState<(typeof STEPS)[number]['id']>('scoreboard');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
