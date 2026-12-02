@@ -220,7 +220,7 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 - **Revocation is immediate:** besides the JWT, `JwtAuthGuard` checks that the token's session is still active (one primary-key lookup), so a device signed out from Settings → Devices, a password change or a deleted account stops working on the very next request, not 15 minutes later.
 - **Refresh cookie:** `refresh_token=<session id>.<secret>`, `HttpOnly; SameSite=Lax; Path=/api/v1/auth`, `Secure` in production. The database stores only a SHA-256 hash of the 256-bit secret. It slides: each rotation extends it to 30 days (`REFRESH_TOKEN_TTL_DAYS`).
 - **Rotation and reuse detection:** every refresh replaces the token. Presenting the *previous* token within 30 seconds of a rotation only returns an access token (two tabs of one browser refreshing at the same moment). Any other old token means a copy was stolen: the whole session is revoked, for the thief and the owner alike.
-- **At app start** the web app calls `/auth/refresh`. Offline, it opens with the remembered account (id, email and name in `localStorage`) and the cached data; the session is checked once the device is online again.
+- **At app start** a device that was signed in opens at once with the remembered account (id, email and name in `localStorage`) and the cached data, and calls `/auth/refresh` in the background: it never waits for the network, which can take a minute while the API wakes up (Render's free plan) or never answer on a bad connection. If the session is over it then goes to Log in; offline, the session is checked once the device is online again. Only a device with no remembered account waits for `/auth/refresh` before showing anything.
 
 ## 5. Sync & offline behaviour
 
