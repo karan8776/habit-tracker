@@ -257,6 +257,15 @@ describe('when signed in', () => {
     expect(router.state.location.pathname).toBe('/login');
   });
 
+  it('opens at once while the server is slow to answer (waking up, bad connection)', async () => {
+    rememberAccount(testUser);
+    // The session check never answers: the app must not wait for it.
+    signedInApi({ 'POST /auth/refresh': () => new Promise<never>(() => {}) });
+    renderApp('/');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
+    expect(mainNavs()[0]).toBeInTheDocument();
+  });
+
   it('opens with the remembered account when offline at start-up', async () => {
     rememberAccount(testUser);
     signedInApi({ 'POST /auth/refresh': () => Promise.reject(new TypeError('Failed to fetch')) });

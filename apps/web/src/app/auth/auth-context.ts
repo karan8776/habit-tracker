@@ -3,9 +3,10 @@ import { createContext, useContext } from 'react';
 import type { RememberedAccount } from '../../api/auth-session';
 
 /**
- * - `loading`: checking the session at start-up
- * - `authenticated`: `offline` means the session couldn't be checked (no connection), so the app
- *   opened with the remembered account and its cached data
+ * - `loading`: checking the session at start-up (only on a device with no remembered account)
+ * - `authenticated`: a device that was signed in starts here with the remembered account and its
+ *   cached data, while the session is checked in the background. `offline` means that check
+ *   couldn't reach the server
  * - `unauthenticated`: `reason` says why, for the Log in screen
  */
 export type AuthState =

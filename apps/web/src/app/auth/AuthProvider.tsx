@@ -25,8 +25,19 @@ interface AuthProviderProps {
   children: ReactNode;
 }
 
-/** Checks for a session at start-up, using the refresh cookie (docs/06-api-and-sync.md §4). */
-async function restoreSession(): Promise<AuthState> {
+/**
+ * The state the app opens in. A device that was signed in opens straight away with the remembered
+ * account and its cached data, like a native app: it never waits for the network, which can take a
+ * minute when the API has to wake up (docs/07-deployment.md) or never answer on a bad connection.
+ * The session is checked in the background (`checkSession`). Only a device with no account waits.
+ */
+function initialState(): AuthState {
+  const remembered = rememberedAccount();
+  return remembered ? { status: 'authenticated', user: remembered } : { status: 'loading' };
+}
+
+/** Checks for a session with the refresh cookie (docs/06-api-and-sync.md §4). */
+async function checkSession(): Promise<AuthState> {
   const remembered = rememberedAccount();
   try {
     const { user } = await refreshSession();
@@ -35,7 +46,8 @@ async function restoreSession(): Promise<AuthState> {
     if (error instanceof AuthRequiredError) {
       return { status: 'unauthenticated', ...(remembered && { reason: 'ended' }) };
     }
-    // No connection (or the API is down): open with the last synced data, if we have some.
+    // No connection (or the API is down): keep using the last synced data, if we have some.
+    // Requests refresh the token themselves once the connection is back.
     if (remembered) return { status: 'authenticated', user: remembered, offline: true };
     return { status: 'unauthenticated', reason: 'offline' };
   }
@@ -43,17 +55,31 @@ async function restoreSession(): Promise<AuthState> {
 
 export function AuthProvider({ outbox, clearLocalData, children }: AuthProviderProps) {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<AuthState>({ status: 'loading' });
+  const [state, setState] = useState<AuthState>(initialState);
 
   useEffect(() => {
     let active = true;
-    void restoreSession().then((restored) => {
-      if (active) setState(restored);
+    const opened = rememberedAccount();
+    void checkSession().then(async (checked) => {
+      if (!active) return;
+      if (checked.status === 'authenticated' && opened && checked.user.id !== opened.id) {
+        // The cookie belongs to another account than the data the app opened with: drop that data.
+        await clearLocalData();
+        await outbox.keepOnlyUser(checked.user.id);
+        if (!active) return;
+      }
+      setState((current) =>
+        // Logged in, out or signed out meanwhile: that is newer than this check.
+        current.status === 'loading' ||
+        (current.status === 'authenticated' && current.user.id === opened?.id)
+          ? checked
+          : current,
+      );
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [clearLocalData, outbox]);
 
   // The server ended the session (signed out on another device, …): show Log in.
   // Queued changes and cached data are kept, and sent once this account logs in again.
