@@ -1,15 +1,17 @@
 import {
+  addDays,
   checkInIssues,
   compareLocalDates,
   EntryInputSchema,
   type ExportFile,
   ExportFileSchema,
   exportFileIssues,
+  type Habit,
   type HabitEntry,
   normalizedCheckIn,
 } from '@habit/shared';
 import type { MockResponse, MockRoute } from './mock-api';
-import { designerRoutes } from './mock-designer-api';
+import { designerRoutes, testHabit } from './mock-designer-api';
 import { type PlannerState, plannerRoutes } from './mock-planner-api';
 
 /*
@@ -50,6 +52,36 @@ export function testEntry(
     updatedAt: '2026-11-01T08:00:00.000Z',
     ...extra,
   };
+}
+
+/** A daily yes / no build habit (planned at 07:00), with histories from its start date. */
+export function dailyTestHabit(overrides: Partial<Habit> = {}): Habit {
+  const startDate = overrides.startDate ?? '2026-11-02';
+  const schedule = { type: 'daily' } as const;
+  const measure = { type: 'check' } as const;
+  return testHabit({
+    schedule,
+    measure,
+    scheduleHistory: [{ from: startDate, schedule }],
+    levelHistory: [{ date: startDate, level: 1, measure }],
+    startDate,
+    ...overrides,
+  });
+}
+
+const LOG_CODES: Record<string, HabitEntry['status']> = {
+  d: 'done',
+  m: 'minimum',
+  s: 'skipped',
+  x: 'missed',
+};
+
+/** One check-in a day from `from`: `d` done, `m` minimum, `s` skipped, `x` missed, `.` none. */
+export function testLog(habitId: string, from: string, days: string): HabitEntry[] {
+  return [...days].flatMap((code, index) => {
+    const status = LOG_CODES[code];
+    return status ? [testEntry(habitId, addDays(from, index), status)] : [];
+  });
 }
 
 /** Routes for identities, habits, check-ins, plans AND slip-ups, sharing one state. */

@@ -75,6 +75,21 @@ export function sortScorecard<T extends Sortable>(items: readonly T[]): T[] {
   });
 }
 
+/**
+ * Applies a PATCH to an item: only the fields it names change. The API and the web app's cache
+ * (an edit made offline) both use this.
+ */
+export function withScorecardChanges<
+  T extends Pick<ScorecardItem, 'behavior' | 'timeOfDay' | 'rating'>,
+>(item: T, patch: ScorecardItemPatch): T {
+  return {
+    ...item,
+    ...(patch.behavior !== undefined && { behavior: patch.behavior }),
+    ...(patch.timeOfDay !== undefined && { timeOfDay: patch.timeOfDay }),
+    ...(patch.rating !== undefined && { rating: patch.rating }),
+  };
+}
+
 export interface ScorecardSummary {
   positive: number;
   negative: number;

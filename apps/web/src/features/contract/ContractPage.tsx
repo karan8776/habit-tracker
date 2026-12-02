@@ -9,7 +9,6 @@ import { type FormEvent, useState } from 'react';
 import { useParams } from 'react-router';
 import { useContractActions, useContracts } from '../../api/contracts';
 import { useHabit } from '../../api/designer';
-import { useOnline } from '../../api/online';
 import { Button } from '../../components/Button';
 import { Notice } from '../../components/Notice';
 import { ScreenHeader } from '../../components/ScreenHeader';
@@ -18,12 +17,11 @@ import { TextField } from '../../components/TextField';
 import { useToast } from '../../components/toast-context';
 import { useAppNavigate } from '../../lib/useAppNavigate';
 import { LoadState } from '../designer/LoadState';
-import { serverErrorMessage } from '../settings/form-errors';
 
 /**
  * `/habits/:id/contract`: the habit contract (Atomic Habits ch. 17). Write what you commit to,
  * what you owe if you break it and, if you like, who holds you to it. Signing stamps the date;
- * a signed contract can be printed, copied or shared.
+ * a signed contract can be printed, copied or shared. Works offline: changes are queued.
  */
 export function ContractPage() {
   const { id } = useParams();
@@ -35,7 +33,7 @@ export function ContractPage() {
   if (!habitData || !contracts.data) {
     return (
       <>
-        <ScreenHeader title="Habit contract" back={back} />
+        <ScreenHeader title="Habit contract" back={back} sync />
         <LoadState
           error={habit.error ?? contracts.error}
           onRetry={() => {
@@ -51,7 +49,7 @@ export function ContractPage() {
   const contract = contracts.data.find((item) => item.habitId === habitData.id) ?? null;
   return (
     <>
-      <ScreenHeader title="Habit contract" back={back}>
+      <ScreenHeader title="Habit contract" back={back} sync>
         <p className="text-sm text-ink-muted">
           Make the cost of skipping <span className="font-medium">{habitData.name}</span> visible.
           Put it in writing, and tell someone.
@@ -77,10 +75,9 @@ function ContractForm({
   habitName: string;
   contract: HabitContract | null;
 }) {
-  const online = useOnline();
   const toast = useToast();
   const navigate = useAppNavigate();
-  const { save, tearUp } = useContractActions(habitId);
+  const { save, tearUp } = useContractActions({ id: habitId, name: habitName });
   const [commitment, setCommitment] = useState(contract?.commitment ?? '');
   const [consequence, setConsequence] = useState(contract?.consequence ?? '');
   const [partnerName, setPartnerName] = useState(contract?.partnerName ?? '');
@@ -100,11 +97,8 @@ function ContractForm({
       return;
     }
     setErrors({});
-    // The form is replaced when the saved contract changes, so follow up on the promise.
-    save
-      .mutateAsync(parsed.data)
-      .then(() => toast.show({ message: signed ? 'Contract signed' : 'Contract saved' }))
-      .catch((failure: unknown) => toast.show({ message: serverErrorMessage(failure) }));
+    save(parsed.data);
+    toast.show({ message: signed ? 'Contract signed' : 'Contract saved' });
   };
 
   const onSubmit = (event: FormEvent) => {
@@ -153,30 +147,19 @@ function ContractForm({
           onChange={(event) => setPartnerName(event.target.value)}
         />
         {contract?.signedAt ? (
-          <Button type="submit" busy={save.isPending} disabled={!online || !dirty}>
+          <Button type="submit" disabled={!dirty}>
             Save changes
           </Button>
         ) : (
           <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              busy={save.isPending}
-              disabled={!online}
-              onClick={() => submit(true)}
-            >
+            <Button type="button" onClick={() => submit(true)}>
               Sign the contract
             </Button>
-            <Button
-              type="submit"
-              variant="secondary"
-              busy={save.isPending}
-              disabled={!online || !dirty}
-            >
+            <Button type="submit" variant="secondary" disabled={!dirty}>
               Save draft
             </Button>
           </div>
         )}
-        {!online && <p className="text-sm text-ink-muted">Available when online</p>}
       </form>
 
       {contract && (
@@ -186,17 +169,11 @@ function ContractForm({
             <ShareButtons habitName={habitName} contract={contract} />
             <Button
               variant="ghost"
-              disabled={!online}
-              busy={tearUp.isPending}
-              onClick={() =>
-                void tearUp
-                  .mutateAsync()
-                  .then(() => {
-                    toast.show({ message: 'Contract torn up' });
-                    return navigate(`/habits/${habitId}#design`);
-                  })
-                  .catch((failure: unknown) => toast.show({ message: serverErrorMessage(failure) }))
-              }
+              onClick={() => {
+                tearUp();
+                toast.show({ message: 'Contract torn up' });
+                void navigate(`/habits/${habitId}#design`);
+              }}
             >
               Tear up the contract
             </Button>

@@ -1,5 +1,4 @@
 import type { Insights } from '@habit/shared';
-import type { MockRoute } from './mock-api';
 
 const HABIT_ID = '3b1f0a44-6a3e-4b8e-9d61-2f0c1d7e9a30';
 
@@ -59,11 +58,3 @@ export const testInsights = (overrides: Partial<Insights> = {}): Insights => ({
   },
   ...overrides,
 });
-
-/** `GET /insights` for any window, answering with `data` (its `days` follows the request). */
-export function insightsRoutes(data: Insights = testInsights()) {
-  const routes: Record<string, MockRoute> = {
-    'GET /insights': ({ query }) => ({ body: { ...data, days: Number(query.get('days') ?? 90) } }),
-  };
-  return routes;
-}

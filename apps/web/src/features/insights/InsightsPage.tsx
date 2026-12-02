@@ -11,6 +11,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { TrayArt } from '../../components/illustrations';
 import { ScreenHeader } from '../../components/ScreenHeader';
 import { formatDay, weekdayNames } from '../../lib/format';
+import { useToday } from '../../lib/useToday';
 import { percentText } from '../designer/habit-list';
 import { LoadState } from '../designer/LoadState';
 import { CATEGORY_LABELS } from '../slip-ups/planner-text';
@@ -21,11 +22,13 @@ const WINDOW_OPTIONS = INSIGHT_WINDOWS.map((value) => ({ value, label: `${value}
 /**
  * `/habits/insights`: trends and patterns across every habit (Phase 7). It answers four questions:
  * am I getting steadier, which days are hardest, do I lean on the 2-minute version, and do my
- * if-then plans work. The numbers come from the same rules as the habit pages.
+ * if-then plans work. The numbers come from the same rules as the habit pages, computed on the
+ * device, so it works offline.
  */
 export function InsightsPage() {
+  const today = useToday();
   const [days, setDays] = useState<InsightsQuery['days']>(90);
-  const insights = useInsights(days);
+  const insights = useInsights(days, today);
 
   return (
     <>
@@ -50,7 +53,7 @@ export function InsightsPage() {
   );
 }
 
-function Dashboard({ data }: { data: Insights }) {
+export function Dashboard({ data }: { data: Insights }) {
   return (
     <>
       <Summary data={data} />

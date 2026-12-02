@@ -13,8 +13,12 @@ import {
   VALUES_MAX,
 } from '@habit/shared';
 import { type FormEvent, useState } from 'react';
-import { usePeriodicReview, usePeriodicReviewActions } from '../../api/periodic-reviews';
 import { useOnline } from '../../api/online';
+import {
+  useCompletePeriodicReview,
+  usePeriodicReview,
+  useSavePeriodicDraft,
+} from '../../api/periodic-reviews';
 import { Button } from '../../components/Button';
 import { ChoiceGroup } from '../../components/ChoiceGroup';
 import { Notice } from '../../components/Notice';
@@ -56,7 +60,8 @@ const nextPeriod = (kind: PeriodKind, period: string) =>
 /**
  * `/review/periodic`: the monthly and annual review (Atomic Habits ch. 20). The facts are filled
  * in; you reflect, name one focus and, once a year, check that your identities and values match
- * what you actually did (the integrity report).
+ * what you actually did (the integrity report). The facts are computed on the device and drafts
+ * are queued, so it works offline; only completing a review needs a connection.
  */
 export function PeriodicReviewPage() {
   const today = useToday();
@@ -65,7 +70,7 @@ export function PeriodicReviewPage() {
   // A month is reviewed once it has ended, so start on the last one; a year on this one.
   const [period, setPeriod] = useState(() => previousPeriod('monthly', periodOf('monthly', today)));
   const shown = period.length === (kind === 'annual' ? 4 : 7) ? period : current;
-  const review = usePeriodicReview(kind, shown);
+  const review = usePeriodicReview(kind, shown, today);
 
   const changeKind = (next: PeriodKind) => {
     setKind(next);
@@ -78,7 +83,7 @@ export function PeriodicReviewPage() {
 
   return (
     <>
-      <ScreenHeader title="Monthly & annual review" back={{ to: '/review', label: 'Review' }}>
+      <ScreenHeader title="Monthly & annual review" back={{ to: '/review', label: 'Review' }} sync>
         <p className="text-sm text-ink-muted">
           Step back from the weeks. Are you becoming who you set out to be?
         </p>
@@ -118,7 +123,8 @@ const card = 'rounded-card border border-line bg-surface p-4';
 function ReviewBody({ review }: { review: PeriodicReview }) {
   const online = useOnline();
   const toast = useToast();
-  const { saveDraft, complete } = usePeriodicReviewActions(review.kind, review.period);
+  const saveDraft = useSavePeriodicDraft();
+  const complete = useCompletePeriodicReview(review.kind, review.period);
   const locked = review.status === 'completed';
   const annual = review.kind === 'annual';
 
@@ -150,11 +156,14 @@ function ReviewBody({ review }: { review: PeriodicReview }) {
     const issues = finish ? completePeriodIssues(parsed.data) : [];
     if (issues[0]) return setError(issues[0]);
     setError(undefined);
-    const request = finish
-      ? complete.mutateAsync({ reflection: parsed.data })
-      : saveDraft.mutateAsync({ reflection: parsed.data });
-    request
-      .then(() => toast.show({ message: finish ? 'Review completed' : 'Draft saved' }))
+    if (!finish) {
+      saveDraft(review.kind, review.period, parsed.data);
+      toast.show({ message: 'Draft saved' });
+      return;
+    }
+    complete
+      .mutateAsync({ reflection: parsed.data })
+      .then(() => toast.show({ message: 'Review completed' }))
       .catch((failure: unknown) => toast.show({ message: serverErrorMessage(failure) }));
   };
   const onSubmit = (event: FormEvent) => {
@@ -274,7 +283,7 @@ function ReviewBody({ review }: { review: PeriodicReview }) {
         )}
         {!locked && (
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" variant="secondary" busy={saveDraft.isPending} disabled={!online}>
+            <Button type="submit" variant="secondary">
               Save draft
             </Button>
             <Button busy={complete.isPending} disabled={!online} onClick={() => submit(true)}>
@@ -282,7 +291,11 @@ function ReviewBody({ review }: { review: PeriodicReview }) {
             </Button>
           </div>
         )}
-        {!online && <p className="text-xs text-ink-muted">Available when online.</p>}
+        {!locked && !online && (
+          <p className="text-xs text-ink-muted">
+            Completing is available when online. You can save a draft now.
+          </p>
+        )}
       </section>
     </form>
   );

@@ -9,6 +9,9 @@ const BEDROOM = '9c1a2b34-1111-4c0d-9e5f-6a7b8c9d0001';
 const PHONE = '9c1a2b34-1111-4c0d-9e5f-6a7b8c9d0002';
 
 const bedroom = (cues = [testCue()]) => testSpace({ id: BEDROOM, name: 'Bedroom', cues });
+/** The audit's own summary line (the sync status is a status too). */
+const auditSummary = () =>
+  within(screen.getByRole('region', { name: 'Your environment' })).getByRole('status');
 const phone = () =>
   testSpace({
     id: PHONE,
@@ -47,7 +50,7 @@ describe('Environment audit', () => {
       name: 'Phone home screen',
       kind: 'screen',
     });
-    expect(screen.getByRole('status')).toHaveTextContent('1 space · 0 helping · 0 hurting');
+    expect(auditSummary()).toHaveTextContent('1 space · 0 helping · 0 hurting');
   });
 
   it('asks for a name before adding a space', async () => {
@@ -103,7 +106,7 @@ describe('Environment audit', () => {
     );
     await userEvent.click(within(second).getByRole('button', { name: 'Add cue' }));
     expect(await within(region).findByText('Book on the pillow')).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(
+    expect(auditSummary()).toHaveTextContent(
       '1 space · 1 helping · 1 hurting · 0 changes done · 1 to do',
     );
   });
@@ -113,14 +116,14 @@ describe('Environment audit', () => {
     const api = signedInApi(backend.routes);
     renderApp('/habits/environment');
     const box = await screen.findByRole('checkbox', { name: 'Done: Charge it in the kitchen' });
-    expect(screen.getByRole('status')).toHaveTextContent('0 changes done · 1 to do');
+    expect(auditSummary()).toHaveTextContent('0 changes done · 1 to do');
 
     await userEvent.click(box);
     await waitFor(() => expect(box).toBeChecked());
     expect(api.callsTo('PATCH /environment/cues/:id')[0]?.body).toEqual({
       changeDoneOn: '2026-12-01',
     });
-    expect(screen.getByRole('status')).toHaveTextContent('1 change done · 0 to do');
+    expect(auditSummary()).toHaveTextContent('1 change done · 0 to do');
 
     await userEvent.click(box);
     await waitFor(() => expect(box).not.toBeChecked());
@@ -227,17 +230,57 @@ describe('Environment audit', () => {
     });
   });
 
-  it('can’t be changed offline, but stays readable', async () => {
-    signedInApi(environmentRoutes([bedroom()]).routes);
+  it('works offline: changes show at once and are sent in order once back online', async () => {
+    const backend = environmentRoutes([bedroom()]);
+    const api = signedInApi(backend.routes);
     renderApp('/habits/environment');
     await screen.findByRole('region', { name: 'Bedroom' });
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     window.dispatchEvent(new Event('offline'));
-    expect(await screen.findByText('Available when online')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add a space' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Add a cue to Bedroom' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Actions for Bedroom' })).toBeDisabled();
-    expect(screen.getByText('Charger next to the bed → scrolling')).toBeInTheDocument();
+
+    // A new space, a cue in it (sent after the space), and an existing cue removed.
+    await userEvent.click(screen.getByRole('button', { name: 'Add a space' }));
+    const spaceSheet = await screen.findByRole('dialog', { name: 'Add a space' });
+    await userEvent.type(within(spaceSheet).getByLabelText('Name'), 'Desk');
+    await userEvent.click(within(spaceSheet).getByRole('button', { name: 'Add space' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add a cue to Desk' }));
+    const cueSheet = await screen.findByRole('dialog', { name: 'Add a cue' });
+    await userEvent.type(
+      within(cueSheet).getByLabelText('What is there, and what does it prompt?'),
+      'Notebook open → writing',
+    );
+    await userEvent.click(within(cueSheet).getByRole('radio', { name: '+ Helps' }));
+    await userEvent.click(within(cueSheet).getByRole('button', { name: 'Add cue' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Actions for cue: Charger next to the bed → scrolling' }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove cue' }));
+
+    const desk = await screen.findByRole('region', { name: 'Desk' });
+    expect(within(desk).getByText('Notebook open → writing')).toBeInTheDocument();
+    expect(screen.queryByText('Charger next to the bed → scrolling')).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole('status', { name: 'Sync status: Offline · 3 changes waiting' }),
+    ).toBeInTheDocument();
+    // The audit's changes sent so far, as "METHOD /environment/<kind>".
+    const sent = () =>
+      api.calls
+        .filter((call) => call.method !== 'GET' && call.path.startsWith('/environment'))
+        .map((call) => `${call.method} ${call.path.split('/').slice(0, 3).join('/')}`);
+    expect(sent()).toEqual([]);
+
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() =>
+      expect(sent()).toEqual([
+        'PUT /environment/spaces',
+        'PUT /environment/cues',
+        'DELETE /environment/cues',
+      ]),
+    );
+    expect(backend.spaces.map((space) => space.name)).toEqual(['Bedroom', 'Desk']);
+    expect(backend.spaces[0]?.cues).toEqual([]);
+    expect(backend.spaces[1]?.cues.map((cue) => cue.text)).toEqual(['Notebook open → writing']);
   });
 
   it('is reachable from the Habits screen', async () => {

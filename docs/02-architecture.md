@@ -14,7 +14,7 @@
 **Decision**
 - **Backend:** a stateless REST API, **Node.js + TypeScript + NestJS**, with **PostgreSQL** (through **Prisma**) as the single source of truth.
 - **Frontend:** a **React 19 + TypeScript PWA** (Vite 8) that installs on the phone and runs in the laptop browser. It talks to the API only.
-- **Sync:** every device uses the same user account against the same API. The client caches data for instant loads and offline viewing, and **queues check-ins made offline** until it reconnects. Full detail is in [06 · API & Sync](06-api-and-sync.md).
+- **Sync:** every device uses the same user account against the same API. The client caches data for instant loads and offline viewing, and **queues changes made offline** until it reconnects. Full detail is in [06 · API & Sync](06-api-and-sync.md).
 - **Monorepo:** `apps/web`, `apps/api` and `packages/shared`. The shared package holds the TypeScript types, Zod schemas and domain logic used by both sides, so the frontend and backend never disagree on rules like streaks.
 
 **Alternatives considered**

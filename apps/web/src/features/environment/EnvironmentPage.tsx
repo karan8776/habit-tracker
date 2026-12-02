@@ -10,7 +10,6 @@ import {
 import { AnimatePresence } from 'motion/react';
 import { useState } from 'react';
 import { useEnvironment, useEnvironmentActions } from '../../api/environment';
-import { useOnline } from '../../api/online';
 import { ActionSheet, type SheetAction } from '../../components/ActionSheet';
 import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
@@ -25,10 +24,8 @@ import {
 } from '../../components/icons';
 import { TrayArt } from '../../components/illustrations';
 import { ScreenHeader } from '../../components/ScreenHeader';
-import { useToast } from '../../components/toast-context';
 import { useToday } from '../../lib/useToday';
 import { LoadState } from '../designer/LoadState';
-import { serverErrorMessage } from '../settings/form-errors';
 import { EFFECT_LABEL, EFFECT_SYMBOL } from './effects';
 import { CueSheet, SpaceSheet } from './EnvironmentSheets';
 
@@ -53,15 +50,15 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * `/habits/environment`: the Environment audit (Atomic Habits ch. 6, 7 and 9). List the places,
  * screens and people around you, note the cues in each, say whether each one helps or hurts, and
  * pick one change. Like the Scorecard it is only about noticing: nothing is scheduled or tracked.
+ * Works offline: changes are queued.
  */
 export function EnvironmentPage() {
   const environment = useEnvironment();
-  const online = useOnline();
   const [overlay, setOverlay] = useState<Overlay | null>(null);
 
   return (
     <>
-      <ScreenHeader title="Environment audit" back={{ to: '/habits', label: 'Habits' }}>
+      <ScreenHeader title="Environment audit" back={{ to: '/habits', label: 'Habits' }} sync>
         <p className="text-sm text-ink-muted">
           Your surroundings often matter more than your motivation. Make the cues of good habits
           obvious, hide the cues of bad ones, and spend time with people for whom your habit is
@@ -76,12 +73,7 @@ export function EnvironmentPage() {
             rows={2}
           />
         ) : (
-          <Audit
-            spaces={environment.data}
-            online={online}
-            overlay={overlay}
-            setOverlay={setOverlay}
-          />
+          <Audit spaces={environment.data} overlay={overlay} setOverlay={setOverlay} />
         )}
       </div>
     </>
@@ -90,20 +82,16 @@ export function EnvironmentPage() {
 
 function Audit({
   spaces,
-  online,
   overlay,
   setOverlay,
 }: {
   spaces: EnvironmentSpace[];
-  online: boolean;
   overlay: Overlay | null;
   setOverlay: (overlay: Overlay | null) => void;
 }) {
   const { removeSpace, removeCue, reorderSpaces, updateCue } = useEnvironmentActions();
-  const toast = useToast();
   const today = useToday();
   const summary = environmentSummary(spaces);
-  const onError = (failure: unknown) => toast.show({ message: serverErrorMessage(failure) });
   const spaceOf = (id: string) => spaces.find((space) => space.id === id);
 
   const move = (spaceId: string, by: -1 | 1) => {
@@ -112,7 +100,7 @@ function Audit({
     const to = from + by;
     if (from < 0 || to < 0 || to >= ids.length) return;
     [ids[from], ids[to]] = [ids[to]!, ids[from]!];
-    reorderSpaces.mutate(ids, { onError });
+    reorderSpaces(ids);
   };
 
   const spaceMenuActions = (space: EnvironmentSpace): SheetAction[] => {
@@ -157,7 +145,7 @@ function Audit({
             return;
           }
           setOverlay(null);
-          removeSpace.mutate(space.id, { onError });
+          removeSpace(space);
         },
       },
     ];
@@ -184,7 +172,7 @@ function Audit({
       destructive: true,
       onSelect: () => {
         setOverlay(null);
-        removeCue.mutate({ id: cue.id, spaceId: space.id }, { onError });
+        removeCue(cue);
       },
     },
   ];
@@ -202,12 +190,11 @@ function Audit({
       <div className="space-y-2">
         <Button
           onClick={() => setOverlay({ kind: 'space', key: sheetKey() })}
-          disabled={!online || spaces.length >= ENVIRONMENT_MAX_SPACES}
+          disabled={spaces.length >= ENVIRONMENT_MAX_SPACES}
         >
           <PlusIcon className="size-5" /> Add a space
         </Button>
-        {!online && <p className="text-sm text-ink-muted">Available when online</p>}
-        {online && spaces.length >= ENVIRONMENT_MAX_SPACES && (
+        {spaces.length >= ENVIRONMENT_MAX_SPACES && (
           <p className="text-sm text-ink-muted">
             An audit holds up to {ENVIRONMENT_MAX_SPACES} spaces.
           </p>
@@ -241,11 +228,10 @@ function Audit({
                     <button
                       type="button"
                       aria-label={`Actions for ${space.name}`}
-                      disabled={!online}
                       onClick={() =>
                         setOverlay({ kind: 'space-menu', key: sheetKey(), spaceId: space.id })
                       }
-                      className="press -mt-1 -mr-2 grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted disabled:opacity-50"
+                      className="press -mt-1 -mr-2 grid size-11 place-items-center rounded-full text-ink-muted hover:bg-surface-muted"
                     >
                       <MoreIcon className="size-5" />
                     </button>
@@ -273,17 +259,10 @@ function Audit({
                                   type="checkbox"
                                   aria-label={`Done: ${cue.change}`}
                                   checked={cue.changeDoneOn !== null}
-                                  disabled={!online}
                                   onChange={(event) =>
-                                    updateCue.mutate(
-                                      {
-                                        id: cue.id,
-                                        patch: {
-                                          changeDoneOn: event.target.checked ? today : null,
-                                        },
-                                      },
-                                      { onError },
-                                    )
+                                    updateCue(cue, {
+                                      changeDoneOn: event.target.checked ? today : null,
+                                    })
                                   }
                                   className="size-5 shrink-0 accent-brand"
                                 />
@@ -303,7 +282,6 @@ function Audit({
                           <button
                             type="button"
                             aria-label={`Actions for cue: ${cue.text}`}
-                            disabled={!online}
                             onClick={() =>
                               setOverlay({
                                 kind: 'cue-menu',
@@ -312,7 +290,7 @@ function Audit({
                                 cueId: cue.id,
                               })
                             }
-                            className="press -mt-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface disabled:opacity-50"
+                            className="press -mt-1 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-ink-muted hover:bg-surface"
                           >
                             <MoreIcon className="size-5" />
                           </button>
@@ -324,7 +302,7 @@ function Audit({
                   <Button
                     variant="secondary"
                     aria-label={`Add a cue to ${space.name}`}
-                    disabled={!online || space.cues.length >= ENVIRONMENT_MAX_CUES_PER_SPACE}
+                    disabled={space.cues.length >= ENVIRONMENT_MAX_CUES_PER_SPACE}
                     onClick={() => setOverlay({ kind: 'cue', key: sheetKey(), spaceId: space.id })}
                   >
                     <PlusIcon className="size-5" /> Add a cue
@@ -384,7 +362,7 @@ function Audit({
                 destructive: true,
                 onSelect: () => {
                   setOverlay(null);
-                  removeSpace.mutate(overlaySpace.id, { onError });
+                  removeSpace(overlaySpace);
                 },
               },
             ]}

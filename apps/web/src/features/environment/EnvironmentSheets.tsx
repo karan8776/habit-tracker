@@ -19,8 +19,6 @@ import { Button } from '../../components/Button';
 import { ChoiceGroup } from '../../components/ChoiceGroup';
 import { Sheet } from '../../components/Sheet';
 import { TextField } from '../../components/TextField';
-import { useToast } from '../../components/toast-context';
-import { serverErrorMessage } from '../settings/form-errors';
 import { EFFECT_LABEL, EFFECT_SYMBOL } from './effects';
 
 const KIND_OPTIONS = ENVIRONMENT_SPACE_KINDS.map((value) => ({
@@ -36,11 +34,9 @@ const EFFECT_OPTIONS = (['helps', 'hurts'] as const).map((value) => ({
 /** Add a space (or, with `space`, rename it or change its kind). */
 export function SpaceSheet({ space, onClose }: { space?: EnvironmentSpace; onClose: () => void }) {
   const { addSpace, updateSpace } = useEnvironmentActions();
-  const toast = useToast();
   const [name, setName] = useState(space?.name ?? '');
   const [kind, setKind] = useState<EnvironmentSpaceKind>(space?.kind ?? 'place');
   const [error, setError] = useState<string>();
-  const busy = addSpace.isPending || updateSpace.isPending;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -50,12 +46,9 @@ export function SpaceSheet({ space, onClose }: { space?: EnvironmentSpace; onClo
       return;
     }
     setError(undefined);
-    const options = {
-      onSuccess: onClose,
-      onError: (failure: unknown) => toast.show({ message: serverErrorMessage(failure) }),
-    };
-    if (space) updateSpace.mutate({ id: space.id, patch: parsed.data }, options);
-    else addSpace.mutate({ id: crypto.randomUUID(), input: parsed.data }, options);
+    if (space) updateSpace(space, parsed.data);
+    else addSpace(parsed.data);
+    onClose();
   };
 
   return (
@@ -88,9 +81,7 @@ export function SpaceSheet({ space, onClose }: { space?: EnvironmentSpace; onClo
             </button>
           ))}
         </div>
-        <Button type="submit" busy={busy}>
-          {space ? 'Save' : 'Add space'}
-        </Button>
+        <Button type="submit">{space ? 'Save' : 'Add space'}</Button>
       </form>
     </Sheet>
   );
@@ -107,12 +98,10 @@ export function CueSheet({
   onClose: () => void;
 }) {
   const { addCue, updateCue } = useEnvironmentActions();
-  const toast = useToast();
   const [text, setText] = useState(cue?.text ?? '');
   const [effect, setEffect] = useState<EnvironmentCueEffect>(cue?.effect ?? 'hurts');
   const [change, setChange] = useState(cue?.change ?? '');
   const [error, setError] = useState<string>();
-  const busy = addCue.isPending || updateCue.isPending;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -127,19 +116,10 @@ export function CueSheet({
       return;
     }
     setError(undefined);
-    const options = {
-      onSuccess: onClose,
-      onError: (failure: unknown) => toast.show({ message: serverErrorMessage(failure) }),
-    };
     const { text: cleanText, effect: cleanEffect, change: cleanChange } = parsed.data;
-    if (cue) {
-      updateCue.mutate(
-        { id: cue.id, patch: { text: cleanText, effect: cleanEffect, change: cleanChange } },
-        options,
-      );
-    } else {
-      addCue.mutate({ id: crypto.randomUUID(), input: parsed.data }, options);
-    }
+    if (cue) updateCue(cue, { text: cleanText, effect: cleanEffect, change: cleanChange });
+    else addCue(parsed.data);
+    onClose();
   };
 
   return (
@@ -171,9 +151,7 @@ export function CueSheet({
           value={change}
           onChange={(event) => setChange(event.target.value)}
         />
-        <Button type="submit" busy={busy}>
-          {cue ? 'Save' : 'Add cue'}
-        </Button>
+        <Button type="submit">{cue ? 'Save' : 'Add cue'}</Button>
       </form>
     </Sheet>
   );

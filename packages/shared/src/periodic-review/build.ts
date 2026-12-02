@@ -16,11 +16,14 @@ import type { EntryFacts } from '../tracker/schemas.js';
 import { identityVotes } from '../tracker/stats.js';
 import {
   type Alignment,
+  EMPTY_PERIOD_REFLECTION,
   FOCUS_REQUIRED,
   type IdentityIntegrity,
+  type PeriodicReview,
   type PeriodKind,
   type PeriodReflection,
   type PeriodStats,
+  type SavedPeriodicReview,
 } from './schemas.js';
 
 /** Rate thresholds for how well the facts back up an identity. */
@@ -136,4 +139,39 @@ export function buildPeriodStats(
 /** What stops a review from being completed (empty when it can be). */
 export function completePeriodIssues(reflection: PeriodReflection): string[] {
   return reflection.focus ? [] : [FOCUS_REQUIRED];
+}
+
+/** The stats a review shows: frozen once completed, else the `live` ones (only built if needed). */
+export function periodStatsToShow(
+  saved: Pick<SavedPeriodicReview, 'status' | 'stats'> | null | undefined,
+  live: () => PeriodStats,
+): PeriodStats {
+  return saved?.status === 'completed' && saved.stats ? saved.stats : live();
+}
+
+/**
+ * One month or year as it is shown: the saved review if there is one (else an empty draft) with
+ * the given stats. The API's `GET /periodic-reviews/:kind/:period` and the web app (offline too)
+ * build it the same way.
+ */
+export function periodicReviewOf(
+  kind: PeriodKind,
+  period: string,
+  saved: Pick<SavedPeriodicReview, 'status' | 'reflection' | 'completedAt' | 'updatedAt'> | null,
+  stats: PeriodStats,
+  today: LocalDate,
+): PeriodicReview {
+  const range = periodRange(kind, period);
+  return {
+    kind,
+    period,
+    from: range.from,
+    to: range.to,
+    inProgress: compareLocalDates(range.to, today) >= 0,
+    status: saved?.status ?? 'draft',
+    stats,
+    reflection: saved?.reflection ?? EMPTY_PERIOD_REFLECTION,
+    completedAt: saved?.completedAt ?? null,
+    updatedAt: saved?.updatedAt ?? null,
+  };
 }

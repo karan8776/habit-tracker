@@ -1,48 +1,43 @@
-import {
-  type ContractData,
-  ContractListResponseSchema,
-  type HabitContract,
-  HabitContractSchema,
-} from '@habit/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest, NoContentSchema } from './client';
+import { type ContractData, ContractListResponseSchema } from '@habit/shared';
+import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { apiRequest } from './client';
 import { queryKeys } from './query-keys';
+import { useOutbox } from './sync/outbox-context';
+import { OutboxKind } from './sync/operations';
 
 /*
- * Resource hooks for habit contracts. A contract is written once in a while, so it is online only
- * (not queued in the outbox); the last loaded contracts stay readable offline.
+ * Resource hooks for habit contracts. Writing, signing and tearing up a contract go through the
+ * outbox: they show at once, work offline and are sent when back online.
  */
 
 /** Every contract of the user. */
 export function useContracts() {
+  const outbox = useOutbox();
   return useQuery({
     queryKey: queryKeys.contracts,
     queryFn: async ({ signal }) =>
-      (await apiRequest('/contracts', ContractListResponseSchema, { signal })).items,
+      outbox.withPendingChanges(
+        queryKeys.contracts,
+        (await apiRequest('/contracts', ContractListResponseSchema, { signal })).items,
+      ),
   });
 }
 
-/** Write (create or replace) and tear up a habit's contract, keeping the cached list current. */
-export function useContractActions(habitId: string) {
-  const queryClient = useQueryClient();
-  const write = (change: (items: HabitContract[]) => HabitContract[]) =>
-    queryClient.setQueryData<HabitContract[]>(queryKeys.contracts, (items) => change(items ?? []));
+const warn = (error: unknown) => console.warn('Could not queue the contract change', error);
 
-  const save = useMutation({
-    mutationFn: (input: ContractData) =>
-      apiRequest(`/habits/${habitId}/contract`, HabitContractSchema, {
-        method: 'PUT',
-        json: input,
-      }),
-    onSuccess: (contract) =>
-      write((items) => [...items.filter((item) => item.habitId !== habitId), contract]),
-  });
-
-  const tearUp = useMutation({
-    mutationFn: () =>
-      apiRequest(`/habits/${habitId}/contract`, NoContentSchema, { method: 'DELETE' }),
-    onSuccess: () => write((items) => items.filter((item) => item.habitId !== habitId)),
-  });
-
-  return { save, tearUp };
+/** Write (create or replace) and tear up a habit's contract. */
+export function useContractActions(habit: { id: string; name: string }) {
+  const outbox = useOutbox();
+  const { id: habitId, name } = habit;
+  return useMemo(
+    () => ({
+      save: (input: ContractData) => {
+        const variables = { habitId, input, savedAt: new Date().toISOString(), name };
+        void outbox.enqueue(OutboxKind.SaveContract, variables).catch(warn);
+      },
+      tearUp: () => void outbox.enqueue(OutboxKind.DeleteContract, { habitId, name }).catch(warn),
+    }),
+    [outbox, habitId, name],
+  );
 }

@@ -84,7 +84,7 @@ The comparison used the publisher's description and the workbook's table of cont
 | **Architecture** | **Separate frontend and backend**: a React PWA talks to a REST API backed by PostgreSQL ([Architecture](02-architecture.md)) |
 | **Platform** | Installable on the phone (PWA) and works in any laptop browser |
 | **Sync** | One account and the same data on every device. The server is the source of truth ([API & Sync](06-api-and-sync.md#5-sync--offline-behaviour)) |
-| **Offline** | Viewing and check-ins work offline. Queued changes sync automatically when back online |
+| **Offline** | Everything but signing in, completing a review, import / export and account settings works offline. Queued changes sync automatically when back online |
 | **Scalability** | Stateless API that scales horizontally. Every table is indexed by user. API versioned (`/api/v1`) |
 | **Security & privacy** | HTTPS only, hashed passwords, per-device sessions that can be revoked, strict per-user data isolation. No analytics or ad trackers |
 | **Speed** | Today view renders in < 1s from cache. A check-in is 1 tap and updates the screen instantly |

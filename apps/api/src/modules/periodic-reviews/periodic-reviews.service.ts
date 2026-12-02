@@ -33,7 +33,7 @@ import {
   frozenStatsOf,
   reflectionOf,
   toPeriodicReviewResponse,
-  toSummaryResponse,
+  toSavedResponse,
 } from './periodic-reviews.mapper.js';
 import { PeriodicReviewsRepository } from './periodic-reviews.repository.js';
 
@@ -57,7 +57,7 @@ export class PeriodicReviewsService {
   ) {}
 
   async list(userId: string): Promise<PeriodicReviewList> {
-    return { items: (await this.reviews.list(userId)).map(toSummaryResponse) };
+    return { items: (await this.reviews.list(userId)).map(toSavedResponse) };
   }
 
   /** `GET`: the saved review, or an empty draft with live stats if none was started. */
@@ -69,7 +69,8 @@ export class PeriodicReviewsService {
     const { today, weekStartsOn } = await this.context(userId, now);
     this.assertStarted(kind, period, today);
     const row = await this.reviews.find(userId, kind, period);
-    const frozen = row?.status === 'completed' ? frozenStatsOf(row) : null;
+    // Frozen once completed, else live (the same rule as `periodStatsToShow`).
+    const frozen = row ? frozenStatsOf(row) : null;
     const stats = frozen ?? (await this.liveStats(userId, kind, period, today, weekStartsOn));
     return toPeriodicReviewResponse(kind, period, row, stats, today);
   }

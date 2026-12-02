@@ -1,16 +1,87 @@
-import { screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { testInsights } from '../../test/insights-fixtures';
 import { signedInApi } from '../../test/mock-api';
-import { insightsRoutes, testInsights } from '../../test/mock-insights-api';
+import { testPlan, testSlipUp } from '../../test/mock-planner-api';
+import { dailyTestHabit, testLog, trackerRoutes } from '../../test/mock-tracker-api';
 import { renderApp } from '../../test/render-app';
+import { Dashboard } from './InsightsPage';
 
-describe('Insights', () => {
-  it('shows the summary, the best and worst day, and the plan results', async () => {
-    signedInApi(insightsRoutes());
+function setOnline(online: boolean) {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
+  window.dispatchEvent(new Event(online ? 'online' : 'offline'));
+}
+
+describe('Insights, computed on the device', () => {
+  // Wednesday 2 December 2026.
+  beforeEach(() =>
+    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date(2026, 11, 2, 10, 0)),
+  );
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  // Started Mon 2 Nov: done the first 24 days, then missed 6 (to Tue 1 Dec). Today doesn't count.
+  const habit = dailyTestHabit({ startDate: '2026-11-02' });
+  const plan = testPlan(habit.id);
+  const state = () => ({
+    identities: [],
+    habits: [habit],
+    entries: testLog(habit.id, '2026-11-02', 'd'.repeat(24) + 'x'.repeat(6)),
+    plans: [plan],
+    slipUps: [
+      testSlipUp(habit.id, '2026-11-26', { obstaclePlanId: plan.id, planOutcome: 'used-worked' }),
+      testSlipUp(habit.id, '2026-11-27', { obstaclePlanId: plan.id, planOutcome: 'used-failed' }),
+    ],
+  });
+
+  it('uses the check-ins, slip-ups and plans already on the device: no request of its own', async () => {
+    const api = signedInApi(trackerRoutes(state()).routes);
     renderApp('/habits/insights');
 
     const summary = await screen.findByRole('region', { name: 'Summary' });
+    // 24 of the 30 due days (2 Nov – 1 Dec).
+    expect(within(summary).getByText('80%')).toBeInTheDocument();
+    expect(within(summary).getByText('2')).toBeInTheDocument(); // slip-ups
+    expect(screen.getByText('Your plans worked 1 of 2 times (50%).')).toBeInTheDocument();
+    expect(api.callsTo('GET /insights')).toHaveLength(0);
+  });
+
+  it('recomputes for the window you pick, offline too', async () => {
+    signedInApi(trackerRoutes(state()).routes);
+    renderApp('/habits/insights');
+    await screen.findByRole('region', { name: 'Summary' });
+
+    setOnline(false);
+    await userEvent.click(screen.getByRole('radio', { name: '30 days' }));
+    // From Tue 3 Nov: 23 of 29.
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('region', { name: 'Summary' })).getByText('79%'),
+      ).toBeInTheDocument(),
+    );
+  });
+
+  it('shows an empty state before anything was due', async () => {
+    signedInApi(
+      trackerRoutes({
+        identities: [],
+        habits: [dailyTestHabit({ startDate: '2026-12-02' })],
+        entries: [],
+      }).routes,
+    );
+    renderApp('/habits/insights');
+    expect(await screen.findByText('Not enough to show yet')).toBeInTheDocument();
+  });
+});
+
+describe('Insights dashboard', () => {
+  it('shows the summary, the best and worst day, and the plan results', () => {
+    render(<Dashboard data={testInsights()} />);
+
+    const summary = screen.getByRole('region', { name: 'Summary' });
     expect(within(summary).getByText('80%')).toBeInTheDocument();
     expect(within(summary).getByText('75%')).toBeInTheDocument();
     expect(
@@ -22,21 +93,9 @@ describe('Insights', () => {
     expect(screen.getByText('Morning run')).toBeInTheDocument();
   });
 
-  it('asks the server for the window you pick', async () => {
-    const api = signedInApi(insightsRoutes());
-    renderApp('/habits/insights');
-    await screen.findByRole('region', { name: 'Summary' });
-    expect(api.callsTo('GET /insights')[0]?.query.get('days')).toBe('90');
-
-    await userEvent.click(screen.getByRole('radio', { name: '30 days' }));
-    await screen.findByRole('region', { name: 'Summary' });
-    expect(api.callsTo('GET /insights').at(-1)?.query.get('days')).toBe('30');
-  });
-
-  it('compares the parts of the day by planned time', async () => {
-    signedInApi(insightsRoutes());
-    renderApp('/habits/insights');
-    const card = await screen.findByRole('region', { name: 'Time of day' });
+  it('compares the parts of the day by planned time', () => {
+    render(<Dashboard data={testInsights()} />);
+    const card = screen.getByRole('region', { name: 'Time of day' });
     expect(within(card).getByRole('status')).toHaveTextContent(
       'Mornings are your strongest part of the day; evenings are the hardest.',
     );
@@ -46,31 +105,16 @@ describe('Insights', () => {
     expect(within(card).getByText(/planned time, not when you checked it off/)).toBeInTheDocument();
   });
 
-  it('says so when the parts of the day can’t be told apart yet', async () => {
-    signedInApi(insightsRoutes(testInsights({ bestDayPart: null, worstDayPart: null })));
-    renderApp('/habits/insights');
-    const card = await screen.findByRole('region', { name: 'Time of day' });
+  it('says so when the parts of the day can’t be told apart yet', () => {
+    render(<Dashboard data={testInsights({ bestDayPart: null, worstDayPart: null })} />);
+    const card = screen.getByRole('region', { name: 'Time of day' });
     expect(within(card).getByRole('status')).toHaveTextContent(
       'Not enough yet to tell the parts of the day apart.',
     );
   });
 
-  it('says so when the days can’t be told apart yet', async () => {
-    signedInApi(insightsRoutes(testInsights({ bestWeekday: null, worstWeekday: null })));
-    renderApp('/habits/insights');
-    expect(await screen.findByText('Not enough days yet to tell them apart.')).toBeInTheDocument();
-  });
-
-  it('shows an empty state before anything was due', async () => {
-    signedInApi(
-      insightsRoutes(
-        testInsights({
-          habits: [],
-          overall: { ...testInsights().overall, due: 0, completed: 0, rate: null },
-        }),
-      ),
-    );
-    renderApp('/habits/insights');
-    expect(await screen.findByText('Not enough to show yet')).toBeInTheDocument();
+  it('says so when the days can’t be told apart yet', () => {
+    render(<Dashboard data={testInsights({ bestWeekday: null, worstWeekday: null })} />);
+    expect(screen.getByText('Not enough days yet to tell them apart.')).toBeInTheDocument();
   });
 });

@@ -103,7 +103,7 @@ Identity → Basics → 1 Obvious → 2 Attractive → 3 Easy → 4 Satisfying �
 |-------|-------------------------------------|-----------|
 | Synced | ✓ Synced | — |
 | Syncing | ⟳ Syncing… | Requests in flight |
-| Offline | ☁︎✕ Offline · 3 changes waiting | Check-ins still work and are queued. Online-only actions are disabled with the hint "Available when online" |
+| Offline | ☁︎✕ Offline · 3 changes waiting | Check-ins and other changes still work and are queued. Online-only actions (logging in, completing a review, import / export, account settings) are disabled with the hint "Available when online" |
 | Conflict | Dialog: "This habit was updated on another device." | Buttons: **Use the latest version** / **Keep my changes** |
 | Logged out (session expired or revoked) | Redirect to Log in | Queued changes are kept and sent after logging in again |
 

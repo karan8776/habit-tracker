@@ -15,15 +15,17 @@ export const queryKeys = {
   slipUps: ['slip-ups'],
   /** Saved weekly reviews (drafts and completed), newest first: a short list, kept whole. */
   reviews: ['reviews'],
-  /** The Habits Scorecard (awareness exercise): a short list, online only. */
+  /** Every habit contract (one per habit at most): a short list, kept whole. */
   contracts: ['contracts'],
+  /** The Habits Scorecard (awareness exercise): a short list, kept whole. */
   scorecard: ['scorecard'],
-  /** The Environment audit (spaces with their cues): a short list, online only. */
+  /** The Environment audit (spaces with their cues): a short list, kept whole. */
   environment: ['environment'],
-  /** The Insights dashboard for one window (days): computed on the server, online only. */
-  insights: (days: number) => ['insights', days] as const,
-  periodicReviews: ['periodic-reviews'] as const,
-  periodicReview: (kind: string, period: string) => ['periodic-reviews', kind, period] as const,
+  /**
+   * Every saved monthly and annual review, whole (about 13 a year). Insights and a draft's stats
+   * have no query: they're computed on the device from the Tracker's cached data.
+   */
+  periodicReviews: ['periodic-reviews'],
   readiness: ['system', 'ready'],
   pushConfig: ['push', 'config'],
 } as const;

@@ -1,3 +1,4 @@
+import { keepDataOnDevice } from '../../lib/persistent-storage';
 import { forgetPushSubscription } from '../../lib/push';
 import type { AuthResponse } from '@habit/shared';
 import { useQueryClient } from '@tanstack/react-query';
@@ -69,6 +70,10 @@ export function AuthProvider({ outbox, clearLocalData, children }: AuthProviderP
 
   const userId = state.status === 'authenticated' ? state.user.id : null;
   useEffect(() => outbox.setUser(userId), [outbox, userId]);
+  // Signed in: ask the browser to keep the cached data and the queued changes on the device.
+  useEffect(() => {
+    if (userId) void keepDataOnDevice();
+  }, [userId]);
 
   const signedIn = useCallback(
     async (auth: AuthResponse) => {

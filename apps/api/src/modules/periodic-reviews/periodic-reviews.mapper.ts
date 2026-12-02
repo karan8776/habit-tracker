@@ -1,12 +1,12 @@
 import {
   type PeriodicReview,
-  type PeriodicReviewSummary,
+  periodicReviewOf,
   PeriodReflectionSchema,
   PeriodStatsSchema,
   type PeriodKind,
   type PeriodStats,
-  periodRange,
   type PeriodReviewStatus,
+  type SavedPeriodicReview,
 } from '@habit/shared';
 import type { PeriodicReview as PeriodicReviewRow } from '../../generated/prisma/client.js';
 
@@ -14,9 +14,24 @@ import type { PeriodicReview as PeriodicReviewRow } from '../../generated/prisma
 export const reflectionOf = (row: PeriodicReviewRow | null) =>
   PeriodReflectionSchema.parse(row?.reflection ?? {});
 
-/** The frozen stats of a completed review. */
+/** The frozen stats of a completed review (a draft has none). */
 export const frozenStatsOf = (row: PeriodicReviewRow): PeriodStats | null =>
-  row.stats ? PeriodStatsSchema.parse(row.stats) : null;
+  row.status === 'completed' && row.stats ? PeriodStatsSchema.parse(row.stats) : null;
+
+/** A saved review, whole: what `GET /periodic-reviews` lists. */
+export function toSavedResponse(row: PeriodicReviewRow): SavedPeriodicReview {
+  const stats = frozenStatsOf(row);
+  return {
+    kind: row.kind as PeriodKind,
+    period: row.period,
+    status: row.status as PeriodReviewStatus,
+    reflection: reflectionOf(row),
+    stats,
+    rate: stats?.insights.overall.rate ?? null,
+    completedAt: row.completedAt?.toISOString() ?? null,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
 
 export function toPeriodicReviewResponse(
   kind: PeriodKind,
@@ -25,27 +40,5 @@ export function toPeriodicReviewResponse(
   stats: PeriodStats,
   today: string,
 ): PeriodicReview {
-  const range = periodRange(kind, period);
-  return {
-    kind,
-    period,
-    from: range.from,
-    to: range.to,
-    inProgress: range.to >= today,
-    status: (row?.status ?? 'draft') as PeriodReviewStatus,
-    stats,
-    reflection: reflectionOf(row),
-    completedAt: row?.completedAt?.toISOString() ?? null,
-    updatedAt: row?.updatedAt.toISOString() ?? null,
-  };
-}
-
-export function toSummaryResponse(row: PeriodicReviewRow): PeriodicReviewSummary {
-  return {
-    kind: row.kind as PeriodKind,
-    period: row.period,
-    status: row.status as PeriodReviewStatus,
-    rate: frozenStatsOf(row)?.insights.overall.rate ?? null,
-    completedAt: row.completedAt?.toISOString() ?? null,
-  };
+  return periodicReviewOf(kind, period, row && toSavedResponse(row), stats, today);
 }

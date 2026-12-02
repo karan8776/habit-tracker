@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import {
-  addDays,
-  buildInsights,
+  buildWindowInsights,
   type Insights,
   type InsightsQuery,
+  insightsWindowStart,
   toLocalDate,
 } from '@habit/shared';
 import { toEntryResponse } from '../entries/entries.mapper.js';
@@ -35,14 +35,14 @@ export class InsightsService {
   async get(userId: string, { days }: InsightsQuery, now = new Date()): Promise<Insights> {
     const settings = await this.settings.get(userId);
     const today = toLocalDate(now, settings.timezone);
-    const from = addDays(today, -(days - 1));
+    const from = insightsWindowStart(today, days);
 
     const habits = (await this.habits.list(userId)).map(toHabitResponse);
     const entries = (await this.entries.list(userId, { from })).map(toEntryResponse);
     const slipUps = (await this.slipUps.list(userId, { from })).map(toSlipUpResponse);
     const plans = (await this.plans.list(userId)).map(toPlanResponse);
 
-    return buildInsights(habits, entries, slipUps, plans, {
+    return buildWindowInsights(habits, entries, slipUps, plans, {
       today,
       weekStartsOn: settings.weekStartsOn as 0 | 1,
       days,

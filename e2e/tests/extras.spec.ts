@@ -1,5 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { build, createBuildHabit, day, seedAccount, signUp } from './helpers.js';
+import {
+  build,
+  createBuildHabit,
+  day,
+  mainNav,
+  seedAccount,
+  signUp,
+  syncStatus,
+  waitForServiceWorker,
+  waitUntilSavedOnDevice,
+} from './helpers.js';
 
 test.describe('Phase 7 extras', () => {
   test('Habits Scorecard: add, rate and remove a behaviour', async ({ page }) => {
@@ -17,6 +27,7 @@ test.describe('Phase 7 extras', () => {
     await expect(scorecard.getByRole('status')).toContainText('0 good · 1 bad · 0 neutral');
 
     // It is saved on the server: it is still there after a reload.
+    await expect(syncStatus(page, 'Synced')).toBeVisible();
     await page.reload();
     await expect(scorecard).toContainText('Check my phone in bed');
 
@@ -136,6 +147,7 @@ test.describe('Phase 7 extras', () => {
     await expect(contract).toContainText('Run three mornings a week');
     await expect(contract).toContainText(/Signed on \d{4}-\d{2}-\d{2}/);
 
+    await expect(syncStatus(page, 'Synced')).toBeVisible();
     await page.reload();
     await expect(page.getByRole('article', { name: 'The contract' })).toContainText('Donate $20');
 
@@ -169,11 +181,12 @@ test.describe('Phase 7 extras', () => {
     await expect(summary).toContainText(
       '1 space · 0 helping · 1 hurting · 0 changes done · 1 to do',
     );
-    // Clicked, not `check()`: the box flips when the server has answered, not instantly.
-    await page.getByRole('checkbox', { name: 'Done: Charge it in the kitchen' }).click();
+    // Ticked at once; the change is sent in the background.
+    await page.getByRole('checkbox', { name: 'Done: Charge it in the kitchen' }).check();
     await expect(summary).toContainText('1 change done · 0 to do');
 
     // It is saved on the server: it is all still there after a reload.
+    await expect(syncStatus(page, 'Synced')).toBeVisible();
     await page.reload();
     await expect(page.getByRole('region', { name: 'Bedroom' })).toContainText(
       'Charge it in the kitchen',
@@ -206,5 +219,79 @@ test.describe('Phase 7 extras', () => {
     await expect(page.getByRole('region', { name: 'Habit Card preview' })).toContainText(
       'Hide the cue: Put the phone in a drawer.',
     );
+  });
+  test('offline: the scorecard, an audit and a monthly draft are queued, survive a reload, and sync', async ({
+    page,
+    context,
+  }) => {
+    await signUp(page);
+    await page.goto('/habits/scorecard');
+    await expect(syncStatus(page, 'Synced')).toBeVisible();
+    await waitForServiceWorker(page);
+    // Each screen loads its data once, as on any device that has been used online.
+    await mainNav(page).getByRole('link', { name: 'Review' }).click();
+    await page.getByRole('link', { name: /Monthly & annual review/ }).click();
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+    await mainNav(page).getByRole('link', { name: 'Habits' }).click();
+    await page.getByRole('link', { name: /Environment audit/ }).click();
+    await expect(page.getByText('Your audit is empty.')).toBeVisible();
+    await waitUntilSavedOnDevice(page, {
+      changes: 0,
+      queries: ['scorecard', 'environment', 'periodic-reviews'],
+    });
+
+    const sent: string[] = [];
+    page.on('request', (request) => {
+      const { pathname } = new URL(request.url());
+      if (
+        request.method() !== 'GET' &&
+        /\/(scorecard|environment|periodic-reviews)\//.test(pathname)
+      )
+        sent.push(`${request.method()} ${pathname.split('/').slice(0, 4).join('/')}`);
+    });
+    await context.setOffline(true);
+
+    await page.getByRole('button', { name: 'Add a space' }).click();
+    await page.getByRole('button', { name: 'Kitchen' }).click();
+    await page.getByRole('button', { name: 'Add space' }).click();
+    await expect(page.getByRole('region', { name: 'Kitchen' })).toBeVisible();
+
+    await mainNav(page).getByRole('link', { name: 'Habits' }).click();
+    await page.getByRole('link', { name: /Habits Scorecard/ }).click();
+    await page.getByLabel('What do you do?').fill('Make coffee');
+    await page.getByRole('radio', { name: '+ Good habit' }).check();
+    await page.getByRole('button', { name: 'Add to scorecard' }).click();
+    await expect(page.getByRole('region', { name: 'Your scorecard' })).toContainText('Make coffee');
+
+    // Insights are computed on the device: they open offline too.
+    await mainNav(page).getByRole('link', { name: 'Habits' }).click();
+    await page.getByRole('link', { name: /^Insights/ }).click();
+    await expect(page.getByText('Not enough to show yet')).toBeVisible();
+
+    await mainNav(page).getByRole('link', { name: 'Review' }).click();
+    await page.getByRole('link', { name: /Monthly & annual review/ }).click();
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Complete review' })).toBeDisabled();
+    await page.getByLabel('What went well?').fill('Wrote my day down');
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(syncStatus(page, 'Offline · 3 changes waiting')).toBeVisible();
+
+    // Closing and reopening the app offline keeps every change, on screen and in the queue.
+    await waitUntilSavedOnDevice(page, {
+      changes: 3,
+      queries: ['scorecard', 'environment', 'periodic-reviews'],
+    });
+    await page.reload();
+    await expect(page.getByLabel('What went well?')).toHaveValue('Wrote my day down');
+    await expect(syncStatus(page, 'Offline · 3 changes waiting')).toBeVisible();
+    expect(sent).toEqual([]);
+
+    await context.setOffline(false);
+    await expect(syncStatus(page, 'Synced')).toBeVisible();
+    expect(sent).toEqual([
+      'PUT /api/v1/environment',
+      'PUT /api/v1/scorecard',
+      'PUT /api/v1/periodic-reviews',
+    ]);
   });
 });

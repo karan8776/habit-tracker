@@ -21,7 +21,7 @@ The weekly review fixes the system. The monthly review shows the trend across we
 - The integrity report runs the same rules per identity over only its linked habits. Votes are the completions of those habits in the period.
 - A draft shows live stats. **Complete** freezes the stats and the reflection together, and afterwards both PUT and complete are `409`.
 - Integrity answers can only name the caller's own identities.
-- **Online only** and **not in the export file**, like the other Phase 7 extras. No `If-Match`: a later save wins.
+- **Works offline**, except completing: the saved reviews are one cached list (`GET /periodic-reviews`, whole), a draft's stats are computed on the device with `buildPeriodStats()`, and a draft is saved through the outbox (`periodic-review.save-draft`). **Complete** needs a connection (it freezes the stats on the server) and sends any queued draft first. **Not in the export file**, like the other Phase 7 extras. No `If-Match`: a later save wins.
 
 ## 3. Screen
 `/review/periodic` (a detail screen of the Review tab, linked from it): Monthly / Annual switch, Earlier / Later, the facts, the integrity report, the reflection and Save draft · Complete review. It opens on last month.
