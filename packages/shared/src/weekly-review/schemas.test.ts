@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ENJOYMENTS,
   ReviewCompleteRequestSchema,
   ReviewDecisionInputSchema,
+  ReviewDecisionSchema,
   ReviewDraftInputSchema,
   reviewDecisionOf,
 } from './schemas.js';
@@ -47,6 +49,7 @@ describe('reviewDecisionOf', () => {
       decision: 'level-up',
       lawToFix: null,
       note: 'Felt easy all week',
+      enjoyment: null,
     });
   });
 
@@ -61,7 +64,58 @@ describe('reviewDecisionOf', () => {
       decision: 'redesign',
       lawToFix: 'easy',
       note: null,
+      enjoyment: null,
     });
+  });
+
+  it('freezes how the habit felt', () => {
+    const input = ReviewDecisionInputSchema.parse({
+      habitId: HABIT_ID,
+      decision: 'keep',
+      enjoyment: 'chore',
+    });
+    expect(reviewDecisionOf(input).enjoyment).toBe('chore');
+  });
+});
+
+describe('how it felt (enjoyment)', () => {
+  it('is optional: missing and null both mean not answered', () => {
+    for (const enjoyment of [undefined, null]) {
+      const result = ReviewDecisionInputSchema.parse({
+        habitId: HABIT_ID,
+        decision: 'keep',
+        enjoyment,
+      });
+      expect(reviewDecisionOf(result).enjoyment).toBeNull();
+    }
+  });
+
+  it('accepts all three answers on every decision', () => {
+    for (const enjoyment of ENJOYMENTS) {
+      expect(
+        ReviewDecisionInputSchema.safeParse({ habitId: HABIT_ID, decision: 'pause', enjoyment })
+          .success,
+      ).toBe(true);
+    }
+  });
+
+  it('rejects an unknown answer', () => {
+    const result = ReviewDecisionInputSchema.safeParse({
+      habitId: HABIT_ID,
+      decision: 'keep',
+      enjoyment: 'amazing',
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('reads a decision saved before Phase 7 (no enjoyment) as not answered', () => {
+    const saved = ReviewDecisionSchema.parse({
+      habitId: HABIT_ID,
+      decision: 'keep',
+      lawToFix: null,
+      note: null,
+    });
+    expect(saved.enjoyment).toBeNull();
   });
 });
 

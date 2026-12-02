@@ -74,6 +74,8 @@ test('a week of entries and a slip-up: start the review on one device, finish it
   await step(page, 'Habit by habit');
   await expect(panel(page, 'Habit by habit').getByText('Read', { exact: true })).toBeVisible();
   await panel(page, 'Habit by habit').getByRole('radio', { name: 'Level up' }).click();
+  // How it felt (WR-11): optional, saved with the decision.
+  await panel(page, 'Habit by habit').getByRole('radio', { name: 'A chore' }).click();
   await next(page);
 
   await step(page, 'Identity check');
@@ -117,6 +119,9 @@ test('a week of entries and a slip-up: start the review on one device, finish it
   await expect(
     panel(laptop, 'Habit by habit').getByRole('radio', { name: 'Level up' }),
   ).toBeChecked();
+  await expect(
+    panel(laptop, 'Habit by habit').getByRole('radio', { name: 'A chore' }),
+  ).toBeChecked();
   await next(laptop);
   await step(laptop, 'Identity check');
   await next(laptop);
@@ -131,6 +136,7 @@ test('a week of entries and a slip-up: start the review on one device, finish it
   await expect(laptop).toHaveURL(`/review/${weekStart}`);
   await expect(laptop.getByText(/Completed/)).toBeVisible();
   await expect(laptop.getByText('Level up')).toBeVisible();
+  await expect(laptop.getByText('It felt: A chore')).toBeVisible();
 
   // The decision was actually applied: the habit's level went up.
   await laptop.goto(`/habits/${habitId}`);

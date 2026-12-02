@@ -1,5 +1,6 @@
 import {
   addDays,
+  type Enjoyment,
   type Habit,
   type HabitDecision,
   type Law,
@@ -19,6 +20,13 @@ export const DECISION_LABELS: Record<HabitDecision, string> = {
   redesign: 'Redesign',
   pause: 'Pause',
   archive: 'Archive',
+};
+
+/** "How did it feel?" (WR-11): short chips, in the order from worst to best. */
+export const ENJOYMENT_LABELS: Record<Enjoyment, string> = {
+  chore: 'A chore',
+  ok: 'OK',
+  enjoyable: 'Enjoyable',
 };
 
 export const DECISION_DESCRIPTIONS: Record<HabitDecision, string> = {

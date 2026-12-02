@@ -1,4 +1,4 @@
-import { isLocalDate } from '@habit/shared';
+import { addDays, isLocalDate } from '@habit/shared';
 import { useEffect } from 'react';
 import { useParams } from 'react-router';
 import { useSettings } from '../../api/account';
@@ -19,6 +19,10 @@ export function ReviewWizardPage() {
   const navigate = useAppNavigate();
   const today = useToday();
   const review = useReview(weekStart);
+  // Last week's completed review holds last week's "how it felt" (a Goldilocks input, WR-11).
+  const previousReview = useReview(
+    weekStart && isLocalDate(weekStart) ? addDays(weekStart, -7) : undefined,
+  );
   const habits = useHabits();
   const identities = useIdentities();
   const entries = useEntries();
@@ -78,6 +82,7 @@ export function ReviewWizardPage() {
         entries={entries.data}
         slipUps={slipUps.data}
         existingReview={review.data}
+        previousReview={previousReview.data}
         onComplete={() => void navigate(closeTo, { replace: true })}
       />
     </FlowLayout>

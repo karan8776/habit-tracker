@@ -107,7 +107,7 @@ The contract between the frontend (`apps/web`) and the backend (`apps/api`). Req
 | Method | Path | Purpose |
 |--------|------|---------|
 | GET | `/reviews?limit=&cursor=` | History (newest first) |
-| GET | `/reviews/:weekStart/preview` | Live scoreboard + Goldilocks suggestions, computed server-side with the shared domain logic |
+| GET | `/reviews/:weekStart/preview` | Live scoreboard + Goldilocks suggestions, computed server-side with the shared domain logic. A suggestion can be `redesign` with `lawToFix: 'attractive'` and may carry a `note`: the "how it felt" answers come from this week's saved draft and last week's *completed* review |
 | GET | `/reviews/:weekStart` | Saved review (draft or completed) |
 | PUT | `/reviews/:weekStart` | Save the draft (`If-Match`, so the same draft open on two devices can't silently overwrite) |
 | POST | `/reviews/:weekStart/complete` | **One transaction**: freezes the snapshot, applies decisions to habits (level, target, status), marks the review completed |

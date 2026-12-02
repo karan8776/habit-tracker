@@ -40,6 +40,17 @@ export const HabitDecisionSchema = z.enum(HABIT_DECISIONS, {
 });
 export type HabitDecision = z.infer<typeof HabitDecisionSchema>;
 
+/**
+ * How a habit felt this week (Weekly Review §10, Ch. 19: boredom is the greatest threat). Asked in
+ * the review, never at check-in, and always optional.
+ */
+export const ENJOYMENTS = ['chore', 'ok', 'enjoyable'] as const;
+export const EnjoymentSchema = z.enum(ENJOYMENTS, { error: 'Choose how it felt' });
+export type Enjoyment = z.infer<typeof EnjoymentSchema>;
+
+/** Optional on input: missing, null and empty all mean "not answered". */
+const enjoymentField = EnjoymentSchema.nullish();
+
 const REFLECTION_MAX = 1000;
 export const FOCUS_NEXT_WEEK_MAX = 200;
 export const DECISION_NOTE_MAX = 300;
@@ -94,7 +105,12 @@ const noteField = optionalText(DECISION_NOTE_MAX).transform((value) => value || 
  * frozen into the review, so a later habit edit can't make the stored snapshot inconsistent.
  */
 export const ReviewDecisionInputSchema = z.discriminatedUnion('decision', [
-  z.object({ habitId: z.uuid(), decision: z.literal('keep'), note: noteField }),
+  z.object({
+    habitId: z.uuid(),
+    decision: z.literal('keep'),
+    note: noteField,
+    enjoyment: enjoymentField,
+  }),
   z.object({
     habitId: z.uuid(),
     decision: z.literal('level-up'),
@@ -102,6 +118,7 @@ export const ReviewDecisionInputSchema = z.discriminatedUnion('decision', [
     measure: MeasureSchema,
     fullVersion: optionalText(200).transform((value) => value || null),
     note: noteField,
+    enjoyment: enjoymentField,
   }),
   z.object({
     habitId: z.uuid(),
@@ -110,15 +127,27 @@ export const ReviewDecisionInputSchema = z.discriminatedUnion('decision', [
     measure: MeasureSchema.optional(),
     schedule: ScheduleSchema.optional(),
     note: noteField,
+    enjoyment: enjoymentField,
   }),
   z.object({
     habitId: z.uuid(),
     decision: z.literal('redesign'),
     lawToFix: LawSchema,
     note: noteField,
+    enjoyment: enjoymentField,
   }),
-  z.object({ habitId: z.uuid(), decision: z.literal('pause'), note: noteField }),
-  z.object({ habitId: z.uuid(), decision: z.literal('archive'), note: noteField }),
+  z.object({
+    habitId: z.uuid(),
+    decision: z.literal('pause'),
+    note: noteField,
+    enjoyment: enjoymentField,
+  }),
+  z.object({
+    habitId: z.uuid(),
+    decision: z.literal('archive'),
+    note: noteField,
+    enjoyment: enjoymentField,
+  }),
 ]);
 export type ReviewDecisionInput = z.infer<typeof ReviewDecisionInputSchema>;
 
@@ -128,6 +157,8 @@ export const ReviewDecisionSchema = z.object({
   decision: HabitDecisionSchema,
   lawToFix: LawSchema.nullable(),
   note: z.string().nullable(),
+  /** How the habit felt this week. Reviews saved before Phase 7 have none. */
+  enjoyment: EnjoymentSchema.nullable().default(null),
 });
 export type ReviewDecision = z.infer<typeof ReviewDecisionSchema>;
 
@@ -138,6 +169,7 @@ export function reviewDecisionOf(input: ReviewDecisionInput): ReviewDecision {
     decision: input.decision,
     lawToFix: input.decision === 'redesign' ? input.lawToFix : null,
     note: input.note,
+    enjoyment: input.enjoyment ?? null,
   };
 }
 
@@ -204,8 +236,12 @@ export type ReviewListResponse = z.infer<typeof ReviewListResponseSchema>;
 
 export const GoldilocksSuggestionSchema = z.object({
   habitId: z.uuid(),
-  decision: z.enum(['level-up', 'keep', 'scale-down']),
+  decision: z.enum(['level-up', 'keep', 'scale-down', 'redesign']),
   reason: z.string(),
+  /** A `redesign` suggestion names the law to fix (today only `attractive`, from "a chore"). */
+  lawToFix: LawSchema.optional(),
+  /** An extra line shown under the reason (e.g. a level-up that felt dull). */
+  note: z.string().optional(),
   /** Rule 4 (§5.8): 3 or more slip-ups shared this category this week. */
   obstacleCategory: SlipCategorySchema.optional(),
 });

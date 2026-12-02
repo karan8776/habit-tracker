@@ -68,11 +68,21 @@ describe('latestRedesigns', () => {
     const habit = testHabit();
     const older = testReview({
       weekStart: '2026-11-09',
-      decisions: [{ habitId: habit.id, decision: 'redesign', lawToFix: 'obvious', note: null }],
+      decisions: [
+        {
+          habitId: habit.id,
+          decision: 'redesign',
+          lawToFix: 'obvious',
+          note: null,
+          enjoyment: null,
+        },
+      ],
     });
     const newer = testReview({
       weekStart: '2026-11-16',
-      decisions: [{ habitId: habit.id, decision: 'keep', lawToFix: null, note: null }],
+      decisions: [
+        { habitId: habit.id, decision: 'keep', lawToFix: null, note: null, enjoyment: null },
+      ],
     });
     expect(latestRedesigns([older, newer], [habit])).toEqual([]);
   });
@@ -80,7 +90,9 @@ describe('latestRedesigns', () => {
   it('flags an active habit the latest review marked for redesign', () => {
     const habit = testHabit();
     const review = testReview({
-      decisions: [{ habitId: habit.id, decision: 'redesign', lawToFix: 'easy', note: null }],
+      decisions: [
+        { habitId: habit.id, decision: 'redesign', lawToFix: 'easy', note: null, enjoyment: null },
+      ],
     });
     expect(latestRedesigns([review], [habit])).toEqual([{ habit, lawToFix: 'easy' }]);
   });
@@ -88,7 +100,9 @@ describe('latestRedesigns', () => {
   it('drops a redesign for a habit that is no longer active', () => {
     const habit = testHabit({ status: 'archived' });
     const review = testReview({
-      decisions: [{ habitId: habit.id, decision: 'redesign', lawToFix: 'easy', note: null }],
+      decisions: [
+        { habitId: habit.id, decision: 'redesign', lawToFix: 'easy', note: null, enjoyment: null },
+      ],
     });
     expect(latestRedesigns([review], [habit])).toEqual([]);
   });
@@ -97,7 +111,9 @@ describe('latestRedesigns', () => {
     const habit = testHabit();
     const draft = testReview({
       status: 'draft',
-      decisions: [{ habitId: habit.id, decision: 'redesign', lawToFix: 'easy', note: null }],
+      decisions: [
+        { habitId: habit.id, decision: 'redesign', lawToFix: 'easy', note: null, enjoyment: null },
+      ],
     });
     expect(latestRedesigns([draft], [habit])).toEqual([]);
   });

@@ -1,7 +1,7 @@
 import type { HabitEntry } from '@habit/shared';
 import { describe, expect, it } from 'vitest';
 import { testHabit } from '../../test/mock-designer-api';
-import { buildReviewPreview } from './preview';
+import { buildReviewPreview, enjoymentByHabit } from './preview';
 
 function entry(habitId: string, date: string, status: HabitEntry['status'] = 'done'): HabitEntry {
   return {
@@ -58,5 +58,61 @@ describe('buildReviewPreview', () => {
       weekStartsOn: 1,
     });
     expect(preview.inProgress).toBe(true);
+  });
+
+  describe('how it felt', () => {
+    // Mon/Wed/Fri: 2 of 3 done = 67%, so the rules say "keep".
+    const steady = () => {
+      const habit = testHabit({ startDate: '2026-10-01' });
+      const entries = ['2026-11-16', '2026-11-18'].map((date) => entry(habit.id, date));
+      return { habit, entries };
+    };
+    const preview = (felt: Parameters<typeof buildReviewPreview>[5]) => {
+      const { habit, entries } = steady();
+      return {
+        habit,
+        suggestion: buildReviewPreview(
+          [habit],
+          entries,
+          [],
+          '2026-11-16',
+          { today: '2026-11-23', weekStartsOn: 1 },
+          felt,
+        ).suggestions[0],
+      };
+    };
+
+    it('suggests redesign → attractive after two weeks of a chore', () => {
+      const { habit } = steady();
+      const { suggestion } = preview({
+        thisWeek: { [habit.id]: 'chore' },
+        lastWeek: { [habit.id]: 'chore' },
+      });
+      expect(suggestion).toMatchObject({ decision: 'redesign', lawToFix: 'attractive' });
+    });
+
+    it('keeps when only one of the two weeks felt like a chore', () => {
+      const { habit } = steady();
+      const { suggestion } = preview({
+        thisWeek: { [habit.id]: 'chore' },
+        lastWeek: { [habit.id]: 'ok' },
+      });
+      expect(suggestion?.decision).toBe('keep');
+    });
+
+    it('is unchanged without any answers', () => {
+      expect(preview(undefined).suggestion?.decision).toBe('keep');
+    });
+
+    it('reads the answers of a list of decisions, leaving unanswered ones as null', () => {
+      expect(
+        enjoymentByHabit([
+          { habitId: 'a', enjoyment: 'chore' },
+          { habitId: 'b' },
+          { habitId: 'c', enjoyment: null },
+        ]),
+      ).toEqual({ a: 'chore', b: null, c: null });
+      expect(enjoymentByHabit(undefined)).toEqual({});
+    });
   });
 });

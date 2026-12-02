@@ -1,4 +1,6 @@
 import {
+  type Enjoyment,
+  ENJOYMENTS,
   type GoldilocksSuggestionResponse,
   type Habit,
   type HabitDecision,
@@ -17,8 +19,10 @@ import { ChevronDownIcon, ChevronUpIcon } from '../../components/icons';
 import { Notice } from '../../components/Notice';
 import { TextAreaField } from '../../components/TextAreaField';
 import { defaultDecisionInput } from './decision-defaults';
-import { DECISION_DESCRIPTIONS, DECISION_LABELS } from './review-text';
+import { DECISION_DESCRIPTIONS, DECISION_LABELS, ENJOYMENT_LABELS } from './review-text';
 import { LevelChangeDialog, type LevelChangeResult } from './LevelChangeDialog';
+
+const ENJOYMENT_OPTIONS = ENJOYMENTS.map((value) => ({ value, label: ENJOYMENT_LABELS[value] }));
 
 const DECISION_OPTIONS = (
   ['keep', 'level-up', 'scale-down', 'redesign', 'pause', 'archive'] as const
@@ -39,7 +43,9 @@ interface HabitDecisionCardProps {
  * One habit's card in step 4 ("Habit by habit", §3): the week's numbers, the Goldilocks
  * suggestion, and the decision picker. Level up / scale down open a small dialog for the new
  * target or schedule; redesign picks the law to fix. Starts collapsed to the suggested decision,
- * already filled in, so accepting every suggestion needs no taps at all.
+ * already filled in, so accepting every suggestion needs no taps at all. "How did it feel?" is an
+ * optional answer that can change the suggestion (§10): the card then offers it, as a button, and
+ * never switches a decision the person may already have chosen.
  */
 export function HabitDecisionCard({
   habit,
@@ -56,14 +62,37 @@ export function HabitDecisionCard({
   const colors = HABIT_COLOR_CLASSES[habit.color];
   const decision = value?.decision ?? suggestion?.decision ?? 'keep';
 
+  const enjoyment = value?.enjoyment ?? null;
   const change = (next: HabitDecision) =>
-    onChange(defaultDecisionInput(habit, next, value?.note ?? null));
+    onChange(defaultDecisionInput(habit, next, { note: value?.note, enjoyment }));
   const note = value?.note ?? '';
   const setNote = (text: string) =>
     onChange({
-      ...(value ?? defaultDecisionInput(habit, decision, null)),
+      ...(value ?? defaultDecisionInput(habit, decision, { enjoyment })),
       note: text.trim() || null,
     });
+  const setEnjoyment = (next: Enjoyment | null) => {
+    const base = value ?? defaultDecisionInput(habit, decision);
+    if (next) onChange({ ...base, enjoyment: next });
+    else onChange(withoutEnjoyment(base));
+  };
+  const suggestedLaw = suggestion?.lawToFix;
+  const useSuggestion = () =>
+    suggestion &&
+    onChange(
+      defaultDecisionInput(habit, suggestion.decision, {
+        note: value?.note,
+        lawToFix: suggestedLaw,
+        enjoyment,
+      }),
+    );
+  const differsFromSuggestion =
+    suggestion !== undefined &&
+    (suggestion.decision !== decision ||
+      (suggestion.decision === 'redesign' &&
+        value?.decision === 'redesign' &&
+        suggestedLaw !== undefined &&
+        value.lawToFix !== suggestedLaw));
 
   return (
     <section
@@ -83,6 +112,9 @@ export function HabitDecisionCard({
             {suggestion && (
               <p className="text-xs text-ink-muted">
                 Suggested: {DECISION_LABELS[suggestion.decision]}
+                {suggestion.decision === 'redesign' &&
+                  suggestedLaw &&
+                  ` · ${LAW_TITLES[habit.kind][suggestedLaw]}`}
               </p>
             )}
           </div>
@@ -120,6 +152,30 @@ export function HabitDecisionCard({
       )}
 
       {suggestion?.reason && <p className="mt-3 text-sm text-ink-muted">{suggestion.reason}</p>}
+      {suggestion?.note && <p className="mt-1 text-sm text-ink-muted">{suggestion.note}</p>}
+      {differsFromSuggestion && (
+        <Button variant="secondary" className="mt-2" onClick={useSuggestion}>
+          Use suggestion
+        </Button>
+      )}
+
+      <div className="mt-3">
+        <ChoiceGroup
+          legend="How did it feel?"
+          value={enjoyment ?? undefined}
+          options={ENJOYMENT_OPTIONS}
+          onChange={setEnjoyment}
+        />
+        {enjoyment && (
+          <button
+            type="button"
+            onClick={() => setEnjoyment(null)}
+            className="press mt-1.5 text-xs text-ink-muted underline"
+          >
+            Clear answer
+          </button>
+        )}
+      </div>
 
       <div className="mt-3">
         <ChoiceGroup
@@ -194,6 +250,7 @@ function applyLevelChange(
   result: LevelChangeResult,
 ): ReviewDecisionInput {
   const note = value?.note ?? null;
+  const enjoyment = value?.enjoyment ?? undefined;
   if (decision === 'level-up') {
     return {
       habitId: habit.id,
@@ -201,9 +258,23 @@ function applyLevelChange(
       measure: result.measure ?? habit.measure,
       fullVersion: result.fullVersion ?? null,
       note,
+      enjoyment,
     };
   }
-  return { habitId: habit.id, decision, measure: result.measure, schedule: result.schedule, note };
+  return {
+    habitId: habit.id,
+    decision,
+    measure: result.measure,
+    schedule: result.schedule,
+    note,
+    enjoyment,
+  };
+}
+
+/** The same decision without its "how it felt" answer (the key is dropped, not set to null). */
+function withoutEnjoyment(input: ReviewDecisionInput): ReviewDecisionInput {
+  const { enjoyment: _cleared, ...rest } = input;
+  return rest;
 }
 
 function ChangeSummary({
