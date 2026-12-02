@@ -1,9 +1,11 @@
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type Persister, PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { type ReactNode, useCallback, useEffect } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { CACHE_MAX_AGE_MS, CACHE_VERSION } from '../api/persistence';
 import type { Outbox } from '../api/sync/outbox';
 import { OutboxContext } from '../api/sync/outbox-context';
+import { SyncClient } from '../api/sync/pull';
+import { SyncContext } from '../api/sync/sync-context';
 import { MotionProvider } from '../components/motion/MotionProvider';
 import { drafts } from '../lib/drafts';
 import { AuthProvider } from './auth/AuthProvider';
@@ -23,6 +25,7 @@ interface AppProvidersProps {
  */
 export function AppProviders({ queryClient, outbox, persister, children }: AppProvidersProps) {
   useEffect(() => outbox.start(), [outbox]);
+  const [sync] = useState(() => new SyncClient(queryClient, outbox));
 
   const clearLocalData = useCallback(async () => {
     await queryClient.cancelQueries();
@@ -34,9 +37,11 @@ export function AppProviders({ queryClient, outbox, persister, children }: AppPr
 
   const app = (
     <OutboxContext value={outbox}>
-      <AuthProvider outbox={outbox} clearLocalData={clearLocalData}>
-        <MotionProvider>{children}</MotionProvider>
-      </AuthProvider>
+      <SyncContext value={sync}>
+        <AuthProvider outbox={outbox} clearLocalData={clearLocalData}>
+          <MotionProvider>{children}</MotionProvider>
+        </AuthProvider>
+      </SyncContext>
     </OutboxContext>
   );
 

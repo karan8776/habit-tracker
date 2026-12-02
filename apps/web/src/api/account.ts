@@ -1,6 +1,7 @@
 import {
   type ChangePasswordRequest,
   type Session,
+  type Settings,
   SessionListResponseSchema,
   SettingsSchema,
   type UpdateProfileRequest,
@@ -14,6 +15,7 @@ import { rememberAccount } from './auth-session';
 import { apiRequest, NoContentSchema } from './client';
 import { queryKeys } from './query-keys';
 import { useOutbox } from './sync/outbox-context';
+import { useSync } from './sync/sync-context';
 import { OutboxKind } from './sync/operations';
 
 /* ---------- Profile ---------- */
@@ -64,15 +66,11 @@ export function useDeleteAccount() {
 /* ---------- Settings (synced preferences) ---------- */
 
 export function useSettings() {
-  const outbox = useOutbox();
-  return useQuery({
-    queryKey: queryKeys.settings,
-    queryFn: async ({ signal }) =>
-      outbox.withPendingChanges(
-        queryKeys.settings,
-        await apiRequest('/me/settings', SettingsSchema, { signal }),
-      ),
-  });
+  const sync = useSync();
+  // The settings come with every pull; fetched on their own only if a pull had none.
+  return useQuery(
+    sync.query<Settings>(queryKeys.settings, () => apiRequest('/me/settings', SettingsSchema)),
+  );
 }
 
 /**

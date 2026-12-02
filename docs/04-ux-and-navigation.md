@@ -107,6 +107,8 @@ Identity → Basics → 1 Obvious → 2 Attractive → 3 Easy → 4 Satisfying �
 | Conflict | Dialog: "This habit was updated on another device." | Buttons: **Use the latest version** / **Keep my changes** |
 | Logged out (session expired or revoked) | Redirect to Log in | Queued changes are kept and sent after logging in again |
 
+Every screen works offline once the device has synced once (Phase 8 full sync): one pull fills them all, and the data on the device never expires, so the app can stay offline for weeks or months and catch up in one request when it's back.
+
 ## 3. Key flows
 
 ### Flow A: first launch (onboarding)

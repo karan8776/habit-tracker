@@ -26,6 +26,7 @@ import { PushModule } from './modules/push/push.module.js';
 import { RemindersModule } from './modules/reminders/reminders.module.js';
 import { ReviewsModule } from './modules/reviews/reviews.module.js';
 import { SlipUpsModule } from './modules/slip-ups/slip-ups.module.js';
+import { SyncModule } from './modules/sync/sync.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 
@@ -75,6 +76,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
     ReviewsModule,
     PushModule,
     RemindersModule,
+    SyncModule,
     // Feature modules are added here phase by phase.
   ],
   providers: [

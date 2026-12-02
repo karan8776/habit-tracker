@@ -54,6 +54,62 @@ function findRoute(
   return undefined;
 }
 
+/** Answers a GET route of the fake API internally (not recorded as a call). */
+async function answer(routes: Record<string, MockRoute>, pathAndQuery: string) {
+  const url = new URL(pathAndQuery, 'http://localhost');
+  const found = findRoute(routes, 'GET', url.pathname);
+  if (!found) return { status: 404, body: undefined };
+  const { route, params } = found;
+  const request: MockRequest = {
+    method: 'GET',
+    path: url.pathname,
+    body: undefined,
+    headers: new Headers(),
+    params,
+    query: url.searchParams,
+  };
+  const response = typeof route === 'function' ? await route(request) : route;
+  return { status: response.status ?? 200, body: response.body };
+}
+
+/**
+ * `GET /sync/pull`, made from the fake API's list routes, so every test's routes (and their
+ * overrides) feed the sync: always everything (`full`). A route that isn't mocked is an empty
+ * collection; one that fails makes the pull fail the same way.
+ */
+async function syncPull(
+  routes: Record<string, MockRoute>,
+): Promise<MockResponse & { status: number }> {
+  const sources: [string, string, (body: never) => unknown][] = [
+    ['settings', '/me/settings', (body) => body],
+    ['identities', '/identities', (body: { items: unknown[] }) => body.items],
+    ['habits', '/habits', (body: { items: unknown[] }) => body.items],
+    ['entries', '/entries?from=1900-01-01', (body: { items: unknown[] }) => body.items],
+    ['plans', '/plans', (body: { items: unknown[] }) => body.items],
+    ['slipUps', '/slip-ups?from=1900-01-01', (body: { items: unknown[] }) => body.items],
+    ['reviews', '/reviews?limit=100', (body: { items: unknown[] }) => body.items],
+    ['periodicReviews', '/periodic-reviews', (body: { items: unknown[] }) => body.items],
+    ['scorecard', '/scorecard', (body: { items: unknown[] }) => body.items],
+    ['contracts', '/contracts', (body: { items: unknown[] }) => body.items],
+    ['spaces', '/environment', (body: { spaces: { cues: unknown[] }[] }) => body.spaces],
+  ];
+  const pull: Record<string, unknown> = { cursor: new Date().toISOString(), full: true };
+  for (const [name, path, read] of sources) {
+    const { status, body } = await answer(routes, path);
+    if (status === 404) {
+      pull[name] = name === 'settings' ? null : { changed: [], deleted: [] };
+      continue;
+    }
+    if (status >= 300) return { status, body };
+    const value = read(body as never);
+    pull[name] = name === 'settings' ? value : { changed: value, deleted: [] };
+  }
+  const spaces = (pull['spaces'] as { changed: { cues: unknown[] }[] }).changed;
+  pull['spaces'] = { changed: spaces.map(({ cues: _cues, ...space }) => space), deleted: [] };
+  pull['cues'] = { changed: spaces.flatMap((space) => space.cues), deleted: [] };
+  return { status: 200, body: pull };
+}
+
 /**
  * Replaces `fetch` with a tiny fake API: routes are keyed "METHOD /path" (after /api/v1), and may
  * use `:name` segments. Unknown routes answer 404 in the standard error format. Every call is
@@ -79,6 +135,10 @@ export function mockApi(initialRoutes: Record<string, MockRoute> = {}) {
     };
     calls.push(request);
 
+    if (!found && method === 'GET' && path === '/sync/pull') {
+      const pulled = await syncPull(routes);
+      return json(pulled.body, pulled.status);
+    }
     const route = found?.route;
     if (!route) {
       return json(

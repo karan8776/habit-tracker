@@ -5,15 +5,14 @@ import {
   type EnvironmentSpace,
   type EnvironmentSpaceInput,
   type EnvironmentSpacePatch,
-  EnvironmentResponseSchema,
   sortCues,
   sortSpaces,
 } from '@habit/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { apiRequest } from './client';
 import { queryKeys } from './query-keys';
 import { useOutbox } from './sync/outbox-context';
+import { useSync } from './sync/sync-context';
 import { OutboxKind } from './sync/operations';
 
 /*
@@ -27,16 +26,8 @@ const inOrder = (spaces: EnvironmentSpace[]) =>
 
 /** The audit: spaces in display order, each with its cues in the order added. */
 export function useEnvironment() {
-  const outbox = useOutbox();
-  return useQuery({
-    queryKey: queryKeys.environment,
-    queryFn: async ({ signal }) =>
-      outbox.withPendingChanges(
-        queryKeys.environment,
-        (await apiRequest('/environment', EnvironmentResponseSchema, { signal })).spaces,
-      ),
-    select: inOrder,
-  });
+  const sync = useSync();
+  return useQuery({ ...sync.query<EnvironmentSpace[]>(queryKeys.environment), select: inOrder });
 }
 
 const warn = (error: unknown) => console.warn('Could not queue the audit change', error);

@@ -4,7 +4,6 @@ import {
   compareLocalDates,
   type EntryInput,
   EntryInputSchema,
-  EntryListResponseSchema,
   type ExportFile,
   ExportFileSchema,
   type Habit,
@@ -18,7 +17,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { apiRequest } from './client';
-import { habitsQuery } from './designer';
+import { useSync } from './sync/sync-context';
 import { queryKeys } from './query-keys';
 import { useOutbox } from './sync/outbox-context';
 import { type DeleteEntryVariables, OutboxKind, type PutEntryVariables } from './sync/operations';
@@ -39,20 +38,10 @@ export const earliestStart = (habits: readonly Habit[]) =>
       undefined,
     );
 
-/** Every check-in of every habit (refetched on focus, on reconnect and every 60 s). */
+/** Every check-in of every habit (kept up to date by the sync: `api/sync/pull.ts`). */
 export function useEntries() {
-  const outbox = useOutbox();
-  const queryClient = useQueryClient();
-  return useQuery({
-    queryKey: queryKeys.entries,
-    queryFn: async ({ signal }) => {
-      const from = earliestStart(await queryClient.ensureQueryData(habitsQuery(outbox)));
-      const items = from
-        ? (await apiRequest(`/entries?from=${from}`, EntryListResponseSchema, { signal })).items
-        : [];
-      return outbox.withPendingChanges(queryKeys.entries, items);
-    },
-  });
+  const sync = useSync();
+  return useQuery(sync.query<HabitEntry[]>(queryKeys.entries));
 }
 
 const warn = (error: unknown) => console.warn('Could not queue the check-in', error);

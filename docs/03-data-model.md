@@ -295,6 +295,9 @@ interface HabitContract {                      // Habit Contract (Phase 7): one 
 }
 ```
 
+### 3.10 Sync tombstones (Phase 8, backend only)
+`sync_tombstones (user_id, collection, key, deleted_at)`, primary key `(user_id, collection, key)`, index `(user_id, deleted_at)`. One row per record deleted from a synced table, so `GET /sync/pull` can tell devices to remove it ([06 §2.15](06-api-and-sync.md#215-sync-phase-8)). Written only by triggers (`AFTER DELETE` records it, `AFTER INSERT` of the same key removes it), so cascades and imports are covered. `key` is the record's sync key (`syncKeys`). Not written while the account itself is being deleted. Kept for 180 days. Check-ins also get an index on `(user_id, updated_at)` for the pull.
+
 ## 4. PostgreSQL tables, constraints & indexes
 
 Defined in Prisma (`apps/api/prisma/schema.prisma`). Columns are `snake_case`. Nested design objects use **JSONB**: they are always read and written as a whole habit, and Zod validates them at the API edge.

@@ -4,7 +4,6 @@ import {
   type PeriodCompleteBody,
   type PeriodicReview,
   periodicReviewOf,
-  PeriodicReviewListSchema,
   PeriodicReviewSchema,
   type PeriodKind,
   type PeriodReflection,
@@ -16,6 +15,7 @@ import { useCallback, useMemo } from 'react';
 import { apiRequest } from './client';
 import { queryKeys } from './query-keys';
 import { useOutbox } from './sync/outbox-context';
+import { useSync } from './sync/sync-context';
 import { OutboxKind, type SavePeriodicDraftVariables } from './sync/operations';
 import { useTrackerFacts } from './tracker-facts';
 
@@ -31,15 +31,8 @@ const path = (kind: PeriodKind, period: string) => `/periodic-reviews/${kind}/${
 
 /** Every saved review (drafts and completed), whole. */
 export function usePeriodicReviews() {
-  const outbox = useOutbox();
-  return useQuery({
-    queryKey: queryKeys.periodicReviews,
-    queryFn: async ({ signal }) =>
-      outbox.withPendingChanges(
-        queryKeys.periodicReviews,
-        (await apiRequest('/periodic-reviews', PeriodicReviewListSchema, { signal })).items,
-      ),
-  });
+  const sync = useSync();
+  return useQuery(sync.query<SavedPeriodicReview[]>(queryKeys.periodicReviews));
 }
 
 /** One month or year: the saved review (or an empty draft) with its stats. */

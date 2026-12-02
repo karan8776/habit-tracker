@@ -194,7 +194,7 @@ Request → Middleware (helmet, cookies, request ID)
 | Styling | Tailwind CSS | design tokens for light and dark |
 | Routing | React Router | auth-guarded routes |
 | Server state | **TanStack Query** | caching, refetch on focus and reconnect, optimistic updates |
-| Offline | TanStack Query cache persisted to IndexedDB + **persisted mutation queue** (our own small "outbox", `src/api/sync/`) | details in [06 §5](06-api-and-sync.md#5-sync--offline-behaviour). We don't use TanStack's paused-mutation persistence: it only persists mutations that are *paused*, can't wait for a re-login, and would replay another account's changes. The outbox keeps changes per account, sends them strictly in order, and re-applies unsent ones on top of every refetch |
+| Offline | TanStack Query cache persisted to IndexedDB (never expires) + **full sync** reads (`GET /sync/pull?cursor=`: what changed and what was deleted since the last pull, merged into a copy of the server's data that fills every screen) + **persisted mutation queue** (our own small "outbox", `src/api/sync/`) | details in [06 §5](06-api-and-sync.md#5-sync--offline-behaviour). We don't use TanStack's paused-mutation persistence: it only persists mutations that are *paused*, can't wait for a re-login, and would replay another account's changes. The outbox keeps changes per account, sends them strictly in order, and re-applies unsent ones on top of every refetch |
 | API client | Small `fetch` wrapper typed with `packages/shared` schemas. Handles token refresh | |
 | Forms | React Hook Form + Zod (same schemas as the API) | |
 | Dates | date-fns + shared `dates.ts` | |

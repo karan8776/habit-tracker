@@ -10,7 +10,11 @@ import type { OutboxEntry, OutboxStorage } from './sync/outbox';
  * Bump CACHE_VERSION when a cached response shape changes, to discard old caches.
  */
 export const CACHE_VERSION = 'phase-1';
-export const CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+/**
+ * The cache on the device never expires: with full sync (`api/sync/pull.ts`) a device can be
+ * offline for months and still open with everything, then catch up with one pull.
+ */
+export const CACHE_MAX_AGE_MS = Infinity;
 
 const QUERY_CACHE_KEY = 'query-cache';
 const OUTBOX_KEY = 'outbox';

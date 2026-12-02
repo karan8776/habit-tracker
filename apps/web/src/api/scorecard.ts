@@ -2,14 +2,13 @@ import {
   type ScorecardItem,
   type ScorecardItemInput,
   type ScorecardItemPatch,
-  ScorecardListResponseSchema,
   sortScorecard,
 } from '@habit/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { apiRequest } from './client';
 import { queryKeys } from './query-keys';
 import { useOutbox } from './sync/outbox-context';
+import { useSync } from './sync/sync-context';
 import { OutboxKind } from './sync/operations';
 
 /*
@@ -19,16 +18,8 @@ import { OutboxKind } from './sync/operations';
 
 /** The scorecard in day order (by time of day, then as added). */
 export function useScorecard() {
-  const outbox = useOutbox();
-  return useQuery({
-    queryKey: queryKeys.scorecard,
-    queryFn: async ({ signal }) =>
-      outbox.withPendingChanges(
-        queryKeys.scorecard,
-        (await apiRequest('/scorecard', ScorecardListResponseSchema, { signal })).items,
-      ),
-    select: sortScorecard,
-  });
+  const sync = useSync();
+  return useQuery({ ...sync.query<ScorecardItem[]>(queryKeys.scorecard), select: sortScorecard });
 }
 
 const warn = (error: unknown) => console.warn('Could not queue the scorecard change', error);

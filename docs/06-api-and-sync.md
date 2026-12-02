@@ -176,6 +176,18 @@ Read-only and always the caller's own data. The response (`InsightsSchema`) has 
 
 The response (`PeriodicReviewSchema`) has `stats` (`insights` for the whole period, `previousRate`, and `identities`: the integrity report), `reflection` (wins, challenges, lessons, focus, rating, and for an annual review `values` and an `integrity` answer per identity, which must be the caller's own) and `inProgress`. Always the caller's own data, and there is no `If-Match` (a later save wins). Both `GET`s build the review with `periodicReviewOf()` and `periodStatsToShow()` (frozen once completed, else live). **On the web** the list is the one query: a review is shown from it, with a draft's stats computed on the device by `buildPeriodStats()`, so any review opens offline; a draft is saved through the outbox; **completing** stays online only (it freezes the stats on the server).
 
+### 2.15 Sync (Phase 8)
+| Method | Path | Purpose |
+|--------|------|---------|
+| GET | `/sync/pull?cursor=` | Everything that changed since `cursor`, and the keys of everything deleted since. Without a cursor, everything (`full: true`) |
+
+The response (`SyncPullResponseSchema`) has the next `cursor`, `full`, `settings` (null when unchanged) and, for each collection (`identities`, `habits`, `entries`, `plans`, `slipUps`, `reviews`, `periodicReviews`, `scorecard`, `contracts`, `spaces`, `cues`), `{ changed, deleted }`. Records have the same shapes as the list endpoints (each module's mapper builds them); a space comes without its cues, which have their own collection. `deleted` holds **sync keys** (`syncKeys` in `@habit/shared`): the record's natural key, so it means the same on every device (`habitId:date` for a check-in, `weekStart` for a weekly review, `kind:period` for a monthly or annual one, `habitId` for a contract, else the id). Everything is read in one `REPEATABLE READ` transaction, scoped by the caller's `userId`.
+
+- **Changes** are the rows with `updated_at >= cursor`. The next cursor is 60 s before the pull started (`SYNC_CURSOR_OVERLAP_MS`), so a change committed during the pull, or stamped by a server whose clock is slightly behind, comes again next time. Records are merged by key, so a repeat is harmless.
+- **Deletions** are recorded by database triggers into `sync_tombstones`, never by app code, so cascades (a habit's check-ins, a space's cues) and imports are recorded too. Creating a record with the same key again removes its tombstone. A soft-deleted plan is sent as a deletion.
+- **A cursor older than `SYNC_TOMBSTONE_RETENTION_DAYS` (180)**, or from the future, gets everything again. Each pull forgets the caller's deletions older than that.
+- An invalid cursor is `400 VALIDATION_FAILED`.
+
 **What is sent.** The worker (not an endpoint) sends `{ title, body, url, tag }` (`PushPayloadSchema`). A habit reminder goes out at the habit's intention time in the user's time zone, for habits that are active, due today and not yet checked in (a done, minimum, skipped or missed day is "handled"). The review reminder goes out at 18:00 on the user's review day unless a review was completed in the last 6 days. Each reminder is sent once (`reminders_sent`), and at most 30 minutes (3 hours for the review) after its time, so a restarted worker catches up but never sends yesterday's. The rules are `dueReminders()` in `@habit/shared`.
 
 ## 3. Example: check-in
@@ -217,9 +229,9 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 | # | Mechanism | Effect |
 |---|-----------|--------|
 | 1 | **Same account, same API** on every device | Phone and laptop always read and write the same data |
-| 2 | **Refetch on focus, on reconnect, and every 60 s while visible** (TanStack Query) | Opening the laptop shows the phone's latest check-ins within seconds |
+| 2 | **Pull on start, on focus, on reconnect, and every 60 s while visible** (`GET /sync/pull?cursor=`) | Opening the laptop shows the phone's latest check-ins within seconds, and a device back after months catches up in one request |
 | 3 | **Optimistic updates** | Ticking a habit updates the screen instantly, and the request runs in the background |
-| 4 | **Persisted cache** (IndexedDB) | The app opens instantly, and offline, with the last synced data |
+| 4 | **Persisted cache** (IndexedDB), never expiring | The app opens instantly, and offline, with the last synced data, however long ago that was |
 | 5 | **Persisted mutation queue** | Check-ins (and other edits) made offline are saved on the device and **sent in order when back online**, even after the app is closed and reopened |
 | 6 | **Client UUIDs + idempotent `PUT`** | Replaying a queued request twice is harmless, so there are no duplicates |
 | 7 | **Entries keyed by `(habitId, date)`** | A check-in for the same habit and day from two devices merges into one entry. The latest write wins |
@@ -239,15 +251,25 @@ Login ──► access token (memory, 15 min) + refresh cookie (httpOnly, rotati
 
 **Plans and slip-ups on the device.** Both lists are short, so the web app caches all of them (`GET /plans`, and `GET /slip-ups?from=<the earliest habit start>`) and filters per habit on the device: the slip-up log, the patterns, the plans offered when a slip is logged and the banner's recovery action all work offline. A plan's use ("Used 3 times · helped 2") is counted from the slip-ups, because an optimistic `+1` to `timesUsed` couldn't be told apart from the server's.
 
-**Check-ins on the device.** The web app keeps every check-in of the user in one cached query (`GET /entries?from=<the earliest habit start>`; about 2,000 a year for 5 habits), so streaks, stats and the heatmap are computed on the device with the shared rules, offline too. The refresh on focus and every 60 s is cheap: the API answers `304` when nothing changed (ETag). In-memory cached data is never garbage-collected while the app is open (`gcTime: Infinity`; timers can't hold 30 days), and the copy on the device expires after 30 days.
+**Full offline-first sync (Phase 8, `api/sync/pull.ts`).** The device keeps a copy of everything the user has on the server (`SyncSnapshot`, query key `['sync']`, persisted with the rest of the cache) and the cursor of its last pull. One query drives it while someone is signed in: it calls `GET /sync/pull?cursor=` on start, on focus, on reconnect and every 60 s while visible, and merges the answer with the shared `applySyncPull()` (a full answer replaces the copy; otherwise deleted keys are removed and changed records replace theirs). Every collection query (settings, identities, habits, check-ins, plans, slip-ups, weekly and periodic reviews, scorecard, contracts, the audit) is then filled from the copy, in its endpoint's shape and order, with the outbox's unsent changes on top. So:
+- **every screen has its data after one pull**, even one never opened on this device, and works offline from then on;
+- **a long time offline is fine**: the cache on the device never expires (`CACHE_MAX_AGE_MS = Infinity`), and coming back is one pull of what changed (everything again only after 180 days);
+- the collection queries never fetch on their own (`staleTime: Infinity`, no refetch on focus or interval). When one is invalidated (a change was sent or refused, an import finished, "pull to refresh") it asks for a pull. Pulls never overlap; one asked for while another runs gets a fresh pull after it, so a change sent meanwhile is never missed;
+- the copy holds only what the server confirmed: a change the server refused disappears at the next pull, and unsent changes are re-applied on top every time.
 
-**What does *not* work offline:** signing up, logging in and resetting a password; completing a weekly, monthly or annual review (it freezes authoritative stats on the server); import and export; and the account settings (email and password, devices, reminders, deleting the account). The UI disables these with an "Available when online" hint. Everything else works offline: the Tracker, the Designer, slip-ups and plans, review drafts, the Scorecard, contracts, the Environment audit and Insights. Each needs to have loaded its data once on the device (the first time it's opened online).
+The list endpoints stay (other clients, the tests, `GET /me/settings` as a fallback) but the web app no longer polls them. The write side is unchanged: the outbox (one request per change, in order, with its conflict handling).
+
+**Check-ins on the device.** The copy has every check-in of the user (about 2,000 a year for 5 habits), so streaks, stats and the heatmap are computed on the device with the shared rules, offline too. In-memory cached data is never garbage-collected while the app is open (`gcTime: Infinity`; timers can't hold 30 days).
+
+**Sessions after a long time offline.** A device stays logged in 30 days after its last use (`REFRESH_TOKEN_TTL_DAYS`). Offline longer than that, the app still opens with all its data and keeps queuing changes; once online it asks to log in again, and the queued changes are sent after logging in as the same account.
+
+**What does *not* work offline:** signing up, logging in and resetting a password; completing a weekly, monthly or annual review (it freezes authoritative stats on the server); import and export; and the account settings (email and password, devices, reminders, deleting the account). The UI disables these with an "Available when online" hint. Everything else works offline: the Tracker, the Designer, slip-ups and plans, review drafts, the Scorecard, contracts, the Environment audit and Insights. The device needs to have pulled once while online (right after logging in); after that every screen has its data.
 
 **Keeping the data on the device.** Once someone is signed in, the web app asks the browser to keep its storage (`navigator.storage.persist()`, `keepDataOnDevice()` in `lib/persistent-storage.ts`). Otherwise the browser may clear the cache and the queued changes when space runs low, and Safari clears a site's data after about seven days without a visit unless it's installed on the Home Screen. Chrome, Edge and Safari decide without asking; Firefox may ask the person.
 
 **Future upgrades (only if needed)**
 - **Real-time push** with Server-Sent Events (`GET /events`) so open devices update instantly, without waiting for focus or polling.
-- **Full offline-first sync** (`/sync/pull?cursor=` + `/sync/push`) for long offline periods. The `version`, `updatedAt` and `deletedAt` columns already support it.
+- **Batched push** (`POST /sync/push`): send many queued changes in one request. Not needed so far: the outbox sends changes one by one, in order, each with its own conflict handling, which also works after a long time offline.
 
 ## 6. Security checklist
 - [x] HTTPS only (the hosts terminate TLS). HSTS (helmet). CORS allows only the web app origin.

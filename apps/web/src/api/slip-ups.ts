@@ -3,20 +3,18 @@ import {
   type LocalDate,
   type ObstaclePlan,
   type ObstaclePlanInput,
-  ObstaclePlanListResponseSchema,
   type ObstaclePlanPatch,
   type RuleIssue,
   type SlipUpInput,
+  type SlipUp,
   SlipUpInputSchema,
   slipUpIssues,
-  SlipUpListResponseSchema,
   type SlipUpRequest,
   sortPlans,
 } from '@habit/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { apiRequest } from './client';
-import { habitsQuery } from './designer';
+import { useSync } from './sync/sync-context';
 import { queryKeys } from './query-keys';
 import { useOutbox } from './sync/outbox-context';
 import {
@@ -26,7 +24,6 @@ import {
   OutboxKind,
   type UpdatePlanVariables,
 } from './sync/operations';
-import { earliestStart } from './tracker';
 
 /*
  * Resource hooks for Module 3 (if-then plans and slip-ups). Both lists are small, so the device
@@ -36,15 +33,8 @@ import { earliestStart } from './tracker';
 
 /** Every live if-then plan of every habit. */
 export function usePlans() {
-  const outbox = useOutbox();
-  return useQuery({
-    queryKey: queryKeys.plans,
-    queryFn: async ({ signal }) =>
-      outbox.withPendingChanges(
-        queryKeys.plans,
-        (await apiRequest('/plans', ObstaclePlanListResponseSchema, { signal })).items,
-      ),
-  });
+  const sync = useSync();
+  return useQuery(sync.query<ObstaclePlan[]>(queryKeys.plans));
 }
 
 /** One habit's plans: active first, then oldest first. */
@@ -56,20 +46,10 @@ export function useHabitPlans(habitId: string | undefined) {
   };
 }
 
-/** Every slip-up, from the earliest habit start (refetched on focus, reconnect and every 60 s). */
+/** Every slip-up (kept up to date by the sync: `api/sync/pull.ts`). */
 export function useSlipUps() {
-  const outbox = useOutbox();
-  const queryClient = useQueryClient();
-  return useQuery({
-    queryKey: queryKeys.slipUps,
-    queryFn: async ({ signal }) => {
-      const from = earliestStart(await queryClient.ensureQueryData(habitsQuery(outbox)));
-      const items = from
-        ? (await apiRequest(`/slip-ups?from=${from}`, SlipUpListResponseSchema, { signal })).items
-        : [];
-      return outbox.withPendingChanges(queryKeys.slipUps, items);
-    },
-  });
+  const sync = useSync();
+  return useQuery(sync.query<SlipUp[]>(queryKeys.slipUps));
 }
 
 const warn = (error: unknown) => console.warn('Could not queue the change', error);

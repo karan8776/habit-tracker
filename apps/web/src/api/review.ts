@@ -1,7 +1,6 @@
 import {
   type ReviewCompleteRequest,
   type ReviewDraftInput,
-  ReviewListResponseSchema,
   type WeeklyReview,
   WeeklyReviewSchema,
 } from '@habit/shared';
@@ -10,6 +9,7 @@ import { useCallback } from 'react';
 import { apiRequest } from './client';
 import { queryKeys } from './query-keys';
 import { useOutbox } from './sync/outbox-context';
+import { useSync } from './sync/sync-context';
 import { OutboxKind, type SaveDraftVariables } from './sync/operations';
 
 /*
@@ -22,15 +22,8 @@ import { OutboxKind, type SaveDraftVariables } from './sync/operations';
 
 /** Every saved review (drafts and completed), newest first. */
 export function useReviews() {
-  const outbox = useOutbox();
-  return useQuery({
-    queryKey: queryKeys.reviews,
-    queryFn: async ({ signal }) =>
-      outbox.withPendingChanges(
-        queryKeys.reviews,
-        (await apiRequest('/reviews?limit=100', ReviewListResponseSchema, { signal })).items,
-      ),
-  });
+  const sync = useSync();
+  return useQuery(sync.query<WeeklyReview[]>(queryKeys.reviews));
 }
 
 /** One week's saved review, from the list (so it's there offline and after an optimistic save). */
