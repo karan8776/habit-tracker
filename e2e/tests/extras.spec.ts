@@ -36,7 +36,7 @@ test.describe('Phase 7 extras', () => {
 
     await page.getByRole('link', { name: 'Design a habit to break it: Scroll in bed' }).click();
     // The Designer opens on Basics, in break mode, with the name filled in.
-    await expect(page.getByLabel('Habit to break')).toHaveValue('Scroll in bed');
+    await expect(page.getByLabel('Habit to break', { exact: true })).toHaveValue('Scroll in bed');
   });
 
   test('Insights: opens from Habits, changes window, and waits for data on a new habit', async ({
